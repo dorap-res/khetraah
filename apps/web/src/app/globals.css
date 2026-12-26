@@ -17,6 +17,7 @@
   --ok-bg: #e9f5ee;
   --ok-border: #2d6a4f;
   --ok-text: #1b4332;
+  --focus-ring: #005fcc;
 }
 
 * {
@@ -125,6 +126,12 @@ body {
   border-color: var(--primary);
 }
 
+.tab-btn:focus-visible,
+[role="tabpanel"]:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
@@ -198,6 +205,13 @@ body {
   color: var(--text);
 }
 
+.field input:focus-visible,
+.field select:focus-visible,
+.field textarea:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .checkbox-row {
   display: flex;
   align-items: flex-start;
@@ -210,6 +224,11 @@ body {
   width: 20px;
   height: 20px;
   margin-top: 2px;
+}
+
+.checkbox-row input:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .btn {
@@ -226,6 +245,11 @@ body {
 
 .btn:hover {
   background: var(--primary-hover);
+}
+
+.btn:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .btn-secondary {
@@ -268,4 +292,19 @@ body {
 .muted {
   color: var(--text-muted);
   font-size: 0.88rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
