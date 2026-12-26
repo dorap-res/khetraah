@@ -55,11 +55,11 @@ const MOCK_COMPLIANCE = {
 const MOCK_CREWS = [
   {
     crew_id: "crew_khed_01",
-    crew_name: "Sahyadri Harvest Crew",
-    region: "MH-PUNE-KHED",
+    crew_name: "Khed Verified Harvest Crew A",
+    region: "Khed, Pune",
     capacity: 6,
-    wage_paise: 65000,
-    statutory_min_wage_paise: 55000,
+    wage_paise: 50000,
+    statutory_min_wage_paise: 45000,
     labour_terms_version: "COUNSEL-LAB-2026-01",
   },
 ];
@@ -69,7 +69,7 @@ const MOCK_CONSENTS = [
     consent_id: "consent_001",
     subject_id: "farmer_pilot_001",
     purpose: "LABOUR_BOOKING",
-    recipient: "Sahyadri Harvest Crew",
+    recipient: "Khed Verified Harvest Crew A",
     status: "ACTIVE",
     policy_version: "COUNSEL-DPDP-2026-01",
   },
@@ -112,22 +112,47 @@ async function mockComplianceApi(page: Page) {
     }
     if (method === "POST" && path === "/api/v1/labour/dispatch") {
       return route.fulfill({
-        json: { dispatch_id: "disp_001", status: "DISPATCHED" },
+        json: {
+          dispatch_id: "disp_001",
+          status: "AWAITING_PROVIDER_ACCEPTANCE",
+          workers_allocated: 4,
+          wage_paise_per_worker: 50000,
+          total_wage_paise: 200000,
+        },
       });
     }
     if (method === "POST" && path === "/api/v1/labour/grievances") {
       return route.fulfill({
-        json: { grievance_id: "grv_001", shield: "ANTI_RETALIATION_ACTIVE" },
+        json: {
+          grievance_id: "grv_001",
+          status: "OPEN_ANTI_RETALIATION",
+          anti_retaliation_protected: true,
+          summary: "Requesting safety shade and wage receipt verification",
+        },
       });
     }
     if (method === "POST" && path === "/api/v1/finance/hypothetical-estimate") {
       return route.fulfill({
-        json: { indicative_loan_paise: 3250000, hypothetical_only: true },
+        json: {
+          commodity: "WHEAT",
+          declared_value_paise: 5000000,
+          indicative_principal_paise: 3250000,
+          indicative_interest_paise: 152260,
+          indicative_total_repayable_paise: 3402260,
+          tenure_days: 180,
+          is_live_offer: false,
+        },
       });
     }
     if (method === "POST" && path === "/api/v1/finance/manual-handoff") {
       return route.fulfill({
-        json: { receipt_id: "mh_001", status: "NOT_SUBMITTED" },
+        json: {
+          handoff_id: "mh_001",
+          submission_status: "NOT_SUBMITTED",
+          commodity: "WHEAT",
+          warehouse_receipt_ref: "WDRA-MH-2026-001",
+          outbound_referral_sent: false,
+        },
       });
     }
     if (method === "POST" && path === "/api/v1/finance/referrals") {
@@ -138,17 +163,36 @@ async function mockComplianceApi(page: Page) {
     }
     if (method === "POST" && path.endsWith("/withdraw")) {
       return route.fulfill({
-        json: { consent_id: "consent_001", status: "WITHDRAWN" },
+        json: {
+          consent: {
+            consent_id: "consent_001",
+            recipient: "Khed Verified Harvest Crew A",
+            status: "WITHDRAWN",
+          },
+          future_sharing_blocked: true,
+          active_legal_holds: [],
+        },
       });
     }
     if (method === "POST" && path === "/api/v1/privacy/deletions") {
       return route.fulfill({
-        json: { deletion_id: "del_001", propagated: true },
+        json: {
+          rights_case_id: "del_001",
+          purged_object_storage_ids: ["media_1"],
+          purged_search_index_ids: ["idx_1"],
+          purged_cache_ids: [],
+          preserved_under_legal_hold_ids: [],
+        },
       });
     }
     if (method === "POST" && path === "/api/v1/privacy/export") {
       return route.fulfill({
-        json: { export_id: "exp_001", records: 3 },
+        json: {
+          export_id: "exp_001",
+          consents: MOCK_CONSENTS,
+          artifacts: [{ artifact_id: "a1" }, { artifact_id: "a2" }],
+          active_legal_holds: [],
+        },
       });
     }
     if (method === "PUT" && path === "/api/v1/ops/retention-policy") {
@@ -165,7 +209,7 @@ async function mockComplianceApi(page: Page) {
   });
 }
 
-test.describe("Live feedback announcer and field-level error binding", () => {
+test.describe("Live feedback announcer and farmer presenter regions", () => {
   test("mounts persistent live regions on initial render and keeps static banners non-live", async ({
     page,
   }) => {
@@ -180,104 +224,60 @@ test.describe("Live feedback announcer and field-level error binding", () => {
     await expect(statusRegion).toHaveText("");
     await expect(alertRegion).toHaveText("");
 
-    // Tab 1 static banner must not have live-region attributes
-    const tab1StaticBanner = page.locator(".banner-ok", { hasText: "Active Pilot Signoffs:" });
-    await expect(tab1StaticBanner).toBeVisible();
-    await expect(tab1StaticBanner).not.toHaveAttribute("role", /.+/);
-    await expect(tab1StaticBanner).not.toHaveAttribute("aria-live", /.+/);
-
     // Tab 2 static banners must not have live-region attributes
     await page.getByRole("tab", { name: /2\. Storage & Finance/ }).click();
-    const rbiBanner = page.locator(".banner-danger", {
-      hasText: "RBI Finance Gate Hard-Closed",
+    const fallbackBanner = page.locator(".banner-danger", {
+      hasText: "Online loans are not active yet:",
     });
-    const hypotheticalBanner = page.locator(".banner-warning", {
-      hasText: "Hypothetical Only:",
+    const estimateBanner = page.locator(".banner-warning", {
+      hasText: "Estimate only:",
     });
-    await expect(rbiBanner).toBeVisible();
-    await expect(rbiBanner).not.toHaveAttribute("role", /.+/);
-    await expect(rbiBanner).not.toHaveAttribute("aria-live", /.+/);
-    await expect(hypotheticalBanner).toBeVisible();
-    await expect(hypotheticalBanner).not.toHaveAttribute("role", /.+/);
-    await expect(hypotheticalBanner).not.toHaveAttribute("aria-live", /.+/);
+    await expect(fallbackBanner).toBeVisible();
+    await expect(fallbackBanner).not.toHaveAttribute("role", /.+/);
+    await expect(fallbackBanner).not.toHaveAttribute("aria-live", /.+/);
+    await expect(estimateBanner).toBeVisible();
+    await expect(estimateBanner).not.toHaveAttribute("role", /.+/);
+    await expect(estimateBanner).not.toHaveAttribute("aria-live", /.+/);
   });
 
-  test("Tab 1: binds aria-invalid and aria-describedby on unchecked consents, re-announces repeats, and clears on check", async ({
+  test("Tab 1: disables booking until both consents are checked and renders plain booking receipt", async ({
     page,
   }) => {
     await mockComplianceApi(page);
     await page.goto("/");
 
-    const alertRegion = page.locator('[role="alert"][aria-live="assertive"][aria-atomic="true"]');
     const statusRegion = page.locator('[role="status"][aria-live="polite"][aria-atomic="true"]');
     const dpdpCheckbox = page.locator("#dpdp-ack-checkbox");
     const labourCheckbox = page.locator("#labour-ack-checkbox");
-    const bookBtn = page.getByRole("button", { name: "Grant Consent & Book Crew" });
+    const bookBtn = page.getByRole("button", { name: /Confirm & Book Crew/ });
 
     await expect(dpdpCheckbox).not.toBeChecked();
     await expect(labourCheckbox).not.toBeChecked();
-    await labourCheckbox.check();
-    await bookBtn.focus();
-    await bookBtn.click();
+    await expect(bookBtn).toBeDisabled();
 
-    // Alert announces without moving focus
-    await expect(alertRegion).toContainText(
-      "Please review and acknowledge both the DPDP privacy notice and Mazdoor labour terms before booking."
-    );
-    await expect(bookBtn).toBeFocused();
-    const firstAnnouncementId = await alertRegion.getAttribute("data-announcement-id");
-    expect(Number(firstAnnouncementId)).toBeGreaterThan(0);
-
-    // DPDP checkbox has aria-invalid and aria-describedby linked to visible inline error
-    await expect(dpdpCheckbox).toHaveAttribute("aria-invalid", "true");
-    await expect(dpdpCheckbox).toHaveAttribute("aria-describedby", "dpdp-ack-checkbox-error");
-    await expect(page.locator("#dpdp-ack-checkbox-error")).toBeVisible();
-    await expect(labourCheckbox).not.toHaveAttribute("aria-invalid", "true");
-
-    // Clicking a second time with same unchecked box increments announcement counter and re-renders text
-    await bookBtn.click();
-    await expect(alertRegion).toContainText(
-      "Please review and acknowledge both the DPDP privacy notice and Mazdoor labour terms before booking."
-    );
-    const secondAnnouncementId = await alertRegion.getAttribute("data-announcement-id");
-    expect(Number(secondAnnouncementId)).toBeGreaterThan(Number(firstAnnouncementId));
-    await expect(bookBtn).toBeFocused();
-
-    // Re-checking DPDP clears aria-invalid, aria-describedby, and inline error
     await dpdpCheckbox.check();
-    await expect(dpdpCheckbox).not.toHaveAttribute("aria-invalid", "true");
-    await expect(dpdpCheckbox).not.toHaveAttribute("aria-describedby", /.+/);
-    await expect(page.locator("#dpdp-ack-checkbox-error")).toHaveCount(0);
-
-    // Unchecking Mazdoor checkbox binds its field error and clears when checked
-    await labourCheckbox.uncheck();
-    await bookBtn.click();
-    await expect(labourCheckbox).toHaveAttribute("aria-invalid", "true");
-    await expect(labourCheckbox).toHaveAttribute("aria-describedby", "labour-ack-checkbox-error");
-    await expect(page.locator("#labour-ack-checkbox-error")).toBeVisible();
+    await expect(bookBtn).toBeDisabled();
 
     await labourCheckbox.check();
-    await expect(labourCheckbox).not.toHaveAttribute("aria-invalid", "true");
-    await expect(page.locator("#labour-ack-checkbox-error")).toHaveCount(0);
+    await expect(bookBtn).toBeEnabled();
 
-    // Successful booking announces politely and renders semantic region without aria-live on <pre>
     await bookBtn.click();
     await page.getByRole("dialog").getByRole("button", { name: "Confirm & Book Crew" }).click();
     await expect(statusRegion).toContainText(
-      "Crew booking dispatched under verified labour & DPDP controls."
+      "Booking request sent to Khed Verified Harvest Crew A. Waiting for crew confirmation."
     );
     const bookingRegion = page.locator('[role="region"][aria-labelledby="booking-result-heading"]');
     await expect(bookingRegion).toBeVisible();
-    await expect(bookingRegion.locator("pre.mono")).not.toHaveAttribute("aria-live", /.+/);
+    await expect(bookingRegion).toContainText("₹2,000");
+    await expect(bookingRegion.locator("pre")).toHaveCount(0);
 
-    // Grievance submission announces politely
-    await page.getByRole("button", { name: "Submit Protected Grievance" }).click();
+    await page.getByRole("button", { name: "Submit Issue" }).click();
     await expect(statusRegion).toContainText(
-      "Non-retaliatory grievance logged with anti-retaliation shield."
+      "Your issue report has been saved with full protection."
     );
   });
 
-  test("Tabs 2, 3, and 4: announce status and error outcomes and wrap JSON output panels in non-live regions", async ({
+  test("Tabs 2, 3, and 4: announce status outcomes, render zero <pre> on farmer tabs, and keep JSON in Ops", async ({
     page,
   }) => {
     await mockComplianceApi(page);
@@ -288,55 +288,56 @@ test.describe("Live feedback announcer and field-level error binding", () => {
 
     // Tab 2: Finance
     await page.getByRole("tab", { name: /2\. Storage & Finance/ }).click();
-    await page.getByRole("button", { name: "Calculate Hypothetical Estimate" }).click();
+    await page.getByRole("button", { name: "Calculate Credit Estimate" }).click();
     await expect(statusRegion).toContainText(
-      "Hypothetical finance estimate calculated for WHEAT (educational illustration only)."
+      "Credit estimate ready for WHEAT. This is an estimate only."
     );
     const financeRegion = page.locator('[role="region"][aria-labelledby="finance-output-heading"]');
     await expect(financeRegion).toBeVisible();
-    await expect(financeRegion.locator("pre.mono")).not.toHaveAttribute("aria-live", /.+/);
+    await expect(financeRegion).toContainText("₹32,500");
+    await expect(page.locator("pre")).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Generate NOT_SUBMITTED Handoff Receipt" }).click();
+    await page.getByRole("button", { name: "Save Branch Visit Checklist" }).click();
     await expect(statusRegion).toContainText(
-      "Manual handoff receipt generated (NOT_SUBMITTED — zero outbound referral)."
+      "Branch visit checklist saved. Nothing was sent to any lender."
     );
+    await expect(page.locator("pre")).toHaveCount(0);
 
-    const blockedBtn = page.getByRole("button", { name: "Verify FIN-04 Live Referral Blocked" });
-    await blockedBtn.focus();
-    await blockedBtn.click();
+    const checkLoanBtn = page.getByRole("button", { name: "Check Online Loan Availability" });
+    await checkLoanBtn.focus();
+    await checkLoanBtn.click();
     await expect(alertRegion).toContainText(
-      "FIN-04 outbound lender referral blocked: NO_OUTBOUND_REFERRAL."
+      "Online loan referrals are closed right now. Visit your local bank branch directly."
     );
-    await expect(blockedBtn).toBeFocused();
+    await expect(checkLoanBtn).toBeFocused();
+    await expect(page.locator("pre")).toHaveCount(0);
 
-    // Tab 3: Privacy & Data Rights
-    await page.getByRole("tab", { name: /3\. Privacy & Data Rights/ }).click();
+    // Tab 3: Privacy & Data
+    await page.getByRole("tab", { name: /3\. Privacy & Data/ }).click();
     const privacyRegion = page.locator('[role="region"][aria-labelledby="privacy-output-heading"]');
     await expect(privacyRegion).toBeVisible();
-    await expect(privacyRegion.getByText("AWAITING ACTION")).toBeVisible();
+    await expect(privacyRegion).toContainText("No request yet");
 
-    await page.getByRole("button", { name: "Export My Data" }).click();
+    await page.getByRole("button", { name: "Download My Data Summary" }).click();
+    await expect(statusRegion).toContainText("Your data summary is ready below.");
+    await expect(page.locator("pre")).toHaveCount(0);
+
+    await page.getByRole("button", { name: /Stop Sharing/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Stop Sharing" }).click();
     await expect(statusRegion).toContainText(
-      "Personal data export generated and displayed in the rights execution output."
+      "Sharing stopped. Future data sharing with this crew is blocked."
     );
+    await expect(page.locator("pre")).toHaveCount(0);
 
-    await expect(privacyRegion.locator("pre.mono")).not.toHaveAttribute("aria-live", /.+/);
-    await page.getByRole("button", { name: "Withdraw Consent Immediately" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Withdraw Consent" }).click();
+    await page.getByRole("button", { name: "Request Data Deletion" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete My Data" }).click();
     await expect(statusRegion).toContainText(
-      "Consent withdrawn — future partner sharing immediately blocked."
+      "Your deletion request is complete. Eligible items were removed."
     );
+    await expect(page.locator("pre")).toHaveCount(0);
 
-    await page
-      .getByRole("button", { name: "Request Deletion (Purge Eligible Media & Drafts)" })
-      .click();
-    await page.getByRole("dialog").getByRole("button", { name: "Confirm Deletion" }).click();
-    await expect(statusRegion).toContainText(
-      "Deletion propagated across object storage, search index, and cache."
-    );
-
-    // Tab 4: Ops Compliance Control Plane
-    await page.getByRole("tab", { name: /4\. Ops Compliance Control Plane/ }).click();
+    // Tab 4: Ops Desk (raw JSON inspection allowed here only)
+    await page.getByRole("tab", { name: /4\. Ops Desk/ }).click();
     await page.getByRole("button", { name: "Save Retention Policy" }).click();
     await expect(statusRegion).toContainText(
       "DPDP retention schedule updated at runtime without code redeployment."
@@ -347,7 +348,7 @@ test.describe("Live feedback announcer and field-level error binding", () => {
       "Legal hold placed on dispute_case_001 for farmer_pilot_001."
     );
 
-    await page.getByRole("button", { name: "Revoke Partner Immediately" }).click();
+    await page.getByRole("button", { name: /Revoke Partner Immediately/ }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Revoke Partner" }).click();
     await expect(statusRegion).toContainText("Partner 'sarvam_ai' revoked immediately.");
   });

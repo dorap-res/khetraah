@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ComplianceTabPanel,
   ComplianceTabs,
@@ -13,11 +13,31 @@ import {
   type ConfirmActionDetail,
 } from "@/components/ConfirmActionDialog";
 import { ConsentGate } from "@/components/ConsentGate";
-import { RecordSummaryCard, type RecordSummaryCardProps } from "@/components/RecordSummaryCard";
+import { LanguageToggle } from "@/components/LanguageToggle";
+import {
+  BookingReceiptCard,
+  FinanceEstimateCard,
+  GrievanceConfirmationCard,
+  LoanAvailabilityCard,
+  ManualHandoffCard,
+  PrivacyOutcomeCard,
+  type FarmWorkOutcome,
+  type FinanceOutcome,
+  type PrivacyOutcome,
+} from "@/components/FarmerResponseCards";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TrustBanner } from "@/components/TrustBanner";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { LiveFeedbackRegion, useFeedbackAnnouncer } from "@/components/LiveFeedback";
+import {
+  DEFAULT_LOCALE,
+  formatConsentPurpose,
+  formatInr,
+  formatInrFromPaise,
+  formatStatusLabel,
+  getMessages,
+  type SupportedLocale,
+} from "@/lib/i18n";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8080";
@@ -56,20 +76,6 @@ function getErrorDetail(data: { detail?: unknown } | null, fallback: string): st
   return typeof data?.detail === "string" && data.detail.trim().length > 0
     ? data.detail
     : fallback;
-}
-
-const inrFormatter = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-  maximumFractionDigits: 0,
-});
-
-function formatInr(rupees: number): string {
-  return inrFormatter.format(Number.isFinite(rupees) ? rupees : 0);
-}
-
-function formatInrFromPaise(paise?: number): string {
-  return typeof paise === "number" && Number.isFinite(paise) ? formatInr(paise / 100) : "—";
 }
 
 interface TenantBranding {
@@ -177,13 +183,6 @@ interface AuditEvent {
 
 type TabKey = "labour" | "finance" | "privacy" | "ops";
 
-const PILOT_TABS: readonly ComplianceTabItem<TabKey>[] = [
-  { id: "labour", label: "1. Farm Work (Mazdoor Pilot)" },
-  { id: "finance", label: "2. Storage & Finance (Fallback)" },
-  { id: "privacy", label: "3. Privacy & Data Rights" },
-  { id: "ops", label: "4. Ops Compliance Control Plane" },
-];
-
 interface PendingConfirmation {
   title: string;
   description: string;
@@ -195,6 +194,7 @@ interface PendingConfirmation {
 }
 
 export default function PilotHomePage() {
+  const [locale, setLocale] = useState<SupportedLocale>(DEFAULT_LOCALE);
   const [tab, setTab] = useState<TabKey>("labour");
   const [snapshot, setSnapshot] = useState<ComplianceSnapshot | null>(null);
   const [crews, setCrews] = useState<CrewProfile[]>([]);
@@ -206,7 +206,7 @@ export default function PilotHomePage() {
     useState<PendingConfirmation | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
 
-  // Farmer booking & grievance state
+  // Farmer booking & grievance state (both consent checkboxes always start unchecked)
   const [dpdpAck, setDpdpAck] = useState(false);
   const [labourAck, setLabourAck] = useState(false);
   const [consentErrors, setConsentErrors] = useState<{
@@ -215,22 +215,38 @@ export default function PilotHomePage() {
   }>({});
   const [workersCount, setWorkersCount] = useState(4);
   const [grievanceText, setGrievanceText] = useState("");
-  const [bookingRecord, setBookingRecord] = useState<RecordSummaryCardProps | null>(null);
+  const [farmOutcome, setFarmOutcome] = useState<FarmWorkOutcome | null>(null);
 
   // Finance fallback state
   const [commodity, setCommodity] = useState("WHEAT");
   const [declaredValueInr, setDeclaredValueInr] = useState(50000);
   const [ltvPercent, setLtvPercent] = useState(65);
   const [receiptRef, setReceiptRef] = useState("WDRA-MH-2026-001");
-  const [financeRecord, setFinanceRecord] = useState<RecordSummaryCardProps | null>(null);
+  const [financeOutcome, setFinanceOutcome] = useState<FinanceOutcome | null>(null);
 
   // Privacy rights output
-  const [privacyRecord, setPrivacyRecord] = useState<RecordSummaryCardProps | null>(null);
+  const [privacyOutcome, setPrivacyOutcome] = useState<PrivacyOutcome | null>(null);
 
   // Ops retention inputs
   const [rawMediaDays, setRawMediaDays] = useState(30);
   const [draftsDays, setDraftsDays] = useState(30);
   const [transcriptsDays, setTranscriptsDays] = useState(180);
+
+  const t = useMemo(() => getMessages(locale), [locale]);
+
+  const pilotTabs = useMemo<readonly ComplianceTabItem<TabKey>[]>(
+    () => [
+      { id: "labour", label: t.tabs.labour },
+      { id: "finance", label: t.tabs.finance },
+      { id: "privacy", label: t.tabs.privacy },
+      { id: "ops", label: t.tabs.ops },
+    ],
+    [t]
+  );
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+  }, [locale]);
 
   const { isOffline, reportApiSuccess, reportApiFailure } = useOnlineStatus();
   const loadAll = useCallback(async () => {
@@ -266,44 +282,35 @@ export default function PilotHomePage() {
     return () => window.removeEventListener("online", retry);
   }, [loadAll]);
 
+  const safeWorkersCount = Number.isFinite(workersCount) && workersCount >= 1 ? workersCount : 1;
+  const bothConsentsChecked = dpdpAck && labourAck;
+
   function requestBookCrew(crew: CrewProfile, triggerEl: HTMLElement | null) {
     if (!dpdpAck || !labourAck) {
-      const nextErrors: { dpdp?: string; labour?: string } = {};
-      if (!dpdpAck) {
-        nextErrors.dpdp =
-          "Please acknowledge the DPDP privacy notice before booking a crew.";
-      }
-      if (!labourAck) {
-        nextErrors.labour =
-          "Please acknowledge the Mazdoor labour platform terms before booking a crew.";
-      }
-      setConsentErrors(nextErrors);
-      announceError(
-        "Please review and acknowledge both the DPDP privacy notice and Mazdoor labour terms before booking."
-      );
       return;
     }
     setConsentErrors({});
-    const perWorkerWage = formatInrFromPaise(crew.wage_paise);
-    const totalDailyWage = formatInrFromPaise(crew.wage_paise * workersCount);
+    const perWorkerWage = formatInrFromPaise(crew.wage_paise, locale);
+    const totalDailyWage = formatInrFromPaise(crew.wage_paise * safeWorkersCount, locale);
     setPendingConfirmation({
-      title: "Confirm Consent & Crew Booking",
-      description:
-        "Review the booking and consent details below. Confirming will record your DPDP consent and dispatch the verified Mazdoor crew.",
+      title: t.labour.confirmBookingTitle,
+      description: t.labour.confirmBookingDesc,
       details: [
-        { label: "Crew", value: `${crew.crew_name} (${crew.region})` },
+        { label: t.labour.receiptLabels.crew, value: `${crew.crew_name} (${crew.region})` },
         {
-          label: "Workers requested",
-          value: `${workersCount} of ${crew.capacity} capacity`,
+          label: t.labour.receiptLabels.workersAndWage,
+          value: t.labour.receiptLabels.workersAndWageValue(safeWorkersCount, perWorkerWage),
         },
         {
-          label: "Wage summary",
-          value: `${perWorkerWage}/worker-day (Est. ${totalDailyWage}/day)`,
+          label: t.labour.receiptLabels.estimatedTotal,
+          value: totalDailyWage,
         },
-        { label: "DPDP policy version", value: "COUNSEL-DPDP-2026-01" },
-        { label: "Labour terms version", value: crew.labour_terms_version },
+        {
+          label: t.labour.receiptLabels.privacy,
+          value: t.labour.receiptLabels.privacyValue,
+        },
       ],
-      confirmLabel: "Confirm & Book Crew",
+      confirmLabel: t.labour.confirmBookingAction,
       variant: "primary",
       triggerEl,
       execute: () => handleBookCrew(crew),
@@ -312,32 +319,16 @@ export default function PilotHomePage() {
 
   async function handleBookCrew(crew: CrewProfile) {
     if (isOffline) {
-      setBookingRecord({
-        title: "Recent Response",
-        badgeStatus: "DRAFT_NOT_SENT",
-        badgeLabel: "PENDING — DRAFT NOT SENT",
-        badgeTone: "warn",
-        subtitle:
-          "Reconnect and review the booking again before submitting.",
-        rows: [
-          { label: "Record Type", value: "Crew Booking Request" },
-          { label: "Crew", value: crew.crew_name },
-          { label: "Workers", value: String(workersCount) },
-          { label: "Consent Policy", value: "COUNSEL-DPDP-2026-01" },
-          {
-            label: "Compliance Gate",
-            value: "Verified (Adult Crew & Min Wage)",
-          },
-        ],
-        rawPayload: {
-          status: "DRAFT_NOT_SENT",
-          crew_id: crew.crew_id,
-          crew_name: crew.crew_name,
-          workers_requested: workersCount,
-          policy_version: "COUNSEL-DPDP-2026-01",
-        },
+      setFarmOutcome({
+        kind: "booking",
+        status: "DRAFT_NOT_SENT",
+        crewName: crew.crew_name,
+        workersAllocated: safeWorkersCount,
+        wagePaisePerWorker: crew.wage_paise,
+        totalWagePaise: crew.wage_paise * safeWorkersCount,
+        offlineDraft: true,
       });
-      announceError("Offline — draft not sent. Reconnect before submitting.");
+      announceError(t.offline.draftNotSent);
       return;
     }
     try {
@@ -350,12 +341,12 @@ export default function PilotHomePage() {
           recipient: crew.crew_name,
           field_scope: ["coarse_village", "work_window"],
           policy_version: "COUNSEL-DPDP-2026-01",
-          locale: "mr-IN",
+          locale,
           ttl_days: 30,
         }
       );
       if (!consentRes.ok || !consentRes.data?.consent_id) {
-        announceError(getErrorDetail(consentRes.data, "Consent capture failed."));
+        announceError(t.labour.consentFailed);
         return;
       }
 
@@ -363,192 +354,131 @@ export default function PilotHomePage() {
         detail?: string;
         status?: string;
         workers_allocated?: number;
+        wage_paise_per_worker?: number;
         total_wage_paise?: number;
-        surveillance_policy?: string;
       }>("/api/v1/labour/dispatch", {
         farmer_id: PILOT_FARMER_ID,
         crew_id: crew.crew_id,
         region: crew.region,
         channel: "PWA",
-        workers_requested: workersCount,
+        workers_requested: safeWorkersCount,
         consent_id: consentRes.data.consent_id,
         labour_disclaimer_acknowledged: labourAck,
         continuous_location_surveillance: false,
       });
       if (!dispatchRes.ok || !dispatchRes.data) {
-        announceError(getErrorDetail(dispatchRes.data, "Dispatch blocked by compliance gate."));
+        announceError(t.labour.bookingFailed);
         return;
       }
-      setBookingRecord({
-        title: "Recent Response",
-        badgeStatus: String(dispatchRes.data.status ?? "CONFIRMED"),
-        badgeLabel: String(dispatchRes.data.status ?? "CONFIRMED"),
-        rows: [
-          { label: "Record Type", value: "Crew Booking Dispatch" },
-          { label: "Crew", value: crew.crew_name },
-          {
-            label: "Workers",
-            value: String(dispatchRes.data.workers_allocated ?? workersCount),
-          },
-          {
-            label: "Total Wage",
-            value: formatInrFromPaise(dispatchRes.data.total_wage_paise),
-          },
-          { label: "Consent Policy", value: "COUNSEL-DPDP-2026-01" },
-          {
-            label: "Compliance Gate",
-            value: String(
-              dispatchRes.data.surveillance_policy ??
-                "Verified (Adult Crew & Min Wage)"
-            ),
-          },
-        ],
-        rawPayload: dispatchRes.data,
+      const allocated = dispatchRes.data.workers_allocated ?? safeWorkersCount;
+      const perWorkerPaise = dispatchRes.data.wage_paise_per_worker ?? crew.wage_paise;
+      const totalPaise = dispatchRes.data.total_wage_paise ?? perWorkerPaise * allocated;
+
+      setFarmOutcome({
+        kind: "booking",
+        status: dispatchRes.data.status ?? "AWAITING_PROVIDER_ACCEPTANCE",
+        crewName: crew.crew_name,
+        workersAllocated: allocated,
+        wagePaisePerWorker: perWorkerPaise,
+        totalWagePaise: totalPaise,
       });
-      announceStatus("Crew booking dispatched under verified labour & DPDP controls.");
+      announceStatus(t.labour.bookingSentBanner(crew.crew_name));
       await loadAll();
     } catch {
       reportApiFailure();
-      announceError("Unable to reach Rust compliance API while booking crew.");
+      announceError(t.offline.connectionError);
     }
   }
 
   async function handleSubmitGrievance() {
+    const summaryText = grievanceText.trim() || t.labour.grievanceDefaultSummary;
     if (isOffline) {
-      setBookingRecord({
-        title: "Recent Response",
-        badgeStatus: "DRAFT_NOT_SENT",
-        badgeLabel: "PENDING — DRAFT NOT SENT",
-        badgeTone: "warn",
-        subtitle:
-          "Offline — grievance draft stays on this device until connection returns.",
-        rows: [
-          { label: "Record Type", value: "Protected Worker / Service Grievance" },
-          {
-            label: "Summary",
-            value:
-              grievanceText ||
-              "Requesting safety shade and wage receipt verification",
-          },
-        ],
+      setFarmOutcome({
+        kind: "grievance",
+        status: "DRAFT_NOT_SENT",
+        summary: summaryText,
+        antiRetaliationProtected: true,
+        offlineDraft: true,
       });
-      announceError("Offline — draft not sent. Reconnect before submitting.");
+      announceError(t.offline.draftNotSent);
       return;
     }
     try {
       const { ok, data } = await requestJson<{
         detail?: string;
         status?: string;
-        retaliation_shield_notice?: string;
         grievance_id?: string;
-        reporter_role?: string;
         anti_retaliation_protected?: boolean;
         summary?: string;
       }>("/api/v1/labour/grievances", {
         reporter_id: PILOT_FARMER_ID,
         reporter_role: "FARMER",
         crew_id: crews[0]?.crew_id ?? null,
-        summary: grievanceText || "Requesting safety shade and wage receipt verification",
+        summary: summaryText,
       });
       if (!ok || !data) {
-        announceError(getErrorDetail(data, "Failed to submit grievance."));
+        announceError(t.labour.grievanceFailed);
         return;
       }
       setGrievanceText("");
-      setBookingRecord({
-        title: "Recent Response",
-        badgeStatus: String(data.status ?? "OPEN_ANTI_RETALIATION"),
-        badgeLabel: String(data.status ?? "OPEN_ANTI_RETALIATION"),
-        subtitle:
-          data.retaliation_shield_notice ??
-          "Logged with non-retaliation protection.",
-        rows: [
-          { label: "Record Type", value: "Protected Worker / Service Grievance" },
-          { label: "Grievance ID", value: String(data.grievance_id ?? "—") },
-          {
-            label: "Reporter Role",
-            value: String(data.reporter_role ?? "FARMER"),
-          },
-          {
-            label: "Anti-Retaliation Shield",
-            value: data.anti_retaliation_protected ? "Active" : "Standard",
-          },
-          { label: "Summary", value: String(data.summary ?? "") },
-        ],
-        rawPayload: data,
+      setFarmOutcome({
+        kind: "grievance",
+        status: data.status ?? "OPEN_ANTI_RETALIATION",
+        grievanceId: data.grievance_id,
+        summary: data.summary ?? summaryText,
+        antiRetaliationProtected: data.anti_retaliation_protected ?? true,
       });
-      announceStatus("Non-retaliatory grievance logged with anti-retaliation shield.");
+      announceStatus(t.labour.grievanceSentBanner);
       await loadAll();
     } catch {
       reportApiFailure();
-      announceError("Unable to reach Rust compliance API while submitting grievance.");
+      announceError(t.offline.connectionError);
     }
   }
 
   async function handleHypotheticalCalc() {
-    setFinanceRecord(null);
+    setFinanceOutcome(null);
+    const declaredPaise = Math.max(0, Number.isFinite(declaredValueInr) ? declaredValueInr : 0) * 100;
     try {
       const { ok, data } = await requestJson<{
         detail?: string;
-        disclaimer?: string;
         commodity?: string;
         declared_value_paise?: number;
         indicative_principal_paise?: number;
+        indicative_loan_paise?: number;
         indicative_interest_paise?: number;
         indicative_total_repayable_paise?: number;
         tenure_days?: number;
         is_live_offer?: boolean;
       }>("/api/v1/finance/hypothetical-estimate", {
         commodity,
-        declared_value_paise: declaredValueInr * 100,
+        declared_value_paise: declaredPaise,
         indicative_ltv_percent: ltvPercent,
         indicative_annual_rate_bps: 950,
         tenure_days: 180,
       });
       if (!ok || !data) {
-        announceError(getErrorDetail(data, "Failed to calculate hypothetical estimate."));
+        announceError(t.finance.estimateFailed);
         return;
       }
-      setFinanceRecord({
-        title: "Hypothetical Credit Estimate",
-        badgeStatus: "ESTIMATE",
-        badgeLabel: "ESTIMATE — NOT A LENDER OFFER",
-        badgeTone: "warn",
-        subtitle:
-          data.disclaimer ??
-          "Educational illustration only — not an underwriting decision or lender offer.",
-        rows: [
-          { label: "Commodity", value: String(data.commodity ?? commodity) },
-          {
-            label: "Declared Value",
-            value: formatInrFromPaise(data.declared_value_paise),
-          },
-          {
-            label: "Indicative Principal",
-            value: formatInrFromPaise(data.indicative_principal_paise),
-          },
-          {
-            label: "Indicative Interest",
-            value: formatInrFromPaise(data.indicative_interest_paise),
-          },
-          {
-            label: "Indicative Total Repayable",
-            value: formatInrFromPaise(data.indicative_total_repayable_paise),
-          },
-          { label: "Tenure", value: `${data.tenure_days ?? 180} days` },
-          {
-            label: "Live Lender Offer",
-            value: data.is_live_offer ? "Yes" : "No (Educational Estimate)",
-          },
-        ],
-        rawPayload: data,
+      const principalPaise =
+        data.indicative_principal_paise ??
+        data.indicative_loan_paise ??
+        Math.round((declaredPaise * ltvPercent) / 100);
+      setFinanceOutcome({
+        kind: "estimate",
+        commodity: data.commodity ?? commodity,
+        declaredValuePaise: data.declared_value_paise ?? declaredPaise,
+        indicativePrincipalPaise: principalPaise,
+        indicativeInterestPaise: data.indicative_interest_paise,
+        indicativeTotalRepayablePaise: data.indicative_total_repayable_paise,
+        tenureDays: data.tenure_days ?? 180,
+        isLiveOffer: Boolean(data.is_live_offer),
       });
-      announceStatus(
-        `Hypothetical finance estimate calculated for ${commodity} (educational illustration only).`
-      );
+      announceStatus(t.finance.estimateSuccessBanner(data.commodity ?? commodity));
     } catch {
       reportApiFailure();
-      announceError("Unable to reach Rust compliance API while calculating estimate.");
+      announceError(t.offline.connectionError);
     }
   }
 
@@ -557,12 +487,12 @@ export default function PilotHomePage() {
       const { ok, data } = await requestJson<{
         detail?: string;
         submission_status?: string;
-        disclaimer?: string;
+        status?: string;
         handoff_id?: string;
+        receipt_id?: string;
         commodity?: string;
         warehouse_receipt_ref?: string;
         outbound_referral_sent?: boolean;
-        funds_handled_by_platform?: boolean;
       }>("/api/v1/finance/manual-handoff", {
         subject_id: PILOT_FARMER_ID,
         warehouse_receipt_ref: receiptRef,
@@ -570,50 +500,28 @@ export default function PilotHomePage() {
         notes: "Self-directed branch visit; no credentials shared.",
       });
       if (!ok || !data) {
-        announceError(getErrorDetail(data, "Failed to generate manual handoff receipt."));
+        announceError(t.finance.handoffFailed);
         return;
       }
-      setFinanceRecord({
-        title: "Manual Handoff Receipt",
-        badgeStatus: String(data.submission_status ?? "NOT_SUBMITTED"),
-        badgeLabel: "DRAFT — NOT SUBMITTED",
-        badgeTone: "warn",
-        subtitle:
-          data.disclaimer ??
-          "Self-directed manual branch checklist — zero outbound lender referral sent.",
-        rows: [
-          { label: "Handoff ID", value: String(data.handoff_id ?? "—") },
-          {
-            label: "Submission Status",
-            value: String(data.submission_status ?? "NOT_SUBMITTED"),
-          },
-          { label: "Commodity", value: String(data.commodity ?? commodity) },
-          {
-            label: "Warehouse Receipt Ref",
-            value: String(data.warehouse_receipt_ref ?? "Not provided"),
-          },
-          {
-            label: "Outbound Referral Sent",
-            value: data.outbound_referral_sent ? "Yes" : "No",
-          },
-          {
-            label: "Platform Handles Funds",
-            value: data.funds_handled_by_platform ? "Yes" : "No",
-          },
-        ],
-        rawPayload: data,
+      setFinanceOutcome({
+        kind: "handoff",
+        status: data.submission_status ?? data.status ?? "NOT_SUBMITTED",
+        handoffId: data.handoff_id ?? data.receipt_id,
+        commodity: data.commodity ?? commodity,
+        warehouseReceiptRef: data.warehouse_receipt_ref ?? receiptRef,
+        outboundReferralSent: Boolean(data.outbound_referral_sent),
       });
-      announceStatus("Manual handoff receipt generated (NOT_SUBMITTED — zero outbound referral).");
+      announceStatus(t.finance.handoffSuccessBanner);
       await loadAll();
     } catch {
       reportApiFailure();
-      announceError("Unable to reach Rust compliance API while generating manual handoff receipt.");
+      announceError(t.offline.connectionError);
     }
   }
 
   async function handleTestBlockedLiveReferral() {
     try {
-      const { ok, status, data } = await requestJson<{
+      const { ok, status: httpStatus } = await requestJson<{
         detail?: string;
         code?: string;
         trace_id?: string;
@@ -629,96 +537,49 @@ export default function PilotHomePage() {
         consent_id: "00000000-0000-0000-0000-000000000001",
         acknowledge_offer_terms_hash: "demo_kfs_hash",
       });
-      setFinanceRecord({
-        title: "Live Referral Gate Check",
-        badgeStatus: status === 403 ? "BLOCKED_NO_OUTBOUND_REFERRAL" : "UNEXPECTED_RESPONSE",
-        badgeLabel: status === 403 ? "BLOCKED — NO OUTBOUND REFERRAL" : "CHECK RESPONSE",
-        badgeTone: "closed",
-        subtitle:
-          data?.detail ??
-          `Referral check returned HTTP ${status}.`,
-        rows: [
-          { label: "HTTP Status", value: String(status) },
-          {
-            label: "Gate Code",
-            value: String(data?.code ?? "—"),
-          },
-          { label: "Outcome", value: status === 403 ? "Blocked (No Outbound Referral)" : "Review required" },
-          { label: "Trace ID", value: String(data?.trace_id ?? "—") },
-        ],
-        rawPayload: { http_status: status, response: data },
+      setFinanceOutcome({
+        kind: "loan_status",
+        blocked: !ok || httpStatus === 403,
       });
       if (!ok) {
-        announceError(
-          getErrorDetail(
-            data,
-            `Live lender referral blocked by RBI finance gate (HTTP ${status}).`
-          )
-        );
+        announceError(t.finance.loanBlockedBanner);
       } else {
-        announceStatus(`Live referral check completed (HTTP ${status}).`);
+        announceStatus(t.finance.loanCheckedBanner);
       }
       await loadAll();
     } catch {
       reportApiFailure();
-      announceError("Unable to reach Rust compliance API while verifying blocked live referral.");
+      announceError(t.offline.connectionError);
     }
   }
 
-  async function handleWithdrawConsent(consentId: string) {
+  async function handleWithdrawConsent(consent: ConsentRecord) {
     try {
       const { ok, data } = await requestJson<{
         detail?: string;
-        plain_language_notice?: string;
         consent?: { consent_id?: string; recipient?: string };
         future_sharing_blocked?: boolean;
-        external_erasure_promised?: boolean;
         active_legal_holds?: unknown[];
-      }>(`/api/v1/consents/${consentId}/withdraw`, {
+      }>(`/api/v1/consents/${consent.consent_id}/withdraw`, {
         actor_id: PILOT_FARMER_ID,
         reason: "Farmer withdrew consent from PWA",
       });
       if (!ok || !data) {
-        announceError(getErrorDetail(data, "Failed to withdraw consent."));
+        announceError(t.privacy.withdrawFailed);
         return;
       }
-      setPrivacyRecord({
-        title: "Consent Withdrawal Report",
-        badgeStatus: "WITHDRAWN",
-        badgeLabel: "WITHDRAWN — SHARING BLOCKED",
-        badgeTone: "closed",
-        subtitle:
-          data.plain_language_notice ??
-          "Consent withdrawn. Future partner sharing is immediately blocked.",
-        rows: [
-          {
-            label: "Consent ID",
-            value: String(data.consent?.consent_id ?? consentId),
-          },
-          {
-            label: "Recipient",
-            value: String(data.consent?.recipient ?? "—"),
-          },
-          {
-            label: "Future Sharing Blocked",
-            value: data.future_sharing_blocked ? "Yes" : "No",
-          },
-          {
-            label: "External Erasure Promised",
-            value: data.external_erasure_promised ? "Yes" : "No (Truthful)",
-          },
-          {
-            label: "Active Legal Holds",
-            value: String(data.active_legal_holds?.length ?? 0),
-          },
-        ],
-        rawPayload: data,
+      setPrivacyOutcome({
+        kind: "withdrawal",
+        consentId: data.consent?.consent_id ?? consent.consent_id,
+        recipient: data.consent?.recipient ?? consent.recipient,
+        futureSharingBlocked: data.future_sharing_blocked ?? true,
+        legalHoldsCount: data.active_legal_holds?.length ?? 0,
       });
-      announceStatus("Consent withdrawn — future partner sharing immediately blocked.");
+      announceStatus(t.privacy.withdrawSuccessBanner);
       await loadAll();
     } catch {
       reportApiFailure();
-      announceError("Unable to reach Rust compliance API while withdrawing consent.");
+      announceError(t.offline.connectionError);
     }
   }
 
@@ -726,63 +587,36 @@ export default function PilotHomePage() {
     try {
       const { ok, data } = await requestJson<{
         detail?: string;
-        plain_language_summary?: string;
         rights_case_id?: string;
+        deletion_id?: string;
         purged_object_storage_ids?: unknown[];
         purged_search_index_ids?: unknown[];
         purged_cache_ids?: unknown[];
         preserved_under_legal_hold_ids?: unknown[];
-        external_erasure_promised?: boolean;
       }>("/api/v1/privacy/deletions", {
         subject_id: PILOT_FARMER_ID,
         actor_id: PILOT_FARMER_ID,
         reason: "Delete eligible voice recordings and drafts",
       });
       if (!ok || !data) {
-        announceError(getErrorDetail(data, "Failed to process data deletion request."));
+        announceError(t.privacy.deleteFailed);
         return;
       }
-      setPrivacyRecord({
-        title: "Deletion Propagation Report",
-        badgeStatus: "PROCESSED",
-        badgeLabel: "CONFIRMED — PROCESSED",
-        badgeTone: "ok",
-        subtitle:
-          data.plain_language_summary ??
-          "Eligible artifacts were purged while preserving disclosed statutory legal holds.",
-        rows: [
-          {
-            label: "Rights Case ID",
-            value: String(data.rights_case_id ?? "—"),
-          },
-          {
-            label: "Object Storage Purged",
-            value: String(data.purged_object_storage_ids?.length ?? 0),
-          },
-          {
-            label: "Search Index Purged",
-            value: String(data.purged_search_index_ids?.length ?? 0),
-          },
-          {
-            label: "Cache Purged",
-            value: String(data.purged_cache_ids?.length ?? 0),
-          },
-          {
-            label: "Preserved Under Legal Hold",
-            value: String(data.preserved_under_legal_hold_ids?.length ?? 0),
-          },
-          {
-            label: "External Erasure Promised",
-            value: data.external_erasure_promised ? "Yes" : "No (Truthful)",
-          },
-        ],
-        rawPayload: data,
+      const purgedTotal =
+        (data.purged_object_storage_ids?.length ?? 0) +
+        (data.purged_search_index_ids?.length ?? 0) +
+        (data.purged_cache_ids?.length ?? 0);
+      setPrivacyOutcome({
+        kind: "deletion",
+        rightsCaseId: data.rights_case_id ?? data.deletion_id,
+        purgedCount: purgedTotal,
+        preservedUnderLegalHoldCount: data.preserved_under_legal_hold_ids?.length ?? 0,
       });
-      announceStatus("Deletion propagated across object storage, search index, and cache.");
+      announceStatus(t.privacy.deleteSuccessBanner);
       await loadAll();
     } catch {
       reportApiFailure();
-      announceError("Unable to reach Rust compliance API while requesting data deletion.");
+      announceError(t.offline.connectionError);
     }
   }
 
@@ -791,37 +625,39 @@ export default function PilotHomePage() {
     triggerEl: HTMLElement | null
   ) {
     setPendingConfirmation({
-      title: "Confirm Consent Withdrawal",
-      description:
-        "Withdrawing this consent immediately blocks future partner data sharing for this purpose. This action cannot be undone.",
+      title: t.privacy.confirmWithdrawTitle,
+      description: t.privacy.confirmWithdrawDesc,
       details: [
-        { label: "Subject", value: consent.subject_id },
-        { label: "Purpose", value: consent.purpose },
-        { label: "Recipient", value: consent.recipient },
-        { label: "Policy version", value: consent.policy_version },
+        {
+          label: t.privacy.detailPurpose,
+          value: formatConsentPurpose(consent.purpose, locale),
+        },
+        { label: t.privacy.detailSharedWith, value: consent.recipient },
       ],
-      confirmLabel: "Withdraw Consent",
+      confirmLabel: t.privacy.confirmWithdrawAction,
       variant: "danger",
       triggerEl,
-      execute: () => handleWithdrawConsent(consent.consent_id),
+      execute: () => handleWithdrawConsent(consent),
     });
   }
 
   function requestDeletion(triggerEl: HTMLElement | null) {
     const policy = snapshot?.retention_policy;
     setPendingConfirmation({
-      title: "Confirm Data Deletion Request",
-      description:
-        "This permanently purges eligible raw voice recordings and unverified drafts across object storage, search indexes, and caches while preserving disclosed statutory legal holds.",
+      title: t.privacy.confirmDeleteTitle,
+      description: t.privacy.confirmDeleteDesc,
       details: [
-        { label: "Subject", value: PILOT_FARMER_ID },
-        { label: "Deletion scope", value: "Eligible raw media & unverified drafts" },
+        { label: t.privacy.detailScope, value: t.privacy.detailScopeValue },
         {
-          label: "Retention policy",
-          value: `v${policy?.policy_version ?? 1} (${policy?.raw_media_days ?? 30}d media / ${policy?.unverified_drafts_days ?? 30}d drafts)`,
+          label: t.privacy.detailRetention,
+          value: t.privacy.retentionSummary(
+            policy?.raw_media_days ?? 30,
+            policy?.unverified_drafts_days ?? 30,
+            policy?.transcripts_days ?? 180
+          ),
         },
       ],
-      confirmLabel: "Confirm Deletion",
+      confirmLabel: t.privacy.confirmDeleteAction,
       variant: "danger",
       triggerEl,
       execute: handleRequestDeletion,
@@ -833,54 +669,30 @@ export default function PilotHomePage() {
       const { ok, data } = await requestJson<{
         detail?: string;
         export_id?: string;
-        subject_id?: string;
         consents?: unknown[];
         artifacts?: unknown[];
+        records?: number;
         active_legal_holds?: unknown[];
-        retention_policy?: { policy_version?: number };
       }>("/api/v1/privacy/export", {
         subject_id: PILOT_FARMER_ID,
         actor_id: PILOT_FARMER_ID,
       });
       if (!ok || !data) {
-        announceError(getErrorDetail(data, "Failed to export personal data."));
+        announceError(t.privacy.exportFailed);
         return;
       }
-      setPrivacyRecord({
-        title: "Personal Data Export Report",
-        badgeStatus: "CONFIRMED",
-        badgeLabel: "CONFIRMED — EXPORT READY",
-        badgeTone: "ok",
-        rows: [
-          { label: "Export ID", value: String(data.export_id ?? "—") },
-          {
-            label: "Subject",
-            value: String(data.subject_id ?? PILOT_FARMER_ID),
-          },
-          {
-            label: "Recorded Consents",
-            value: String(data.consents?.length ?? 0),
-          },
-          {
-            label: "Stored Artifacts",
-            value: String(data.artifacts?.length ?? 0),
-          },
-          {
-            label: "Active Legal Holds",
-            value: String(data.active_legal_holds?.length ?? 0),
-          },
-          {
-            label: "Retention Policy",
-            value: `v${data.retention_policy?.policy_version ?? 1}`,
-          },
-        ],
-        rawPayload: data,
+      setPrivacyOutcome({
+        kind: "export",
+        exportId: data.export_id,
+        consentsCount: data.consents?.length ?? consents.length,
+        artifactsCount: data.artifacts?.length ?? data.records ?? 0,
+        legalHoldsCount: data.active_legal_holds?.length ?? 0,
       });
-      announceStatus("Personal data export generated and displayed in the rights execution output.");
+      announceStatus(t.privacy.exportSuccessBanner);
       await loadAll();
     } catch {
       reportApiFailure();
-      announceError("Unable to reach Rust compliance API while exporting personal data.");
+      announceError(t.offline.connectionError);
     }
   }
 
@@ -907,7 +719,7 @@ export default function PilotHomePage() {
       await loadAll();
     } catch {
       reportApiFailure();
-      announceError("Unable to reach Rust compliance API while updating retention policy.");
+      announceError(t.offline.connectionError);
     }
   }
 
@@ -929,7 +741,7 @@ export default function PilotHomePage() {
       await loadAll();
     } catch {
       reportApiFailure();
-      announceError("Unable to reach Rust compliance API while revoking partner.");
+      announceError(t.offline.connectionError);
     }
   }
 
@@ -995,11 +807,26 @@ export default function PilotHomePage() {
       await loadAll();
     } catch {
       reportApiFailure();
-      announceError("Unable to reach Rust compliance API while placing legal hold.");
+      announceError(t.offline.connectionError);
     }
   }
 
   const tenant = snapshot?.tenant;
+  const headerTitle =
+    locale === "en-IN"
+      ? tenant?.tenant_brand_name ?? t.header.defaultTitle
+      : t.header.defaultTitle;
+
+  const primaryCrew = crews[0];
+  const labourCheckboxLabel = primaryCrew
+    ? t.labour.labourCheckboxWithWage(formatInrFromPaise(primaryCrew.wage_paise, locale))
+    : t.labour.labourCheckboxFallback;
+  const quoteSummaryBody = primaryCrew
+    ? t.labour.quoteSummaryBody(
+        safeWorkersCount,
+        formatInrFromPaise(primaryCrew.wage_paise * safeWorkersCount, locale)
+      )
+    : undefined;
 
   const crewTitleCounts = new Map<string, number>();
   for (const crew of crews) {
@@ -1008,7 +835,7 @@ export default function PilotHomePage() {
 
   const consentTitleCounts = new Map<string, number>();
   for (const consent of consents) {
-    const title = `${consent.purpose} → ${consent.recipient}`;
+    const title = `${formatConsentPurpose(consent.purpose, locale)} — ${consent.recipient}`;
     consentTitleCounts.set(title, (consentTitleCounts.get(title) ?? 0) + 1);
   }
 
@@ -1021,52 +848,58 @@ export default function PilotHomePage() {
 
   return (
     <PilotShell
+      skipLinkText={t.skipToMain}
       header={
         <div className="topbar-row">
           <div>
-            <h1 className="brand-title">
-              {tenant?.tenant_brand_name ?? "Khed FPO Pilot Desk"}
-            </h1>
-            <div className="brand-meta">
-              Domain: {tenant?.allowed_domain ?? "pilot.khed-fpo.internal"} | Public Store Listing:{" "}
-              {tenant?.public_store_listing_enabled ? "Enabled" : "Disabled (Pending Trademark Clearance)"}
-            </div>
+            <h1 className="brand-title">{headerTitle}</h1>
+            <div className="brand-meta">{t.header.subtitle}</div>
           </div>
-          <div className="btn-row">
-            <span className="pill pill-invite">INVITE-ONLY FPO PILOT</span>
-            <StatusBadge status="NO_OUTBOUND_REFERRAL" label="FINANCE GATE: NO_OUTBOUND_REFERRAL" />
-          </div>
+          <LanguageToggle
+            locale={locale}
+            onChange={setLocale}
+            ariaLabel={t.header.languageSwitcherLabel}
+          />
         </div>
       }
       aboveMain={
         <ComplianceTabs
-          tabs={PILOT_TABS}
+          tabs={pilotTabs}
           activeTab={tab}
           onChange={setTab}
-          ariaLabel="Pilot Compliance Surfaces"
+          ariaLabel={t.tabs.ariaLabel}
         />
       }
     >
       <LiveFeedbackRegion status={status} error={error} />
       {isOffline && (
         <div className="btn-row">
-          <TrustBanner tone="warning" message="Offline — submissions paused. Reconnect and retry before submitting." />
-          <button className="btn btn-secondary" onClick={() => void loadAll()}>Retry connection</button>
+          <TrustBanner tone="warning" message={t.offline.banner} />
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => void loadAll()}
+          >
+            {t.offline.retryButton}
+          </button>
         </div>
       )}
 
       {tab === "labour" && (
         <ComplianceTabPanel id="labour" className="grid">
           <div className="card">
-            <h2>Book Verified Mazdoor Crew</h2>
-            <div className="banner banner-ok">
-              <strong>Active Pilot Signoffs:</strong> DPDP Notices (COUNSEL-DPDP-2026-01), Labour
-              Terms (COUNSEL-LAB-2026-01), Sarvam AI &amp; India Cloud DPAs archived.
-            </div>
+            <h2>{t.labour.bookCardTitle}</h2>
             <ConsentGate
               dpdpAck={dpdpAck}
               labourAck={labourAck}
               errors={consentErrors}
+              legend={t.labour.consentLegend}
+              dpdpLabel={t.labour.dpdpCheckbox}
+              labourLabel={labourCheckboxLabel}
+              helperChecked={t.labour.consentHelperChecked}
+              helperUnchecked={t.labour.consentHelperUnchecked}
+              quoteSummaryTitle={t.labour.quoteSummaryTitle}
+              quoteSummaryBody={quoteSummaryBody}
               onDpdpChange={(checked) => {
                 setDpdpAck(checked);
                 if (checked) setConsentErrors((prev) => ({ ...prev, dpdp: undefined }));
@@ -1077,7 +910,7 @@ export default function PilotHomePage() {
               }}
             />
             <div className="field">
-              <label htmlFor="workersCount">Workers Requested</label>
+              <label htmlFor="workersCount">{t.labour.workersLabel}</label>
               <input
                 id="workersCount"
                 className="num-tabular"
@@ -1089,59 +922,77 @@ export default function PilotHomePage() {
               />
             </div>
             {crews.length === 0 && (
-              <p className="muted">{isOffline ? "Verified crews will load once connection returns." : "No verified crews available yet."}</p>
+              <p className="muted">
+                {isOffline ? t.labour.noCrewsOffline : t.labour.noCrewsEmpty}
+              </p>
             )}
-            {crews.map((crew) => (
-              <EntityActionCard
-                key={crew.crew_id}
-                title={crew.crew_name}
-                headingLevel="h3"
-                disambiguator={
-                  (crewTitleCounts.get(crew.crew_name) ?? 0) > 1
-                    ? crew.crew_id
-                    : undefined
-                }
-                metadata={
-                  <span className="num-tabular">
-                    Region: {crew.region} | Capacity: {crew.capacity} | Wage:{" "}
-                    {formatInrFromPaise(crew.wage_paise)}/worker-day (Min:{" "}
-                    {formatInrFromPaise(crew.statutory_min_wage_paise)})
-                  </span>
-                }
-                actions={[
-                  {
-                    label: "Grant Consent & Book Crew",
-                    disabled: isOffline,
-                    onClick: (e) => requestBookCrew(crew, e.currentTarget),
-                  },
-                ]}
-              />
-            ))}
+            {crews.map((crew) => {
+              const perWorker = formatInrFromPaise(crew.wage_paise, locale);
+              const total = formatInrFromPaise(crew.wage_paise * safeWorkersCount, locale);
+              return (
+                <div key={crew.crew_id}>
+                  <EntityActionCard
+                    title={crew.crew_name}
+                    headingLevel="h3"
+                    disambiguator={
+                      (crewTitleCounts.get(crew.crew_name) ?? 0) > 1
+                        ? crew.crew_id
+                        : undefined
+                    }
+                    metadata={
+                      <span className="num-tabular">
+                        {t.labour.crewMeta(crew.region, crew.capacity, perWorker, total)}
+                      </span>
+                    }
+                    actions={[
+                      {
+                        label: t.labour.bookButton,
+                        disabled: isOffline || !bothConsentsChecked,
+                        onClick: (e) => requestBookCrew(crew, e.currentTarget),
+                      },
+                    ]}
+                  />
+                  {!bothConsentsChecked && (
+                    <p className="crew-helper-text">{t.labour.checkBoxesHelper}</p>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
           <div className="card">
-            <h2>Non-Retaliatory Worker / Service Grievance</h2>
-            <p className="muted">
-              Farmers, workers, or FPO coordinators may submit safety, wage, or service complaints
-              without retaliation or dispatch penalty.
-            </p>
+            <h2>{t.labour.grievanceCardTitle}</h2>
+            <p className="muted">{t.labour.grievanceCardDesc}</p>
             <div className="field">
-              <label htmlFor="grievanceText">Grievance Details</label>
+              <label htmlFor="grievanceText">{t.labour.grievanceLabel}</label>
               <textarea
                 id="grievanceText"
                 rows={3}
-                placeholder="Describe any safety, wage, or service concern..."
+                placeholder={t.labour.grievancePlaceholder}
                 value={grievanceText}
                 onChange={(e) => setGrievanceText(e.target.value)}
               />
             </div>
-            <button className="btn btn-secondary" disabled={isOffline} onClick={handleSubmitGrievance}>
-              Submit Protected Grievance
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={isOffline}
+              onClick={handleSubmitGrievance}
+            >
+              {t.labour.grievanceSubmit}
             </button>
-            {bookingRecord && (
+            {farmOutcome && (
               <div role="region" aria-labelledby="booking-result-heading">
-                <h3 id="booking-result-heading">Verified Rust Policy Response</h3>
-                <RecordSummaryCard {...bookingRecord} />
+                <h3 id="booking-result-heading">
+                  {farmOutcome.kind === "booking"
+                    ? t.labour.receiptSectionTitle
+                    : t.labour.grievanceReceiptTitle}
+                </h3>
+                {farmOutcome.kind === "booking" ? (
+                  <BookingReceiptCard data={farmOutcome} locale={locale} />
+                ) : (
+                  <GrievanceConfirmationCard data={farmOutcome} locale={locale} />
+                )}
               </div>
             )}
           </div>
@@ -1151,13 +1002,11 @@ export default function PilotHomePage() {
       {tab === "finance" && (
         <ComplianceTabPanel id="finance" className="grid">
           <div className="card">
-            <h2>Credit Exploration — Truthful Fallback</h2>
+            <h2>{t.finance.fallbackTitle}</h2>
             <div className="banner banner-danger">
-              <strong>RBI Finance Gate Hard-Closed (NO_OUTBOUND_REFERRAL):</strong> Live lender
-              referrals (FIN-01 through FIN-07) are disabled until RBI counsel and regulated lender
-              contracts are signed. No financial credentials are collected.
+              <strong>{t.finance.fallbackNoticeTitle}</strong> {t.finance.fallbackNoticeBody}
             </div>
-            <h3>Educational Eligibility Checklist</h3>
+            <h3>{t.finance.checklistHeading}</h3>
             <ul>
               {(checklist?.educational_checklist ?? []).map((item, idx) => (
                 <li key={idx} className="muted">
@@ -1165,7 +1014,7 @@ export default function PilotHomePage() {
                 </li>
               ))}
             </ul>
-            <h3>Borrower Rights Notice</h3>
+            <h3>{t.finance.rightsHeading}</h3>
             <ul>
               {(checklist?.borrower_rights_notices ?? []).map((item, idx) => (
                 <li key={idx} className="muted">
@@ -1174,20 +1023,24 @@ export default function PilotHomePage() {
               ))}
             </ul>
             <div className="btn-row">
-              <button className="btn btn-danger" disabled={isOffline} onClick={handleTestBlockedLiveReferral}>
-                Verify FIN-04 Live Referral Blocked
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={isOffline}
+                onClick={handleTestBlockedLiveReferral}
+              >
+                {t.finance.checkLoanStatusButton}
               </button>
             </div>
           </div>
 
           <div className="card">
-            <h2>Hypothetical Estimate &amp; Manual Handoff</h2>
+            <h2>{t.finance.estimateCardTitle}</h2>
             <div className="banner banner-warning">
-              <strong>Hypothetical Only:</strong> Calculations below are educational illustrations,
-              not an underwriting decision, lender offer, or loan approval.
+              <strong>{t.finance.estimateNoticeTitle}</strong> {t.finance.estimateNoticeBody}
             </div>
             <div className="field">
-              <label htmlFor="commodity">Stored Commodity</label>
+              <label htmlFor="commodity">{t.finance.commodityLabel}</label>
               <input
                 id="commodity"
                 value={commodity}
@@ -1196,8 +1049,8 @@ export default function PilotHomePage() {
             </div>
             <div className="field">
               <label htmlFor="declaredVal">
-                Declared Produce Value (INR) —{" "}
-                <span className="num-tabular">{formatInr(declaredValueInr)}</span>
+                {t.finance.declaredValueLabel} —{" "}
+                <span className="num-tabular">{formatInr(declaredValueInr, locale)}</span>
               </label>
               <input
                 id="declaredVal"
@@ -1208,7 +1061,7 @@ export default function PilotHomePage() {
               />
             </div>
             <div className="field">
-              <label htmlFor="ltv">Illustrative LTV (%)</label>
+              <label htmlFor="ltv">{t.finance.ltvLabel}</label>
               <input
                 id="ltv"
                 className="num-tabular"
@@ -1220,7 +1073,7 @@ export default function PilotHomePage() {
               />
             </div>
             <div className="field">
-              <label htmlFor="receiptRef">Warehouse Receipt Ref (Optional)</label>
+              <label htmlFor="receiptRef">{t.finance.receiptRefLabel}</label>
               <input
                 id="receiptRef"
                 value={receiptRef}
@@ -1228,17 +1081,35 @@ export default function PilotHomePage() {
               />
             </div>
             <div className="btn-row">
-              <button className="btn btn-secondary" disabled={isOffline} onClick={handleHypotheticalCalc}>
-                Calculate Hypothetical Estimate
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={isOffline}
+                onClick={handleHypotheticalCalc}
+              >
+                {t.finance.calculateButton}
               </button>
-              <button className="btn" disabled={isOffline} onClick={handleManualHandoff}>
-                Generate NOT_SUBMITTED Handoff Receipt
+              <button
+                type="button"
+                className="btn"
+                disabled={isOffline}
+                onClick={handleManualHandoff}
+              >
+                {t.finance.handoffButton}
               </button>
             </div>
-            {financeRecord && (
+            {financeOutcome && (
               <div role="region" aria-labelledby="finance-output-heading">
-                <h3 id="finance-output-heading">Finance Gate Output</h3>
-                <RecordSummaryCard {...financeRecord} />
+                <h3 id="finance-output-heading">{t.finance.outputHeading}</h3>
+                {financeOutcome.kind === "estimate" && (
+                  <FinanceEstimateCard data={financeOutcome} locale={locale} />
+                )}
+                {financeOutcome.kind === "handoff" && (
+                  <ManualHandoffCard data={financeOutcome} locale={locale} />
+                )}
+                {financeOutcome.kind === "loan_status" && (
+                  <LoanAvailabilityCard data={financeOutcome} locale={locale} />
+                )}
               </div>
             )}
           </div>
@@ -1248,30 +1119,39 @@ export default function PilotHomePage() {
       {tab === "privacy" && (
         <ComplianceTabPanel id="privacy" className="grid">
           <div className="card">
-            <h2>Consent Withdrawal &amp; Data Rights (DPDP 2025)</h2>
+            <h2>{t.privacy.cardTitle}</h2>
             <p className="muted">
-              Active Retention Policy v{snapshot?.retention_policy.policy_version ?? 1}: Raw media{" "}
-              <strong>{snapshot?.retention_policy.raw_media_days ?? 30}d</strong>, Unverified
-              drafts <strong>{snapshot?.retention_policy.unverified_drafts_days ?? 30}d</strong>,
-              Transcripts <strong>{snapshot?.retention_policy.transcripts_days ?? 180}d</strong>.
+              {t.privacy.retentionSummary(
+                snapshot?.retention_policy.raw_media_days ?? 30,
+                snapshot?.retention_policy.unverified_drafts_days ?? 30,
+                snapshot?.retention_policy.transcripts_days ?? 180
+              )}
             </p>
             <div className="btn-row">
-              <button className="btn btn-secondary" disabled={isOffline} onClick={handleExportData}>
-                Export My Data
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={isOffline}
+                onClick={handleExportData}
+              >
+                {t.privacy.exportButton}
               </button>
               <button
-                className="btn btn-danger" disabled={isOffline}
+                type="button"
+                className="btn btn-danger"
+                disabled={isOffline}
                 onClick={(e) => requestDeletion(e.currentTarget)}
               >
-                Request Deletion (Purge Eligible Media &amp; Drafts)
+                {t.privacy.deleteButton}
               </button>
             </div>
-            <h3>Recorded Consents ({PILOT_FARMER_ID})</h3>
+            <h3>{t.privacy.activePermissionsHeading}</h3>
             {consents.length === 0 && (
-              <p className="muted">No consents recorded yet. Book a crew in Tab 1 to create one.</p>
+              <p className="muted">{t.privacy.noPermissionsYet}</p>
             )}
             {consents.map((c) => {
-              const consentTitle = `${c.purpose} → ${c.recipient}`;
+              const purposeLabel = formatConsentPurpose(c.purpose, locale);
+              const consentTitle = `${purposeLabel} — ${c.recipient}`;
               return (
                 <EntityActionCard
                   key={c.consent_id}
@@ -1284,16 +1164,18 @@ export default function PilotHomePage() {
                   }
                   metadata={
                     <>
-                      Status:{" "}
-                      <StatusBadge status={c.status} />{" "}
-                      | Policy: {c.policy_version}
+                      {t.privacy.statusLabel}:{" "}
+                      <StatusBadge
+                        status={c.status}
+                        label={formatStatusLabel(c.status, locale)}
+                      />
                     </>
                   }
                   actions={
                     c.status === "ACTIVE"
                       ? [
                           {
-                            label: "Withdraw Consent Immediately",
+                            label: t.privacy.withdrawButton,
                             variant: "danger",
                             disabled: isOffline,
                             onClick: (e) => requestWithdrawConsent(c, e.currentTarget),
@@ -1307,22 +1189,22 @@ export default function PilotHomePage() {
           </div>
 
           <div className="card" role="region" aria-labelledby="privacy-output-heading">
-            <h2 id="privacy-output-heading">Deterministic Rights Execution Output</h2>
-            <p className="muted">
-              Deletion propagates across object storage, search indexes, and caches while preserving
-              disclosed statutory legal holds. External third-party erasure is never falsely
-              promised.
-            </p>
-            {privacyRecord ? (
-              <RecordSummaryCard {...privacyRecord} />
+            <h2 id="privacy-output-heading">{t.privacy.outputHeading}</h2>
+            <p className="muted">{t.privacy.outputDesc}</p>
+            {privacyOutcome ? (
+              <PrivacyOutcomeCard data={privacyOutcome} locale={locale} />
             ) : (
-              <RecordSummaryCard
-                title="Rights Execution Status"
-                badgeStatus="PENDING"
-                badgeLabel="AWAITING ACTION"
-                rows={[]}
-                emptyMessage="Trigger a data export, consent withdrawal, or deletion request to inspect the audited report."
-              />
+              <div className="receipt-card">
+                <div className="summary-header">
+                  <h3 className="summary-title">{t.privacy.emptyOutputTitle}</h3>
+                  <StatusBadge
+                    status="PENDING"
+                    label={formatStatusLabel("PENDING", locale)}
+                    tone="warn"
+                  />
+                </div>
+                <p className="muted">{t.privacy.emptyOutputMessage}</p>
+              </div>
             )}
           </div>
         </ComplianceTabPanel>
@@ -1332,6 +1214,13 @@ export default function PilotHomePage() {
         <ComplianceTabPanel id="ops" className="grid">
           <div className="card">
             <h2>DPDP Retention Policy &amp; Legal Holds (No Redeploy)</h2>
+            <div className="banner banner-ok">
+              <strong>Pilot Tenant:</strong>{" "}
+              {tenant?.allowed_domain ?? "pilot.khed-fpo.internal"} | Public Store Listing:{" "}
+              {tenant?.public_store_listing_enabled
+                ? "Enabled"
+                : "Disabled (Pending Trademark Clearance)"}
+            </div>
             <div className="field">
               <label htmlFor="rawMediaDays">Raw Media Retention (days)</label>
               <input
@@ -1363,10 +1252,20 @@ export default function PilotHomePage() {
               />
             </div>
             <div className="btn-row">
-              <button className="btn" disabled={isOffline} onClick={handleUpdateRetention}>
+              <button
+                type="button"
+                className="btn"
+                disabled={isOffline}
+                onClick={handleUpdateRetention}
+              >
                 Save Retention Policy
               </button>
-              <button className="btn btn-secondary" disabled={isOffline} onClick={handlePlaceLegalHold}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={isOffline}
+                onClick={handlePlaceLegalHold}
+              >
                 Place Dispute Legal Hold
               </button>
             </div>
@@ -1387,8 +1286,7 @@ export default function PilotHomePage() {
             <h2>Counsel Signoffs &amp; Partner DPA Register</h2>
             {(snapshot?.approvals ?? []).map((a) => (
               <div key={a.approval_id} className="list-item">
-                <strong>{a.gate_key}</strong>{" "}
-                <StatusBadge status={a.status} />
+                <strong>{a.gate_key}</strong> <StatusBadge status={a.status} />
                 <div className="muted">
                   Ref: {a.document_ref} | Approver: {a.approver_name}
                 </div>
@@ -1441,6 +1339,13 @@ export default function PilotHomePage() {
                 </div>
               </div>
             ))}
+
+            {snapshot && (
+              <details className="summary-details">
+                <summary>Inspect Compliance Snapshot JSON (Ops Only)</summary>
+                <pre className="mono">{JSON.stringify(snapshot, null, 2)}</pre>
+              </details>
+            )}
           </div>
         </ComplianceTabPanel>
       )}
@@ -1449,7 +1354,8 @@ export default function PilotHomePage() {
         title={pendingConfirmation?.title ?? ""}
         description={pendingConfirmation?.description ?? ""}
         details={pendingConfirmation?.details}
-        confirmLabel={pendingConfirmation?.confirmLabel ?? "Confirm"}
+        confirmLabel={pendingConfirmation?.confirmLabel ?? t.labour.confirmBookingAction}
+        cancelLabel={t.dialog.cancel}
         variant={pendingConfirmation?.variant ?? "danger"}
         pending={isConfirming}
         disabled={isOffline}

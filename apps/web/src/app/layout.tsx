@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { DEFAULT_LOCALE, type SupportedLocale } from "@/lib/i18n";
 import "./globals.css";
 
 const editorialSerif = localFont({
@@ -23,9 +24,7 @@ const devanagariSans = localFont({
   variable: "--font-devanagari",
 });
 
-export type SupportedLocale = "en-IN" | "mr-IN" | "hi-IN";
-
-const DEFAULT_LOCALE: SupportedLocale = "en-IN";
+export type { SupportedLocale };
 
 export const metadata: Metadata = {
   title: "Khed FPO Pilot Desk — Staged Non-Lending Compliance Pilot",
