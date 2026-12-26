@@ -1,0 +1,40 @@
+name: AI Service CI & KR-18 Evaluation Gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  ai-quality-and-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install pinned AI service dependencies
+        run: make install
+
+      - name: Lint & format check (ruff)
+        run: make lint
+
+      - name: Static type check (mypy)
+        run: make typecheck
+
+      - name: Unit & integration tests (pytest)
+        run: make test
+
+      - name: Blocking 900-utterance & KR-18 evaluation gate
+        run: make eval
+
+      - name: Smoke check FastAPI service
+        run: make smoke
