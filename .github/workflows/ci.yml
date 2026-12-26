@@ -2,8 +2,9 @@ name: CI
 
 on:
   pull_request:
+    branches: [develop, main]
   push:
-    branches: [main]
+    branches: [develop, main]
 
 jobs:
   rust:
@@ -31,3 +32,32 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
+
+  db-migrations:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: khetraah_ci
+          POSTGRES_PASSWORD: khetraah_ci_password
+          POSTGRES_DB: khetraah_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U khetraah_ci -d khetraah_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://khetraah_ci:khetraah_ci_password@127.0.0.1:5432/khetraah_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure psql client is available
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Apply SQL migrations and run smoke assertions
+        run: make migrate-check
