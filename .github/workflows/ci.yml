@@ -1,0 +1,51 @@
+name: Web PWA CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  web-checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check OpenAPI contract sync
+        run: npm run check:contracts
+
+      - name: Check localization catalogs (en-IN, hi-IN, mr-IN)
+        run: npm run check:i18n
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build production PWA
+        run: npm run build
+
+      - name: Check 250 KB compressed initial shell budget
+        run: npm run check:budget
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright KR-20, deep-link, and offline tests
+        run: npm run test:e2e

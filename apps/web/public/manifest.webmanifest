@@ -1,0 +1,19 @@
+{
+  "name": "KhetRaah — Harvest Ledger",
+  "short_name": "KhetRaah",
+  "description": "Farmer-first work planning, quotes, evidence review, and offline recovery.",
+  "start_url": "/start",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f4ea",
+  "theme_color": "#164c36",
+  "lang": "en-IN",
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

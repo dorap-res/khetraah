@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" role="img" aria-label="KhetRaah">
+  <rect width="192" height="192" rx="44" fill="#164c36"/>
+  <ellipse cx="122" cy="84" rx="74" ry="26" fill="none" stroke="#b8d5b8" stroke-width="8" transform="rotate(-38 122 84)"/>
+  <ellipse cx="66" cy="126" rx="72" ry="24" fill="none" stroke="#b8d5b8" stroke-width="8" transform="rotate(-24 66 126)"/>
+  <text x="96" y="122" text-anchor="middle" fill="#ffffff" font-family="system-ui, -apple-system, sans-serif" font-size="92" font-weight="800">K</text>
+</svg>

@@ -1,0 +1,890 @@
+openapi: 3.1.0
+info:
+  title: KhetRaah Farmer API
+  version: 2.0.0-m1
+  description: >-
+    Canonical /api/v1 HTTP contracts owned by crates/contracts for KhetRaah
+    Milestone 1 farmer-first PWA shell and Milestone 2 extension boundary.
+servers:
+  - url: /api/v1
+paths:
+  /auth/otp/request:
+    post:
+      operationId: requestOtp
+      summary: Request OTP challenge for farmer login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpRequestInput'
+      responses:
+        '202':
+          description: OTP challenge accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpChallengeResponse'
+  /auth/otp/verify:
+    post:
+      operationId: verifyOtp
+      summary: Verify OTP challenge and establish farmer session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpVerifyInput'
+      responses:
+        '200':
+          description: Authenticated session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: Revoke current session
+      responses:
+        '200':
+          description: Session revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutResponse'
+  /auth/deep-link/resolve:
+    post:
+      operationId: resolveDeepLink
+      summary: Validate an expiring opaque Telegram deep-link token without exposing private URL fields
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeepLinkResolveInput'
+      responses:
+        '200':
+          description: Deep-link target resolved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeepLinkResolveResponse'
+  /me:
+    get:
+      operationId: getMe
+      summary: Get authenticated farmer profile, saved plots, and locale
+      responses:
+        '200':
+          description: Farmer profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FarmerProfile'
+    patch:
+      operationId: updateMe
+      summary: Update farmer locale or voice preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileInput'
+      responses:
+        '200':
+          description: Updated farmer profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FarmerProfile'
+  /plans/{id}:
+    get:
+      operationId: getPlan
+      summary: Get canonical farm work plan with cost envelope, tasks, and risk overlays
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Work plan details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkPlan'
+  /quotes/{id}:
+    get:
+      operationId: getQuote
+      summary: Get immutable quote snapshot with line items, terms, and comparison alternatives
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Quote snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuoteSnapshot'
+  /quotes/{id}/confirm:
+    post:
+      operationId: confirmQuote
+      summary: Confirm quote revision with explicit farmer consent and idempotency key
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmQuoteInput'
+      responses:
+        '201':
+          description: Hold created, awaiting provider acceptance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmQuoteResponse'
+  /bookings/{id}:
+    get:
+      operationId: getBooking
+      summary: Get canonical booking/request status, meter/attendance evidence, and receipt
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Booking detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDetail'
+  /bookings/{id}/acknowledge:
+    post:
+      operationId: acknowledgeBooking
+      summary: Two-party acknowledgement of actual meter or worker attendance
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcknowledgeBookingInput'
+      responses:
+        '200':
+          description: Updated booking acknowledgement
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDetail'
+  /conversations/{id}/messages:
+    post:
+      operationId: sendConversationMessage
+      summary: Submit text or voice transcript for proposal-only interpretation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConversationMessageInput'
+      responses:
+        '202':
+          description: Queued interpretation proposal (no business action executed)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationMessageResponse'
+  /soil/{id}:
+    get:
+      operationId: getSoilReport
+      summary: Get soil card evidence, extracted fields, unit status, and review status
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Soil report detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SoilReport'
+  /soil/{id}/submit-review:
+    post:
+      operationId: submitSoilReview
+      summary: Confirm plot/crop match and request qualified adviser review
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitSoilReviewInput'
+      responses:
+        '200':
+          description: Updated soil report in REVIEW_PENDING state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SoilReport'
+  /seed/{id}:
+    get:
+      operationId: getSeedCheck
+      summary: Get seed lot verification evidence and authorized registry lookup state
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Seed check detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeedCheck'
+  /seed/{id}/review:
+    post:
+      operationId: requestSeedReview
+      summary: Request manual verification for seed lot when registry is unavailable or mismatched
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeedReviewInput'
+      responses:
+        '200':
+          description: Updated seed check
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeedCheck'
+  /warehouses/intakes/{id}:
+    get:
+      operationId: getWarehouseIntake
+      summary: Get warehouse intake status, capacity freshness, and official receipt state
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Warehouse intake detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarehouseIntake'
+  /warehouses/intakes/{id}/request:
+    post:
+      operationId: requestWarehouseIntake
+      summary: Request warehouse capacity inquiry or intake appointment
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WarehouseIntakeRequestInput'
+      responses:
+        '200':
+          description: Updated warehouse intake
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarehouseIntake'
+  /finance/referrals/{id}:
+    get:
+      operationId: getFinanceReferral
+      summary: Get regulated finance referral status, receipt prerequisite, and lender offer gate
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Finance referral detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinanceReferral'
+  /finance/referrals:
+    post:
+      operationId: createFinanceReferral
+      summary: Submit consented regulated lender referral (requires verified receipt, approved partner, and KFS)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFinanceReferralInput'
+      responses:
+        '202':
+          description: Referral submission pending
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinanceReferral'
+  /support/cases:
+    get:
+      operationId: listSupportCases
+      summary: List farmer support cases
+      responses:
+        '200':
+          description: Support cases list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportCaseList'
+    post:
+      operationId: createSupportCase
+      summary: Create a new Saathi Desk support or grievance case
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSupportCaseInput'
+      responses:
+        '201':
+          description: Support case created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportCase'
+components:
+  schemas:
+    LocaleCode:
+      type: string
+      enum: ['en-IN', 'hi-IN', 'mr-IN']
+    RoleKind:
+      type: string
+      enum: ['FARMER', 'PARTNER', 'OPS']
+    RiskOverlay:
+      type: string
+      enum:
+        - NONE
+        - SUPPLY_RISK
+        - PREDECESSOR_RISK
+        - SOURCE_STALE
+        - SOURCE_UNCERTAIN
+        - DEADLINE_RISK
+        - BUDGET_RISK
+        - SAFETY_REVIEW
+    ProblemDetails:
+      type: object
+      required: [type, title, status, code, detail, trace_id]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string }
+        detail: { type: string }
+        trace_id: { type: string }
+        retryable: { type: boolean }
+        next: { type: string }
+    OtpRequestInput:
+      type: object
+      required: [channel, purpose]
+      properties:
+        channel: { type: string, enum: ['SMS', 'TELEGRAM'] }
+        contact_hint: { type: string }
+        purpose: { type: string }
+    OtpChallengeResponse:
+      type: object
+      required: [challenge_id, expires_at, attempts_remaining]
+      properties:
+        challenge_id: { type: string }
+        expires_at: { type: string }
+        attempts_remaining: { type: integer }
+    OtpVerifyInput:
+      type: object
+      required: [challenge_id, code]
+      properties:
+        challenge_id: { type: string }
+        code: { type: string }
+        deep_link_token: { type: string }
+    SessionResponse:
+      type: object
+      required: [authenticated, account_id, role, locale]
+      properties:
+        authenticated: { type: boolean }
+        account_id: { type: string }
+        role: { $ref: '#/components/schemas/RoleKind' }
+        locale: { $ref: '#/components/schemas/LocaleCode' }
+        redirect_path: { type: string }
+    LogoutResponse:
+      type: object
+      required: [revoked]
+      properties:
+        revoked: { type: boolean }
+    DeepLinkResolveInput:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string }
+    DeepLinkResolveResponse:
+      type: object
+      required: [status, requires_auth]
+      properties:
+        status:
+          type: string
+          enum: ['VALID', 'AUTH_REQUIRED', 'EXPIRED', 'INVALID']
+        requires_auth: { type: boolean }
+        target_path: { type: string }
+        expires_at: { type: string }
+        reason: { type: string }
+    QuantityValue:
+      type: object
+      required: [value, unit]
+      properties:
+        value: { type: string }
+        unit: { type: string }
+        approx_metric: { type: string }
+    PlotSummary:
+      type: object
+      required: [id, label, area_original, area_ha, season, crop_declared, location_precision]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        area_original: { $ref: '#/components/schemas/QuantityValue' }
+        area_ha: { type: string }
+        season: { type: string }
+        crop_declared: { type: string }
+        location_precision: { type: string }
+    FarmerProfile:
+      type: object
+      required: [account_id, display_name, role, locale, village_label, authenticated, plots, consents]
+      properties:
+        account_id: { type: string }
+        display_name: { type: string }
+        role: { $ref: '#/components/schemas/RoleKind' }
+        locale: { $ref: '#/components/schemas/LocaleCode' }
+        village_label: { type: string }
+        authenticated: { type: boolean }
+        plots:
+          type: array
+          items: { $ref: '#/components/schemas/PlotSummary' }
+        consents:
+          type: array
+          items: { $ref: '#/components/schemas/ConsentRecord' }
+    UpdateProfileInput:
+      type: object
+      properties:
+        locale: { $ref: '#/components/schemas/LocaleCode' }
+    ConsentRecord:
+      type: object
+      required: [id, purpose, recipient, fields, policy_version, status, issued_at]
+      properties:
+        id: { type: string }
+        purpose: { type: string }
+        recipient: { type: string }
+        fields:
+          type: array
+          items: { type: string }
+        policy_version: { type: string }
+        status: { type: string, enum: ['ACTIVE', 'WITHDRAWN', 'EXPIRED'] }
+        issued_at: { type: string }
+    PlanCostEnvelope:
+      type: object
+      required: [forecast_paise, committed_paise, actual_paid_paise, budget_paise, forecast_is_estimate]
+      properties:
+        forecast_paise: { type: integer }
+        committed_paise: { type: integer }
+        actual_paid_paise: { type: integer }
+        budget_paise: { type: integer }
+        forecast_is_estimate: { type: boolean }
+    PlanTaskSummary:
+      type: object
+      required: [id, type, title, state, risk, window_label, detail, action_href, action_label]
+      properties:
+        id: { type: string }
+        type: { type: string, enum: ['MACHINE', 'LABOUR', 'SOIL', 'SEED', 'WAREHOUSE', 'FINANCE'] }
+        title: { type: string }
+        state: { type: string }
+        risk: { $ref: '#/components/schemas/RiskOverlay' }
+        window_label: { type: string }
+        detail: { type: string }
+        quote_delta_paise: { type: integer }
+        action_href: { type: string }
+        action_label: { type: string }
+    WorkPlan:
+      type: object
+      required: [plan_id, revision, status, plot, cost, tasks]
+      properties:
+        plan_id: { type: string }
+        revision: { type: integer }
+        status: { type: string }
+        plot: { $ref: '#/components/schemas/PlotSummary' }
+        cost: { $ref: '#/components/schemas/PlanCostEnvelope' }
+        tasks:
+          type: array
+          items: { $ref: '#/components/schemas/PlanTaskSummary' }
+        proposed_revision_id: { type: string }
+        requires_explicit_confirmation: { type: boolean }
+    QuoteLineItem:
+      type: object
+      required: [label, amount_paise]
+      properties:
+        label: { type: string }
+        rate_paise: { type: integer }
+        quantity: { type: string }
+        basis: { type: string }
+        amount_paise: { type: integer }
+    QuoteAlternative:
+      type: object
+      required: [quote_id, provider_name, window_label, total_paise, feasible, reason]
+      properties:
+        quote_id: { type: string }
+        provider_name: { type: string }
+        window_label: { type: string }
+        total_paise: { type: integer }
+        delta_paise: { type: integer }
+        feasible: { type: boolean }
+        reason: { type: string }
+    QuoteSnapshot:
+      type: object
+      required:
+        - quote_id
+        - revision
+        - task_id
+        - provider_ref
+        - provider_name
+        - state
+        - operation
+        - quantity
+        - window_start
+        - window_end
+        - timezone
+        - lines
+        - total_paise
+        - currency
+        - price_type
+        - terms_version
+        - terms_hash
+        - terms_summary
+        - expires_at
+        - availability_status
+        - observed_at
+        - plan_revision
+        - plan_forecast_paise
+      properties:
+        quote_id: { type: string }
+        revision: { type: integer }
+        task_id: { type: string }
+        provider_ref: { type: string }
+        provider_name: { type: string }
+        state: { type: string }
+        operation: { type: string }
+        quantity: { $ref: '#/components/schemas/QuantityValue' }
+        window_start: { type: string }
+        window_end: { type: string }
+        timezone: { type: string }
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/QuoteLineItem' }
+        total_paise: { type: integer }
+        previous_total_paise: { type: integer }
+        delta_paise: { type: integer }
+        currency: { type: string, enum: ['INR'] }
+        price_type: { type: string, enum: ['ESTIMATE', 'FIXED', 'CAPPED'] }
+        terms_version: { type: string }
+        terms_hash: { type: string }
+        terms_summary:
+          type: array
+          items: { type: string }
+        expires_at: { type: string }
+        availability_status: { type: string }
+        observed_at: { type: string }
+        plan_revision: { type: integer }
+        plan_forecast_paise: { type: integer }
+        affected_task_notice: { type: string }
+        alternatives:
+          type: array
+          items: { $ref: '#/components/schemas/QuoteAlternative' }
+    ConfirmQuoteInput:
+      type: object
+      required: [expected_revision, terms_hash, acknowledged_total_paise, plan_revision, confirm_scope, consent_id]
+      properties:
+        expected_revision: { type: integer }
+        terms_hash: { type: string }
+        acknowledged_total_paise: { type: integer }
+        plan_revision: { type: integer }
+        confirm_scope: { type: string }
+        consent_id: { type: string }
+    ConfirmQuoteResponse:
+      type: object
+      required: [booking_id, status, hold_expires_at, version, provider_confirmed, next]
+      properties:
+        booking_id: { type: string }
+        status: { type: string }
+        hold_expires_at: { type: string }
+        version: { type: integer }
+        provider_confirmed: { type: boolean }
+        next: { type: string }
+        replayed: { type: boolean }
+    TimelineStep:
+      type: object
+      required: [label, detail, state]
+      properties:
+        label: { type: string }
+        detail: { type: string }
+        timestamp: { type: string }
+        state: { type: string, enum: ['DONE', 'CURRENT', 'PENDING', 'RISK'] }
+    BookingDetail:
+      type: object
+      required:
+        - booking_id
+        - task_type
+        - title
+        - provider_name
+        - status
+        - provider_confirmed
+        - window_label
+        - total_paise
+        - actual_paid_paise
+        - price_type
+        - lines
+        - timeline
+        - meter_review
+      properties:
+        booking_id: { type: string }
+        task_type: { type: string, enum: ['MACHINE', 'LABOUR'] }
+        title: { type: string }
+        provider_name: { type: string }
+        status: { type: string }
+        provider_confirmed: { type: boolean }
+        risk: { $ref: '#/components/schemas/RiskOverlay' }
+        window_label: { type: string }
+        total_paise: { type: integer }
+        actual_paid_paise: { type: integer }
+        price_type: { type: string, enum: ['ESTIMATE', 'FIXED', 'CAPPED'] }
+        lines:
+          type: array
+          items: { $ref: '#/components/schemas/QuoteLineItem' }
+        timeline:
+          type: array
+          items: { $ref: '#/components/schemas/TimelineStep' }
+        meter_review:
+          $ref: '#/components/schemas/MeterAttendanceSummary'
+        receipt_ref: { type: string }
+    MeterAttendanceSummary:
+      type: object
+      required: [kind, agreed_quantity, agreed_unit, actual_quantity, farmer_acknowledged, provider_acknowledged, variance_requires_review]
+      properties:
+        kind: { type: string, enum: ['METER', 'ATTENDANCE'] }
+        agreed_quantity: { type: string }
+        agreed_unit: { type: string }
+        actual_quantity: { type: string }
+        farmer_acknowledged: { type: boolean }
+        provider_acknowledged: { type: boolean }
+        variance_requires_review: { type: boolean }
+    AcknowledgeBookingInput:
+      type: object
+      required: [actual_quantity, accepted]
+      properties:
+        actual_quantity: { type: string }
+        accepted: { type: boolean }
+        note: { type: string }
+    ConversationMessageInput:
+      type: object
+      required: [client_event_id, kind, text, locale]
+      properties:
+        client_event_id: { type: string }
+        kind: { type: string, enum: ['text', 'voice_transcript'] }
+        text: { type: string }
+        locale: { $ref: '#/components/schemas/LocaleCode' }
+        plan_id: { type: string }
+    ProposedIntent:
+      type: object
+      required: [skill, operation, summary, needs_confirmation]
+      properties:
+        skill: { type: string }
+        operation: { type: string }
+        summary: { type: string }
+        needs_confirmation:
+          type: array
+          items: { type: string }
+    ConversationMessageResponse:
+      type: object
+      required: [job_id, state, business_action_executed, proposal_only, intents]
+      properties:
+        job_id: { type: string }
+        state: { type: string }
+        business_action_executed: { type: boolean }
+        proposal_only: { type: boolean }
+        clarify: { type: string }
+        intents:
+          type: array
+          items: { $ref: '#/components/schemas/ProposedIntent' }
+    EvidenceField:
+      type: object
+      required: [key, label, literal, provenance, needs_confirmation]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        literal: { type: string }
+        unit: { type: string }
+        provenance: { type: string }
+        needs_confirmation: { type: boolean }
+    SoilReport:
+      type: object
+      required: [report_id, plot_id, plot_label, crop_declared, sample_date, status, source_scope, observed_at, recommendation_released, fields, notice]
+      properties:
+        report_id: { type: string }
+        plot_id: { type: string }
+        plot_label: { type: string }
+        crop_declared: { type: string }
+        sample_date: { type: string }
+        status: { type: string }
+        source_scope: { type: string }
+        observed_at: { type: string }
+        recommendation_released: { type: boolean }
+        fields:
+          type: array
+          items: { $ref: '#/components/schemas/EvidenceField' }
+        notice: { type: string }
+    SubmitSoilReviewInput:
+      type: object
+      required: [confirmed_plot_id, crop_declared]
+      properties:
+        confirmed_plot_id: { type: string }
+        crop_declared: { type: string }
+        unit_note: { type: string }
+    SeedCheck:
+      type: object
+      required: [check_id, status, lot_label, declared_germination_percent, authoritative_match, physical_authenticity, source_kind, source_status, attempted_at, fields, next_step]
+      properties:
+        check_id: { type: string }
+        status:
+          type: string
+          enum: ['MATCH_FOUND', 'MISMATCH', 'NO_RECORD_IN_SOURCE', 'SOURCE_UNAVAILABLE', 'UNREADABLE', 'REVIEW_PENDING']
+        lot_label: { type: string }
+        declared_germination_percent: { type: integer }
+        authoritative_match: { type: boolean }
+        physical_authenticity: { type: string }
+        source_kind: { type: string }
+        source_status: { type: string }
+        attempted_at: { type: string }
+        fields:
+          type: array
+          items: { $ref: '#/components/schemas/EvidenceField' }
+        next_step: { type: string }
+    SeedReviewInput:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string }
+    WarehouseIntake:
+      type: object
+      required: [intake_id, warehouse_name, status, commodity, declared_quantity, normalized_kg, capacity_status, capacity_observed_at, official_receipt_verified, timeline]
+      properties:
+        intake_id: { type: string }
+        warehouse_name: { type: string }
+        status: { type: string }
+        commodity: { type: string }
+        declared_quantity: { $ref: '#/components/schemas/QuantityValue' }
+        normalized_kg: { type: string }
+        capacity_status: { type: string, enum: ['LIVE_CONFIRMED', 'STALE', 'UNAVAILABLE'] }
+        capacity_observed_at: { type: string }
+        official_receipt_verified: { type: boolean }
+        official_receipt_ref: { type: string }
+        timeline:
+          type: array
+          items: { $ref: '#/components/schemas/TimelineStep' }
+    WarehouseIntakeRequestInput:
+      type: object
+      required: [requested_date]
+      properties:
+        requested_date: { type: string }
+        note: { type: string }
+    FinanceReferral:
+      type: object
+      required: [referral_id, status, regulated_partner_approved, verified_receipt, receipt_ref, kfs_available, partner_confirmed, funds_handled_by_platform, notice]
+      properties:
+        referral_id: { type: string }
+        status: { type: string }
+        regulated_partner_approved: { type: boolean }
+        verified_receipt: { type: boolean }
+        receipt_ref: { type: string }
+        kfs_available: { type: boolean }
+        partner_confirmed: { type: boolean }
+        funds_handled_by_platform: { type: boolean }
+        notice: { type: string }
+    CreateFinanceReferralInput:
+      type: object
+      required: [receipt_id, offer_id, consent_id, recipient_ref]
+      properties:
+        receipt_id: { type: string }
+        offer_id: { type: string }
+        consent_id: { type: string }
+        recipient_ref: { type: string }
+    SupportCase:
+      type: object
+      required: [case_id, status, category, summary, created_at]
+      properties:
+        case_id: { type: string }
+        status: { type: string }
+        category: { type: string }
+        summary: { type: string }
+        created_at: { type: string }
+    SupportCaseList:
+      type: object
+      required: [cases]
+      properties:
+        cases:
+          type: array
+          items: { $ref: '#/components/schemas/SupportCase' }
+    CreateSupportCaseInput:
+      type: object
+      required: [category, summary]
+      properties:
+        category: { type: string }
+        summary: { type: string }
+        related_ref: { type: string }

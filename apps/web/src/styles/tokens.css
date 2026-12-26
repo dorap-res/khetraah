@@ -1,0 +1,57 @@
+/* KhetRaah Harvest Ledger Design Tokens
+ * Shared across Milestone 1 app/(farmer) and Milestone 2 app/(partner) + app/(ops)
+ */
+
+:root {
+  /* Core Harvest Ledger palette (high-contrast for outdoor field sunlight) */
+  --kr-paper: #ffffff;
+  --kr-canvas: #f6f4ea;
+  --kr-ink: #1b3026;
+  --kr-green: #164c36;
+  --kr-green-hover: #103b2a;
+  --kr-sage: #e6efe3;
+  --kr-muted: #4a5f52;
+  --kr-line: #cbd8c9;
+
+  /* Semantic status palette (always paired with explicit text labels) */
+  --kr-amber: #8a4b08;
+  --kr-warning: #fff1d7;
+  --kr-warning-border: #efd8af;
+  --kr-red: #a52e23;
+  --kr-error: #fbe9e4;
+  --kr-error-border: #e3b2aa;
+  --kr-blue: #14556a;
+  --kr-info: #e4f3f4;
+  --kr-info-border: #b5d6dc;
+
+  /* Accessibility & focus */
+  --kr-focus: #14789a;
+  --kr-touch-min: 48px;
+
+  /* Elevation & radii */
+  --kr-shadow: 0 8px 28px rgba(25, 52, 36, 0.1);
+  --kr-radius-sm: 10px;
+  --kr-radius-md: 14px;
+  --kr-radius-lg: 18px;
+
+  /* Typography */
+  --kr-font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", Arial, sans-serif;
+  --kr-font-devanagari: "Noto Sans Devanagari", "Kohinoor Devanagari", "Mangal", system-ui, sans-serif;
+}
+
+/* Lazy script font class applied when Hindi or Marathi locale is active */
+[lang="hi-IN"],
+[lang="mr-IN"] {
+  font-family: var(--kr-font-devanagari);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
