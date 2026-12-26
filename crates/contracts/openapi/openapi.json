@@ -1,0 +1,987 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "KhetRaah Harvest Ledger API",
+    "version": "2.0.0",
+    "description": "Canonical Rust API contract for KhetRaah farmer, partner, and FPO/operations surfaces. Rust owns identity, authorization, consent, quote totals, availability, plan revisions, business states, payments, and referrals."
+  },
+  "servers": [
+    {
+      "url": "/api/v1",
+      "description": "KhetRaah REST JSON API v1"
+    }
+  ],
+  "paths": {
+    "/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "summary": "Revoke active session",
+        "responses": {
+          "200": {
+            "description": "Session revoked",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/LogoutResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me": {
+      "get": {
+        "operationId": "getMe",
+        "summary": "Get authenticated actor profile",
+        "responses": {
+          "200": {
+            "description": "Actor profile",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ActorProfile" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plots": {
+      "get": {
+        "operationId": "listPlots",
+        "summary": "List plots accessible to actor",
+        "responses": {
+          "200": {
+            "description": "Plot list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Plot" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plans/{planId}": {
+      "get": {
+        "operationId": "getPlan",
+        "summary": "Get work plan projection with tasks, costs, and risks",
+        "parameters": [
+          {
+            "name": "planId",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Work plan",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WorkPlan" }
+              }
+            }
+          },
+          "404": {
+            "description": "Plan not found",
+            "content": {
+              "application/problem+json": {
+                "schema": { "$ref": "#/components/schemas/ProblemDetail" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plans/{planId}/tasks/{taskId}/confirm": {
+      "post": {
+        "operationId": "confirmPlanTask",
+        "summary": "Explicitly confirm an individual impacted task in a plan revision",
+        "parameters": [
+          { "name": "planId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "taskId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ConfirmTaskRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Task confirmed individually",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WorkPlan" }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": { "$ref": "#/components/schemas/ProblemDetail" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/requests/{requestId}": {
+      "get": {
+        "operationId": "getRequest",
+        "summary": "Get work request details and linked quotes",
+        "parameters": [
+          { "name": "requestId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Work request",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WorkRequest" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quotes/{quoteId}": {
+      "get": {
+        "operationId": "getQuote",
+        "summary": "Get immutable quote snapshot",
+        "parameters": [
+          { "name": "quoteId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Quote snapshot",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/QuoteSnapshot" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quotes/{quoteId}/confirm": {
+      "post": {
+        "operationId": "confirmQuote",
+        "summary": "Confirm a quote snapshot with explicit consent and idempotency key",
+        "parameters": [
+          { "name": "quoteId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ConfirmQuoteRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Booking held and awaiting provider acceptance",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConfirmQuoteResponse" }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale quote revision, expired quote, or slot conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": { "$ref": "#/components/schemas/ProblemDetail" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/conversations/{conversationId}/messages": {
+      "post": {
+        "operationId": "submitConversationMessage",
+        "summary": "Submit voice transcript or text message for read-only interpretation",
+        "parameters": [
+          { "name": "conversationId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ConversationMessageRequest" }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Message queued for interpretation; no business action executed",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ConversationMessageResponse" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/soil/{soilId}": {
+      "get": {
+        "operationId": "getSoilReport",
+        "summary": "Get soil card evidence and review status",
+        "parameters": [
+          { "name": "soilId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Soil report",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SoilReport" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/soil/{soilId}/submit-review": {
+      "post": {
+        "operationId": "submitSoilReview",
+        "summary": "Submit corrected soil plot/unit for qualified adviser review",
+        "parameters": [
+          { "name": "soilId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/SoilReviewSubmitRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Soil review queued",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SoilReport" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seed/{seedId}": {
+      "get": {
+        "operationId": "getSeedCheck",
+        "summary": "Get seed lot label evidence and source verification state",
+        "parameters": [
+          { "name": "seedId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Seed check",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SeedCheck" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/seed/{seedId}/review": {
+      "post": {
+        "operationId": "requestSeedReview",
+        "summary": "Request manual verification for seed lot when source is unavailable",
+        "parameters": [
+          { "name": "seedId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Manual verification queued",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SeedCheck" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/warehouses/{warehouseId}": {
+      "get": {
+        "operationId": "getWarehouseIntake",
+        "summary": "Get warehouse intake and official receipt status",
+        "parameters": [
+          { "name": "warehouseId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Warehouse intake",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/WarehouseIntake" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/finance/{financeId}": {
+      "get": {
+        "operationId": "getFinanceCase",
+        "summary": "Get regulated lender referral eligibility and actual offers",
+        "parameters": [
+          { "name": "financeId", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Finance case",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/FinanceCase" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/support/cases": {
+      "get": {
+        "operationId": "listSupportCases",
+        "summary": "List support cases for actor",
+        "responses": {
+          "200": {
+            "description": "Support cases",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/SupportCase" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createSupportCase",
+        "summary": "Open a support case with Saathi Desk",
+        "parameters": [
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CreateSupportCaseRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Support case created",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/SupportCase" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/providers/inbox": {
+      "get": {
+        "operationId": "getPartnerInbox",
+        "summary": "Get incoming job requests and holds for partner",
+        "responses": {
+          "200": {
+            "description": "Partner inbox",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PartnerInbox" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/providers/availability": {
+      "get": {
+        "operationId": "getPartnerAvailability",
+        "summary": "Get partner fleet and crew availability slots",
+        "responses": {
+          "200": {
+            "description": "Partner availability",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PartnerAvailabilityPayload" }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "updatePartnerAvailability",
+        "summary": "Update partner availability slot or maintenance block",
+        "parameters": [
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/UpdateAvailabilityRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Availability updated",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PartnerAvailabilityPayload" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bookings/{bookingId}/accept": {
+      "post": {
+        "operationId": "acceptBooking",
+        "summary": "Provider accepts a held booking",
+        "parameters": [
+          { "name": "bookingId", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Booking confirmed by provider",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/PartnerJob" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ops/queues": {
+      "get": {
+        "operationId": "getOpsQueues",
+        "summary": "Get FPO/operations exception, review, verification, dispute, and reconciliation queues",
+        "responses": {
+          "200": {
+            "description": "Operations queue snapshot",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/OpsQueueSnapshot" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ops/review/decide": {
+      "post": {
+        "operationId": "submitOpsDecision",
+        "summary": "Record an audited reviewer decision on a soil, seed, dispute, or verification case",
+        "parameters": [
+          { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/OpsDecisionRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Decision recorded with audit entry",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AuditEntry" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ops/audit": {
+      "get": {
+        "operationId": "getOpsAudit",
+        "summary": "List immutable audit trail records",
+        "responses": {
+          "200": {
+            "description": "Audit records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["items"],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/AuditEntry" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ProblemDetail": {
+        "type": "object",
+        "required": ["type", "title", "status", "code", "detail", "trace_id"],
+        "properties": {
+          "type": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "type": "integer" },
+          "code": { "type": "string" },
+          "detail": { "type": "string" },
+          "trace_id": { "type": "string" },
+          "retryable": { "type": "boolean" },
+          "next": { "type": "string" }
+        }
+      },
+      "LogoutResponse": {
+        "type": "object",
+        "required": ["revoked"],
+        "properties": {
+          "revoked": { "type": "boolean" }
+        }
+      },
+      "ActorProfile": {
+        "type": "object",
+        "required": ["actor_id", "display_name", "role", "locale", "village_label", "verified_identity"],
+        "properties": {
+          "actor_id": { "type": "string" },
+          "display_name": { "type": "string" },
+          "role": { "type": "string", "enum": ["FARMER", "PARTNER", "OPS"] },
+          "locale": { "type": "string", "enum": ["en", "hi", "mr"] },
+          "village_label": { "type": "string" },
+          "verified_identity": { "type": "boolean" }
+        }
+      },
+      "Plot": {
+        "type": "object",
+        "required": ["id", "label", "area_value", "area_unit", "area_ha", "season", "crop_declared", "location_precision"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "area_value": { "type": "string" },
+          "area_unit": { "type": "string" },
+          "area_ha": { "type": "string" },
+          "season": { "type": "string" },
+          "crop_declared": { "type": "string" },
+          "location_precision": { "type": "string" }
+        }
+      },
+      "PlanTask": {
+        "type": "object",
+        "required": ["id", "skill", "title", "state", "risk", "window_label", "detail", "estimated_paise", "requires_individual_confirmation", "confirmed_by_farmer", "href"],
+        "properties": {
+          "id": { "type": "string" },
+          "skill": { "type": "string", "enum": ["MACHINE", "LABOUR", "SOIL", "SEED", "STORAGE", "FINANCE"] },
+          "title": { "type": "string" },
+          "state": { "type": "string" },
+          "risk": { "type": "string" },
+          "window_label": { "type": "string" },
+          "detail": { "type": "string" },
+          "estimated_paise": { "type": "integer" },
+          "quote_delta_paise": { "type": "integer" },
+          "requires_individual_confirmation": { "type": "boolean" },
+          "confirmed_by_farmer": { "type": "boolean" },
+          "href": { "type": "string" }
+        }
+      },
+      "WorkPlan": {
+        "type": "object",
+        "required": ["plan_id", "plot_id", "revision", "status", "forecast_paise", "committed_paise", "actual_paid_paise", "budget_paise", "forecast_is_estimate", "tasks"],
+        "properties": {
+          "plan_id": { "type": "string" },
+          "plot_id": { "type": "string" },
+          "revision": { "type": "integer" },
+          "status": { "type": "string" },
+          "forecast_paise": { "type": "integer" },
+          "committed_paise": { "type": "integer" },
+          "actual_paid_paise": { "type": "integer" },
+          "budget_paise": { "type": "integer" },
+          "forecast_is_estimate": { "type": "boolean" },
+          "tasks": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PlanTask" }
+          }
+        }
+      },
+      "ConfirmTaskRequest": {
+        "type": "object",
+        "required": ["expected_revision", "acknowledged_impact"],
+        "properties": {
+          "expected_revision": { "type": "integer" },
+          "acknowledged_impact": { "type": "boolean" }
+        }
+      },
+      "WorkRequest": {
+        "type": "object",
+        "required": ["request_id", "task_id", "title", "skill", "status", "window_label", "plot_label", "quote_ids", "steps"],
+        "properties": {
+          "request_id": { "type": "string" },
+          "task_id": { "type": "string" },
+          "title": { "type": "string" },
+          "skill": { "type": "string" },
+          "status": { "type": "string" },
+          "window_label": { "type": "string" },
+          "plot_label": { "type": "string" },
+          "quote_ids": { "type": "array", "items": { "type": "string" } },
+          "steps": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/StatusStep" }
+          }
+        }
+      },
+      "StatusStep": {
+        "type": "object",
+        "required": ["key", "label", "detail", "state"],
+        "properties": {
+          "key": { "type": "string" },
+          "label": { "type": "string" },
+          "detail": { "type": "string" },
+          "state": { "type": "string", "enum": ["DONE", "CURRENT", "PENDING", "BLOCKED"] }
+        }
+      },
+      "QuoteLine": {
+        "type": "object",
+        "required": ["label", "amount_paise"],
+        "properties": {
+          "label": { "type": "string" },
+          "rate_paise": { "type": "integer" },
+          "quantity": { "type": "string" },
+          "basis": { "type": "string" },
+          "amount_paise": { "type": "integer" }
+        }
+      },
+      "QuoteSnapshot": {
+        "type": "object",
+        "required": ["quote_id", "revision", "task_id", "provider_ref", "provider_name", "state", "operation", "quantity_value", "quantity_unit", "window_start", "window_end", "timezone", "lines", "total_paise", "previous_total_paise", "currency", "price_type", "terms_version", "terms_hash", "expires_at", "availability_source", "availability_observed_at", "availability_status", "feasible", "infeasible_reason"],
+        "properties": {
+          "quote_id": { "type": "string" },
+          "revision": { "type": "integer" },
+          "task_id": { "type": "string" },
+          "provider_ref": { "type": "string" },
+          "provider_name": { "type": "string" },
+          "state": { "type": "string" },
+          "operation": { "type": "string" },
+          "quantity_value": { "type": "string" },
+          "quantity_unit": { "type": "string" },
+          "window_start": { "type": "string" },
+          "window_end": { "type": "string" },
+          "timezone": { "type": "string" },
+          "lines": { "type": "array", "items": { "$ref": "#/components/schemas/QuoteLine" } },
+          "total_paise": { "type": "integer" },
+          "previous_total_paise": { "type": "integer" },
+          "currency": { "type": "string" },
+          "price_type": { "type": "string", "enum": ["ESTIMATE", "FIXED"] },
+          "terms_version": { "type": "string" },
+          "terms_hash": { "type": "string" },
+          "expires_at": { "type": "string" },
+          "availability_source": { "type": "string" },
+          "availability_observed_at": { "type": "string" },
+          "availability_status": { "type": "string" },
+          "feasible": { "type": "boolean" },
+          "infeasible_reason": { "type": "string" }
+        }
+      },
+      "ConfirmQuoteRequest": {
+        "type": "object",
+        "required": ["expected_revision", "terms_hash", "acknowledged_total_paise", "plan_revision", "confirm_scope", "consent_id"],
+        "properties": {
+          "expected_revision": { "type": "integer" },
+          "terms_hash": { "type": "string" },
+          "acknowledged_total_paise": { "type": "integer" },
+          "plan_revision": { "type": "integer" },
+          "confirm_scope": { "type": "string" },
+          "consent_id": { "type": "string" }
+        }
+      },
+      "ConfirmQuoteResponse": {
+        "type": "object",
+        "required": ["booking_id", "status", "hold_expires_at", "version", "provider_confirmed", "next"],
+        "properties": {
+          "booking_id": { "type": "string" },
+          "status": { "type": "string" },
+          "hold_expires_at": { "type": "string" },
+          "version": { "type": "integer" },
+          "provider_confirmed": { "type": "boolean" },
+          "next": { "type": "string" }
+        }
+      },
+      "ConversationMessageRequest": {
+        "type": "object",
+        "required": ["client_event_id", "kind", "text", "locale", "plan_id"],
+        "properties": {
+          "client_event_id": { "type": "string" },
+          "kind": { "type": "string", "enum": ["voice", "text"] },
+          "text": { "type": "string" },
+          "locale": { "type": "string" },
+          "plan_id": { "type": "string" }
+        }
+      },
+      "ConversationMessageResponse": {
+        "type": "object",
+        "required": ["job_id", "state", "business_action_executed", "proposed_tasks"],
+        "properties": {
+          "job_id": { "type": "string" },
+          "state": { "type": "string" },
+          "business_action_executed": { "type": "boolean" },
+          "proposed_tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["skill", "operation", "summary", "needs_confirmation"],
+              "properties": {
+                "skill": { "type": "string" },
+                "operation": { "type": "string" },
+                "summary": { "type": "string" },
+                "needs_confirmation": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          }
+        }
+      },
+      "SoilReport": {
+        "type": "object",
+        "required": ["soil_id", "plot_label", "crop_declared", "sample_date", "status", "source_label", "observed_at", "nitrogen_qualifier", "phosphorus_literal", "phosphorus_unit", "dose_released"],
+        "properties": {
+          "soil_id": { "type": "string" },
+          "plot_label": { "type": "string" },
+          "crop_declared": { "type": "string" },
+          "sample_date": { "type": "string" },
+          "status": { "type": "string" },
+          "source_label": { "type": "string" },
+          "observed_at": { "type": "string" },
+          "nitrogen_qualifier": { "type": "string" },
+          "phosphorus_literal": { "type": "string" },
+          "phosphorus_unit": { "type": "string" },
+          "dose_released": { "type": "boolean" }
+        }
+      },
+      "SoilReviewSubmitRequest": {
+        "type": "object",
+        "required": ["plot_label", "phosphorus_unit_note"],
+        "properties": {
+          "plot_label": { "type": "string" },
+          "phosphorus_unit_note": { "type": "string" }
+        }
+      },
+      "SeedCheck": {
+        "type": "object",
+        "required": ["seed_id", "variety_label", "lot_label", "germination_percent", "status", "source_label", "attempted_at", "authoritative_match", "physical_authenticity"],
+        "properties": {
+          "seed_id": { "type": "string" },
+          "variety_label": { "type": "string" },
+          "lot_label": { "type": "string" },
+          "germination_percent": { "type": "integer" },
+          "status": { "type": "string" },
+          "source_label": { "type": "string" },
+          "attempted_at": { "type": "string" },
+          "authoritative_match": { "type": "boolean" },
+          "physical_authenticity": { "type": "string" }
+        }
+      },
+      "WarehouseIntake": {
+        "type": "object",
+        "required": ["warehouse_id", "facility_name", "commodity", "declared_value", "declared_unit", "normalized_kg", "capacity_state", "intake_status", "official_receipt_ref", "receipt_verified", "observed_at"],
+        "properties": {
+          "warehouse_id": { "type": "string" },
+          "facility_name": { "type": "string" },
+          "commodity": { "type": "string" },
+          "declared_value": { "type": "string" },
+          "declared_unit": { "type": "string" },
+          "normalized_kg": { "type": "string" },
+          "capacity_state": { "type": "string" },
+          "intake_status": { "type": "string" },
+          "official_receipt_ref": { "type": "string" },
+          "receipt_verified": { "type": "boolean" },
+          "observed_at": { "type": "string" }
+        }
+      },
+      "FinanceCase": {
+        "type": "object",
+        "required": ["finance_id", "regulated_partner_approved", "verified_receipt", "referral_status", "funds_handled_by_platform", "approved_lender_url", "offers"],
+        "properties": {
+          "finance_id": { "type": "string" },
+          "regulated_partner_approved": { "type": "boolean" },
+          "verified_receipt": { "type": "boolean" },
+          "referral_status": { "type": "string" },
+          "funds_handled_by_platform": { "type": "boolean" },
+          "approved_lender_url": { "type": "string" },
+          "offers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["offer_id", "lender_name", "apr_percent", "kfs_version", "expires_at"],
+              "properties": {
+                "offer_id": { "type": "string" },
+                "lender_name": { "type": "string" },
+                "apr_percent": { "type": "string" },
+                "kfs_version": { "type": "string" },
+                "expires_at": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "SupportCase": {
+        "type": "object",
+        "required": ["case_id", "subject", "status", "created_at", "summary"],
+        "properties": {
+          "case_id": { "type": "string" },
+          "subject": { "type": "string" },
+          "status": { "type": "string" },
+          "created_at": { "type": "string" },
+          "summary": { "type": "string" }
+        }
+      },
+      "CreateSupportCaseRequest": {
+        "type": "object",
+        "required": ["subject", "summary"],
+        "properties": {
+          "subject": { "type": "string" },
+          "summary": { "type": "string" }
+        }
+      },
+      "PartnerJob": {
+        "type": "object",
+        "required": ["booking_id", "asset_or_crew", "operation", "window_label", "status", "amount_paise", "village_label", "can_accept"],
+        "properties": {
+          "booking_id": { "type": "string" },
+          "asset_or_crew": { "type": "string" },
+          "operation": { "type": "string" },
+          "window_label": { "type": "string" },
+          "status": { "type": "string" },
+          "amount_paise": { "type": "integer" },
+          "village_label": { "type": "string" },
+          "can_accept": { "type": "boolean" }
+        }
+      },
+      "PartnerInbox": {
+        "type": "object",
+        "required": ["awaiting_count", "confirmed_count", "disruptions_count", "jobs"],
+        "properties": {
+          "awaiting_count": { "type": "integer" },
+          "confirmed_count": { "type": "integer" },
+          "disruptions_count": { "type": "integer" },
+          "jobs": { "type": "array", "items": { "$ref": "#/components/schemas/PartnerJob" } }
+        }
+      },
+      "AvailabilitySlot": {
+        "type": "object",
+        "required": ["slot_id", "resource_name", "resource_type", "window_label", "state", "capacity", "reserved"],
+        "properties": {
+          "slot_id": { "type": "string" },
+          "resource_name": { "type": "string" },
+          "resource_type": { "type": "string", "enum": ["MACHINE", "CREW"] },
+          "window_label": { "type": "string" },
+          "state": { "type": "string", "enum": ["AVAILABLE", "HELD", "CONFIRMED", "MAINTENANCE"] },
+          "capacity": { "type": "integer" },
+          "reserved": { "type": "integer" }
+        }
+      },
+      "PartnerAvailabilityPayload": {
+        "type": "object",
+        "required": ["slots"],
+        "properties": {
+          "slots": { "type": "array", "items": { "$ref": "#/components/schemas/AvailabilitySlot" } }
+        }
+      },
+      "UpdateAvailabilityRequest": {
+        "type": "object",
+        "required": ["slot_id", "state"],
+        "properties": {
+          "slot_id": { "type": "string" },
+          "state": { "type": "string", "enum": ["AVAILABLE", "MAINTENANCE"] }
+        }
+      },
+      "OpsCaseItem": {
+        "type": "object",
+        "required": ["case_id", "category", "title", "status", "severity", "sla_label", "evidence_summary", "source_label", "observed_at"],
+        "properties": {
+          "case_id": { "type": "string" },
+          "category": { "type": "string", "enum": ["PLAN_RISK", "SOIL", "SEED", "VERIFICATION", "DISPUTE", "RECONCILIATION"] },
+          "title": { "type": "string" },
+          "status": { "type": "string" },
+          "severity": { "type": "string", "enum": ["HIGH", "MEDIUM", "LOW"] },
+          "sla_label": { "type": "string" },
+          "evidence_summary": { "type": "string" },
+          "source_label": { "type": "string" },
+          "observed_at": { "type": "string" }
+        }
+      },
+      "OpsQueueSnapshot": {
+        "type": "object",
+        "required": ["dependency_risks", "evidence_cases", "open_disputes", "items"],
+        "properties": {
+          "dependency_risks": { "type": "integer" },
+          "evidence_cases": { "type": "integer" },
+          "open_disputes": { "type": "integer" },
+          "items": { "type": "array", "items": { "$ref": "#/components/schemas/OpsCaseItem" } }
+        }
+      },
+      "OpsDecisionRequest": {
+        "type": "object",
+        "required": ["case_id", "decision", "reason", "reviewer_role"],
+        "properties": {
+          "case_id": { "type": "string" },
+          "decision": { "type": "string", "enum": ["APPROVED", "NEEDS_MORE_EVIDENCE", "REJECTED"] },
+          "reason": { "type": "string" },
+          "reviewer_role": { "type": "string" }
+        }
+      },
+      "AuditEntry": {
+        "type": "object",
+        "required": ["event_id", "occurred_at", "actor_label", "action", "target_ref", "reason"],
+        "properties": {
+          "event_id": { "type": "string" },
+          "occurred_at": { "type": "string" },
+          "actor_label": { "type": "string" },
+          "action": { "type": "string" },
+          "target_ref": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    }
+  }
+}

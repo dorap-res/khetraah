@@ -1,0 +1,24 @@
+{
+  "name": "KhetRaah — Harvest Ledger",
+  "short_name": "KhetRaah",
+  "description": "Harvest Ledger PWA for farmers, machinery & labour partners, and FPO operations.",
+  "start_url": "/start",
+  "display": "standalone",
+  "background_color": "#f6f4ea",
+  "theme_color": "#164c36",
+  "lang": "en-IN",
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

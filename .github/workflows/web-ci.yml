@@ -1,0 +1,53 @@
+name: Web PWA CI
+
+on:
+  pull_request:
+    paths:
+      - "apps/web/**"
+      - "crates/contracts/**"
+      - ".github/workflows/web-ci.yml"
+  push:
+    branches:
+      - main
+
+jobs:
+  web-ci:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify OpenAPI client compatibility
+        run: npm run check:openapi
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit & integration tests (i18n, CH-04 outbox, security)
+        run: npm run test:unit
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Verify compressed shell bundle budget (<250 KB)
+        run: npm run check:budget
+
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium
+
+      - name: Run Playwright KR-20 & E2E tests
+        run: npm run test:e2e
