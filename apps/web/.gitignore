@@ -1,0 +1,9 @@
+node_modules/
+.next/
+out/
+storybook-static/
+playwright-report/
+test-results/
+coverage/
+*.tsbuildinfo
+next-env.d.ts

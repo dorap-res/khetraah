@@ -1,0 +1,49 @@
+name: Web Guardrails CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+jobs:
+  web-guardrails:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript exhaustive status & strict typecheck
+        run: npm run typecheck
+
+      - name: Run unit tests (status map, outbox guardrails, SW cache rules)
+        run: npm run test:unit
+
+      - name: Build Next.js production app
+        run: npm run build
+
+      - name: Verify compressed web shell < 250 KB
+        run: npm run check:bundle
+
+      - name: Build Storybook guardrail component catalog
+        run: npm run build-storybook
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E guardrail suite (desktop + 320px/200% zoom)
+        run: npm run test:e2e
