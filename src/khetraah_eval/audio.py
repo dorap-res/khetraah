@@ -88,7 +88,9 @@ class AudioEvalResult(StrictModel):
 # ---------------------------------------------------------------------------
 
 
-def _biquad_bandpass(samples: list[float], sample_rate: int, low_hz: float, high_hz: float) -> list[float]:
+def _biquad_bandpass(
+    samples: list[float], sample_rate: int, low_hz: float, high_hz: float
+) -> list[float]:
     """Apply a simple 2nd-order bandpass filter approximating 300-3400 Hz telephone bandwidth."""
     center = math.sqrt(low_hz * high_hz)
     bw = high_hz - low_hz
@@ -375,9 +377,7 @@ def main() -> None:
     audio_dir = repo_root / "eval" / "audio"
     manifest = generate_seed_audio_suite(corpus_dir, audio_dir)
     pipeline = MockSarvamPipeline()
-    results = [
-        pipeline.evaluate_clip(c, audio_dir / c.relative_path) for c in manifest.clips
-    ]
+    results = [pipeline.evaluate_clip(c, audio_dir / c.relative_path) for c in manifest.clips]
     avg_wer = round(sum(r.wer for r in results) / len(results), 4) if results else 0.0
     print(
         json.dumps(

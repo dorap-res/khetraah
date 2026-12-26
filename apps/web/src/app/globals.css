@@ -14,6 +14,13 @@ body {
   line-height: 1.5;
 }
 
+button,
+input,
+select,
+textarea {
+  font-family: var(--font-sans);
+}
+
 .skip-link {
   position: absolute;
   left: -9999px;
@@ -48,9 +55,11 @@ body {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+textarea:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
 }
 
 .shell {
@@ -85,26 +94,41 @@ main:focus-visible {
   gap: var(--space-3);
 }
 
+.topbar-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .brand-title {
   margin: 0;
+  font-family: var(--font-display);
   font-size: 1.35rem;
   font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .brand-meta {
   font-size: 0.85rem;
   opacity: 0.9;
   margin-top: var(--space-1);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .pill {
   display: inline-flex;
   align-items: center;
-  padding: var(--space-1) 10px;
-  border-radius: var(--radius-pill);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-xl);
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.02em;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .pill-invite {
@@ -145,6 +169,7 @@ main:focus-visible {
 
 .tab-btn {
   min-height: 48px;
+  max-width: 100%;
   padding: calc(10px - var(--border-width-delta))
     calc(var(--space-4) - var(--border-width-delta));
   border-radius: var(--radius-md);
@@ -153,6 +178,8 @@ main:focus-visible {
   color: var(--text);
   font-weight: 600;
   font-size: 0.95rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -162,32 +189,41 @@ main:focus-visible {
   border-color: var(--primary);
 }
 
-.tab-btn:focus-visible {
+.tab-btn:focus-visible,
+[role="tabpanel"]:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
   gap: var(--space-4);
 }
 
 .card {
+  min-width: 0;
   background: var(--surface);
   border: var(--border-width-decorative) solid var(--border-decorative);
   border-radius: var(--radius-lg);
   padding: 18px;
+  overflow-wrap: anywhere;
 }
 
 .card h2 {
   margin: 0 0 10px 0;
+  font-family: var(--font-display);
   font-size: 1.1rem;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
 }
 
 .card h3 {
   margin: 14px 0 var(--space-2) 0;
+  font-family: var(--font-display);
   font-size: 0.98rem;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
 }
 
 .banner {
@@ -195,6 +231,7 @@ main:focus-visible {
   padding: var(--space-3) 14px;
   margin-bottom: 14px;
   font-size: 0.92rem;
+  overflow-wrap: anywhere;
 }
 
 .banner-danger {
@@ -237,7 +274,9 @@ main:focus-visible {
 .field input,
 .field select,
 .field textarea {
-  min-height: 44px;
+  min-height: 48px;
+  width: 100%;
+  max-width: 100%;
   padding: calc(var(--space-2) - var(--border-width-delta))
     calc(10px - var(--border-width-delta));
   border-radius: var(--radius-sm);
@@ -248,25 +287,84 @@ main:focus-visible {
   color: var(--text);
 }
 
+.field input:focus-visible,
+.field select:focus-visible,
+.field textarea:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .checkbox-row {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--space-1);
   margin-bottom: 10px;
   font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.checkbox-row span {
+  min-width: 0;
+  padding-top: 11px;
+  overflow-wrap: anywhere;
 }
 
 .checkbox-row input {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  margin-top: 2px;
-  border: var(--border-width-interactive) solid var(--border-interactive);
-  accent-color: var(--primary);
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.checkbox-row input::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 2px solid var(--border-interactive);
+  background: var(--surface);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.checkbox-row input:checked::before {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.checkbox-row input:checked::after {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 11px;
+  border: solid var(--text-inverse);
+  border-width: 0 2.5px 2.5px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.checkbox-row input:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -4px;
+}
+
+.checkbox-row input:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .btn {
   min-height: 48px;
+  min-width: 48px;
+  max-width: 100%;
   padding: 10px var(--space-4);
   border-radius: var(--radius-md);
   border: none;
@@ -274,11 +372,18 @@ main:focus-visible {
   color: var(--text-inverse);
   font-weight: 700;
   font-size: 0.95rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
 .btn:hover {
   background: var(--primary-hover);
+}
+
+.btn:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .btn-secondary {
@@ -316,6 +421,7 @@ main:focus-visible {
   padding: var(--space-3);
   margin-bottom: 10px;
   background: var(--bg);
+  overflow-wrap: anywhere;
 }
 
 .mono {
@@ -324,12 +430,77 @@ main:focus-visible {
   background: var(--surface-muted);
   padding: 10px;
   border-radius: var(--radius-sm);
+  max-width: 100%;
   overflow-x: auto;
   white-space: pre-wrap;
   word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .muted {
   color: var(--text-muted);
   font-size: 0.88rem;
+}
+
+.num-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 480px) {
+  .shell {
+    padding: 12px;
+  }
+
+  .topbar {
+    padding: 14px;
+  }
+
+  .tabs {
+    flex-direction: column;
+  }
+
+  .tab-btn {
+    width: 100%;
+    text-align: left;
+  }
+
+  .card {
+    padding: 14px;
+  }
+}
+
+@media (forced-colors: active) {
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 3px;
+  }
+
+  .tab-btn,
+  .field input,
+  .field select,
+  .field textarea,
+  .btn,
+  .btn-secondary {
+    border: 1px solid ButtonText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
