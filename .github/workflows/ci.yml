@@ -1,4 +1,4 @@
-name: Contracts & SQLx Baseline CI
+name: CI
 
 on:
   pull_request:
@@ -6,8 +6,8 @@ on:
     branches: [main]
 
 jobs:
-  contracts-and-schemas:
-    name: Rust Contracts, Codegen Drift, Python & TS
+  contracts-and-rust:
+    name: Rust Workspace, Contracts, Codegen Drift & Python
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -29,15 +29,15 @@ jobs:
 
       - name: Install Web TypeScript dependencies
         working-directory: apps/web
-        run: npm ci || npm install
+        run: npm ci
 
       - name: Rust format & clippy
         run: |
           cargo fmt --all -- --check
           cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Rust contract unit tests
-        run: cargo test -p contracts
+      - name: Rust workspace tests
+        run: cargo test --workspace
 
       - name: Regenerate contracts and fail on uncommitted drift
         run: |
@@ -48,9 +48,21 @@ jobs:
         working-directory: services/ai
         run: PYTHONPATH=. python3 -m pytest -v
 
-      - name: TypeScript client typecheck
+  web:
+    name: Web PWA Lint, Typecheck & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
         working-directory: apps/web
-        run: npm run typecheck
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
 
   postgres-migrations:
     name: PostgreSQL 16 (PostGIS + pgvector + btree_gist) SQLx Migrations

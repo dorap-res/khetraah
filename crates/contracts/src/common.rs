@@ -188,6 +188,33 @@ pub struct ProblemDetails {
     pub field_errors: Vec<FieldError>,
 }
 
+impl ProblemDetails {
+    pub fn new(
+        status: u16,
+        code: impl Into<String>,
+        title: impl Into<String>,
+        detail: impl Into<String>,
+        next: Option<String>,
+    ) -> Self {
+        let code_str = code.into();
+        Self {
+            r#type: format!(
+                "https://compliance.pilot.internal/problems/{}",
+                code_str.to_lowercase().replace('_', "-")
+            ),
+            title: title.into(),
+            status,
+            code: code_str,
+            detail: detail.into(),
+            trace_id: format!("tr_{}", Uuid::new_v4().simple()),
+            retryable: false,
+            retry_after: None,
+            next,
+            field_errors: Vec::new(),
+        }
+    }
+}
+
 /// Cursor pagination query parameters (capped at 100 rows).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 pub struct CursorPageQuery {
