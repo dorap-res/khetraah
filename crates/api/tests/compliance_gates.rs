@@ -108,7 +108,25 @@ async fn all_fin01_through_fin07_live_endpoints_reject_when_rbi_gate_closed() {
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body["code"], "NO_OUTBOUND_REFERRAL");
 
-    // FIN-04: Live lender referral blocked
+    // FIN-04: Live lender referral blocked (and credential collection rejected with 422 before gate)
+    let (status, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/finance/referrals",
+        Some(json!({
+            "context": ctx,
+            "subject_id": "farmer_pilot_001",
+            "receipt_id": "rcpt_001",
+            "offer_id": "offer_001",
+            "consent_id": Uuid::new_v4(),
+            "acknowledge_offer_terms_hash": "hash_kfs_1",
+            "extra_fields": { "upi_pin": "1234" }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["code"], "FORBIDDEN_CREDENTIAL_COLLECTION");
+
     let (status, body) = send_json(
         &app,
         Method::POST,
@@ -190,6 +208,89 @@ async fn all_fin01_through_fin07_live_endpoints_reject_when_rbi_gate_closed() {
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(body["code"], "NO_OUTBOUND_REFERRAL");
+
+    // Verify blocked audit events preserve each handler's exact actor, action, entity ID, outcome, and metadata
+    // and that 422 credential rejections on FIN-04 / FIN-05 do not record blocked-gate audit events.
+    let (status, audit_events) = send_json(&app, Method::GET, "/api/v1/ops/audit", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let finance_blocked: Vec<&Value> = audit_events
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .filter(|e| e["resource_type"] == "FINANCE")
+        .collect();
+
+    let expected = [
+        (
+            "farmer_pilot_001",
+            "finance.fin01_consent_blocked",
+            "rcpt_001",
+            "FIN-01",
+            json!({ "region": "MH-PUNE-KHED", "channel": "PWA" }),
+        ),
+        (
+            "system",
+            "finance.fin03_offers_blocked",
+            "rcpt_001",
+            "FIN-03",
+            json!({ "region": "MH-PUNE-KHED", "channel": "PWA" }),
+        ),
+        (
+            "farmer_pilot_001",
+            "finance.fin04_referral_blocked",
+            "rcpt_001",
+            "FIN-04",
+            json!({ "partner_id": "demo_regulated_lender", "outbound_referrals": 0 }),
+        ),
+        (
+            "farmer_pilot_001",
+            "finance.fin05_handoff_blocked",
+            "ref_001",
+            "FIN-05",
+            json!({ "partner_id": "demo_regulated_lender" }),
+        ),
+        (
+            "farmer_pilot_001",
+            "finance.fin06_withdraw_blocked",
+            "ref_001",
+            "FIN-06",
+            json!({ "reason": "Changed mind" }),
+        ),
+        (
+            "ops_finance",
+            "finance.fin07_reconciliation_blocked",
+            "demo_regulated_lender",
+            "FIN-07",
+            json!({}),
+        ),
+        (
+            "ops_finance",
+            "finance.fin07_sync_blocked",
+            "demo_regulated_lender",
+            "FIN-07",
+            json!({}),
+        ),
+    ];
+
+    assert_eq!(finance_blocked.len(), expected.len());
+    for (event, (actor, action, entity_id, req_id, metadata)) in
+        finance_blocked.iter().zip(expected.iter())
+    {
+        assert_eq!(event["actor_id"], *actor);
+        assert_eq!(event["action"], *action);
+        assert_eq!(event["resource_type"], "FINANCE");
+        assert_eq!(event["resource_id"], *entity_id);
+        assert_eq!(event["outcome"], "BLOCKED_NO_OUTBOUND_REFERRAL");
+        assert!(
+            event["reason"].as_str().unwrap().contains(req_id),
+            "expected reason for {} to mention {}, got: {}",
+            action,
+            req_id,
+            event["reason"]
+        );
+        assert_eq!(event["metadata"], *metadata);
+    }
 }
 
 #[tokio::test]
