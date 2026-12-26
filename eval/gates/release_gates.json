@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "product_stage": "PRE_PILOT_SYNTHETIC_SEED_ONLY",
+  "g0_reality_check": {
+    "closed": false,
+    "evidence_summary": "0/35 farmer interviews, 0/10 observed bookings, 0/10 provider interviews, 0/3 FPO coordinators completed."
+  },
+  "g1_supply_contracts": {
+    "closed": false,
+    "evidence_summary": "0/3 verified crew leads, 0/3 machinery providers, and 0 signed FPO/supply partner contracts."
+  },
+  "g2_evidence_pathways": {
+    "closed": false,
+    "evidence_summary": "Qualified agronomist, SATHI/seed, registered warehouse, and regulated lender pathways pending."
+  },
+  "g3_product_safety": {
+    "closed": false,
+    "evidence_summary": "Synthetic seed CI harness active; real rural dialect WER, readback comprehension, and legal/compliance signoff pending."
+  },
+  "g4_assisted_pilot_blocker_active": true,
+  "g5_cohort_expansion_blocker_active": true,
+  "field_audio_calibration": {
+    "synthetic_audio_only": true,
+    "consented_rural_recordings_count": 0,
+    "min_required_consented_recordings": 150,
+    "distinct_speakers_count": 0,
+    "distinct_villages_count": 0,
+    "noisy_stt_wer": null,
+    "max_allowed_noisy_stt_wer": 0.25,
+    "readback_comprehension_verified": false
+  }
+}
