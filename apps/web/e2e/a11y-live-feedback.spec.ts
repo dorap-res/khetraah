@@ -187,7 +187,7 @@ test.describe("Live feedback announcer and field-level error binding", () => {
     await expect(tab1StaticBanner).not.toHaveAttribute("aria-live", /.+/);
 
     // Tab 2 static banners must not have live-region attributes
-    await page.getByRole("button", { name: /2\. Storage & Finance/ }).click();
+    await page.getByRole("tab", { name: /2\. Storage & Finance/ }).click();
     const rbiBanner = page.locator(".banner-danger", {
       hasText: "RBI Finance Gate Hard-Closed",
     });
@@ -214,8 +214,9 @@ test.describe("Live feedback announcer and field-level error binding", () => {
     const labourCheckbox = page.locator("#labour-ack-checkbox");
     const bookBtn = page.getByRole("button", { name: "Grant Consent & Book Crew" });
 
-    // Uncheck DPDP checkbox and click book
-    await dpdpCheckbox.uncheck();
+    await expect(dpdpCheckbox).not.toBeChecked();
+    await expect(labourCheckbox).not.toBeChecked();
+    await labourCheckbox.check();
     await bookBtn.focus();
     await bookBtn.click();
 
@@ -261,6 +262,7 @@ test.describe("Live feedback announcer and field-level error binding", () => {
 
     // Successful booking announces politely and renders semantic region without aria-live on <pre>
     await bookBtn.click();
+    await page.getByRole("dialog").getByRole("button", { name: "Confirm & Book Crew" }).click();
     await expect(statusRegion).toContainText(
       "Crew booking dispatched under verified labour & DPDP controls."
     );
@@ -285,7 +287,7 @@ test.describe("Live feedback announcer and field-level error binding", () => {
     const alertRegion = page.locator('[role="alert"][aria-live="assertive"][aria-atomic="true"]');
 
     // Tab 2: Finance
-    await page.getByRole("button", { name: /2\. Storage & Finance/ }).click();
+    await page.getByRole("tab", { name: /2\. Storage & Finance/ }).click();
     await page.getByRole("button", { name: "Calculate Hypothetical Estimate" }).click();
     await expect(statusRegion).toContainText(
       "Hypothetical finance estimate calculated for WHEAT (educational illustration only)."
@@ -308,7 +310,7 @@ test.describe("Live feedback announcer and field-level error binding", () => {
     await expect(blockedBtn).toBeFocused();
 
     // Tab 3: Privacy & Data Rights
-    await page.getByRole("button", { name: /3\. Privacy & Data Rights/ }).click();
+    await page.getByRole("tab", { name: /3\. Privacy & Data Rights/ }).click();
     const privacyRegion = page.locator('[role="region"][aria-labelledby="privacy-output-heading"]');
     await expect(privacyRegion).toBeVisible();
     await expect(privacyRegion.locator("pre.mono")).not.toHaveAttribute("aria-live", /.+/);
@@ -319,6 +321,7 @@ test.describe("Live feedback announcer and field-level error binding", () => {
     );
 
     await page.getByRole("button", { name: "Withdraw Consent Immediately" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Withdraw Consent" }).click();
     await expect(statusRegion).toContainText(
       "Consent withdrawn — future partner sharing immediately blocked."
     );
@@ -326,12 +329,13 @@ test.describe("Live feedback announcer and field-level error binding", () => {
     await page
       .getByRole("button", { name: "Request Deletion (Purge Eligible Media & Drafts)" })
       .click();
+    await page.getByRole("dialog").getByRole("button", { name: "Confirm Deletion" }).click();
     await expect(statusRegion).toContainText(
       "Deletion propagated across object storage, search index, and cache."
     );
 
     // Tab 4: Ops Compliance Control Plane
-    await page.getByRole("button", { name: /4\. Ops Compliance Control Plane/ }).click();
+    await page.getByRole("tab", { name: /4\. Ops Compliance Control Plane/ }).click();
     await page.getByRole("button", { name: "Save Retention Policy" }).click();
     await expect(statusRegion).toContainText(
       "DPDP retention schedule updated at runtime without code redeployment."
@@ -343,6 +347,7 @@ test.describe("Live feedback announcer and field-level error binding", () => {
     );
 
     await page.getByRole("button", { name: "Revoke Partner Immediately" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Revoke Partner" }).click();
     await expect(statusRegion).toContainText("Partner 'sarvam_ai' revoked immediately.");
   });
 });

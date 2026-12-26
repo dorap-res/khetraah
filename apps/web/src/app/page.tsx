@@ -1,6 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import {
+  ComplianceTabPanel,
+  ComplianceTabs,
+  type ComplianceTabItem,
+} from "@/components/ComplianceTabs";
+import { PilotShell } from "@/components/PilotShell";
+import { EntityActionCard } from "@/components/EntityActionCard";
+import {
+  ConfirmActionDialog,
+  type ConfirmActionDetail,
+} from "@/components/ConfirmActionDialog";
 import { FieldError, getFieldErrorProps } from "@/components/FieldError";
 import { LiveFeedbackRegion, useFeedbackAnnouncer } from "@/components/LiveFeedback";
 
@@ -41,6 +52,31 @@ function getErrorDetail(data: { detail?: unknown } | null, fallback: string): st
   return typeof data?.detail === "string" && data.detail.trim().length > 0
     ? data.detail
     : fallback;
+}
+
+const inrFormatter = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  maximumFractionDigits: 0,
+});
+
+function formatInr(rupees: number): string {
+  return inrFormatter.format(Number.isFinite(rupees) ? rupees : 0);
+}
+
+function formatInrFromPaise(paise: number): string {
+  return formatInr(paise / 100);
+}
+
+interface HypotheticalEstimate {
+  is_hypothetical: boolean;
+  commodity: string;
+  declared_value_paise: number;
+  indicative_principal_paise: number;
+  indicative_interest_paise: number;
+  indicative_total_repayable_paise: number;
+  tenure_days: number;
+  disclaimer: string;
 }
 
 interface TenantBranding {
@@ -148,6 +184,23 @@ interface AuditEvent {
 
 type TabKey = "labour" | "finance" | "privacy" | "ops";
 
+const PILOT_TABS: readonly ComplianceTabItem<TabKey>[] = [
+  { id: "labour", label: "1. Farm Work (Mazdoor Pilot)" },
+  { id: "finance", label: "2. Storage & Finance (Fallback)" },
+  { id: "privacy", label: "3. Privacy & Data Rights" },
+  { id: "ops", label: "4. Ops Compliance Control Plane" },
+];
+
+interface PendingConfirmation {
+  title: string;
+  description: string;
+  details: ConfirmActionDetail[];
+  confirmLabel: string;
+  variant: "danger" | "primary";
+  triggerEl: HTMLElement | null;
+  execute: () => Promise<void>;
+}
+
 export default function PilotHomePage() {
   const [tab, setTab] = useState<TabKey>("labour");
   const [snapshot, setSnapshot] = useState<ComplianceSnapshot | null>(null);
@@ -156,10 +209,13 @@ export default function PilotHomePage() {
   const [checklist, setChecklist] = useState<ChecklistResponse | null>(null);
   const [audit, setAudit] = useState<AuditEvent[]>([]);
   const { status, error, announceStatus, announceError } = useFeedbackAnnouncer();
+  const [pendingConfirmation, setPendingConfirmation] =
+    useState<PendingConfirmation | null>(null);
+  const [isConfirming, setIsConfirming] = useState(false);
 
   // Farmer booking & grievance state
-  const [dpdpAck, setDpdpAck] = useState(true);
-  const [labourAck, setLabourAck] = useState(true);
+  const [dpdpAck, setDpdpAck] = useState(false);
+  const [labourAck, setLabourAck] = useState(false);
   const [consentErrors, setConsentErrors] = useState<{
     dpdp?: string;
     labour?: string;
@@ -174,6 +230,8 @@ export default function PilotHomePage() {
   const [ltvPercent, setLtvPercent] = useState(65);
   const [receiptRef, setReceiptRef] = useState("WDRA-MH-2026-001");
   const [financeOutput, setFinanceOutput] = useState<string | null>(null);
+  const [hypotheticalEstimate, setHypotheticalEstimate] =
+    useState<HypotheticalEstimate | null>(null);
 
   // Privacy rights output
   const [privacyOutput, setPrivacyOutput] = useState<string | null>(null);
@@ -212,7 +270,7 @@ export default function PilotHomePage() {
     void loadAll();
   }, [loadAll]);
 
-  async function handleBookCrew(crew: CrewProfile) {
+  function requestBookCrew(crew: CrewProfile, triggerEl: HTMLElement | null) {
     if (!dpdpAck || !labourAck) {
       const nextErrors: { dpdp?: string; labour?: string } = {};
       if (!dpdpAck) {
@@ -230,7 +288,33 @@ export default function PilotHomePage() {
       return;
     }
     setConsentErrors({});
+    const perWorkerWage = (crew.wage_paise / 100).toFixed(0);
+    const totalDailyWage = ((crew.wage_paise / 100) * workersCount).toFixed(0);
+    setPendingConfirmation({
+      title: "Confirm Consent & Crew Booking",
+      description:
+        "Review the booking and consent details below. Confirming will record your DPDP consent and dispatch the verified Mazdoor crew.",
+      details: [
+        { label: "Crew", value: `${crew.crew_name} (${crew.region})` },
+        {
+          label: "Workers requested",
+          value: `${workersCount} of ${crew.capacity} capacity`,
+        },
+        {
+          label: "Wage summary",
+          value: `INR ${perWorkerWage}/worker-day (Est. INR ${totalDailyWage}/day)`,
+        },
+        { label: "DPDP policy version", value: "COUNSEL-DPDP-2026-01" },
+        { label: "Labour terms version", value: crew.labour_terms_version },
+      ],
+      confirmLabel: "Confirm & Book Crew",
+      variant: "primary",
+      triggerEl,
+      execute: () => handleBookCrew(crew),
+    });
+  }
 
+  async function handleBookCrew(crew: CrewProfile) {
     try {
       const consentRes = await requestJson<{ consent_id?: string; detail?: string }>(
         "/api/v1/consents",
@@ -245,7 +329,7 @@ export default function PilotHomePage() {
           ttl_days: 30,
         }
       );
-      if (!consentRes.ok) {
+      if (!consentRes.ok || !consentRes.data?.consent_id) {
         announceError(getErrorDetail(consentRes.data, "Consent capture failed."));
         return;
       }
@@ -256,7 +340,7 @@ export default function PilotHomePage() {
         region: crew.region,
         channel: "PWA",
         workers_requested: workersCount,
-        consent_id: consentRes.data?.consent_id,
+        consent_id: consentRes.data.consent_id,
         labour_disclaimer_acknowledged: labourAck,
         continuous_location_surveillance: false,
       });
@@ -294,8 +378,9 @@ export default function PilotHomePage() {
   }
 
   async function handleHypotheticalCalc() {
+    setHypotheticalEstimate(null);
     try {
-      const { ok, data } = await requestJson("/api/v1/finance/hypothetical-estimate", {
+      const { ok, data } = await requestJson<Partial<HypotheticalEstimate> & { detail?: string }>("/api/v1/finance/hypothetical-estimate", {
         commodity,
         declared_value_paise: declaredValueInr * 100,
         indicative_ltv_percent: ltvPercent,
@@ -305,6 +390,9 @@ export default function PilotHomePage() {
       if (!ok) {
         announceError(getErrorDetail(data, "Failed to calculate hypothetical estimate."));
         return;
+      }
+      if (data && typeof data.declared_value_paise === "number") {
+        setHypotheticalEstimate(data as HypotheticalEstimate);
       }
       setFinanceOutput(JSON.stringify(data, null, 2));
       announceStatus(
@@ -403,6 +491,48 @@ export default function PilotHomePage() {
     }
   }
 
+  function requestWithdrawConsent(
+    consent: ConsentRecord,
+    triggerEl: HTMLElement | null
+  ) {
+    setPendingConfirmation({
+      title: "Confirm Consent Withdrawal",
+      description:
+        "Withdrawing this consent immediately blocks future partner data sharing for this purpose. This action cannot be undone.",
+      details: [
+        { label: "Subject", value: consent.subject_id },
+        { label: "Purpose", value: consent.purpose },
+        { label: "Recipient", value: consent.recipient },
+        { label: "Policy version", value: consent.policy_version },
+      ],
+      confirmLabel: "Withdraw Consent",
+      variant: "danger",
+      triggerEl,
+      execute: () => handleWithdrawConsent(consent.consent_id),
+    });
+  }
+
+  function requestDeletion(triggerEl: HTMLElement | null) {
+    const policy = snapshot?.retention_policy;
+    setPendingConfirmation({
+      title: "Confirm Data Deletion Request",
+      description:
+        "This permanently purges eligible raw voice recordings and unverified drafts across object storage, search indexes, and caches while preserving disclosed statutory legal holds.",
+      details: [
+        { label: "Subject", value: PILOT_FARMER_ID },
+        { label: "Deletion scope", value: "Eligible raw media & unverified drafts" },
+        {
+          label: "Retention policy",
+          value: `v${policy?.policy_version ?? 1} (${policy?.raw_media_days ?? 30}d media / ${policy?.unverified_drafts_days ?? 30}d drafts)`,
+        },
+      ],
+      confirmLabel: "Confirm Deletion",
+      variant: "danger",
+      triggerEl,
+      execute: handleRequestDeletion,
+    });
+  }
+
   async function handleExportData() {
     try {
       const { ok, data } = await requestJson("/api/v1/privacy/export", {
@@ -468,6 +598,46 @@ export default function PilotHomePage() {
     }
   }
 
+  function requestRevokePartner(
+    partner: PartnerRecord,
+    triggerEl: HTMLElement | null
+  ) {
+    setPendingConfirmation({
+      title: "Confirm Partner DPA Revocation",
+      description:
+        "Revoking this partner immediately disables vendor access across the compliance control plane and marks the DPA as REVOKED.",
+      details: [
+        { label: "Partner", value: `${partner.partner_name} (${partner.kind})` },
+        { label: "DPA reference", value: partner.dpa_document_ref ?? "Pending" },
+        { label: "Hosting region", value: partner.hosting_region },
+      ],
+      confirmLabel: "Revoke Partner",
+      variant: "danger",
+      triggerEl,
+      execute: () => handleRevokePartner(partner.partner_id),
+    });
+  }
+
+  async function handleConfirmPendingAction() {
+    if (!pendingConfirmation || isConfirming) {
+      return;
+    }
+    setIsConfirming(true);
+    try {
+      await pendingConfirmation.execute();
+    } finally {
+      setIsConfirming(false);
+      setPendingConfirmation(null);
+    }
+  }
+
+  function handleCancelPendingAction() {
+    if (isConfirming) {
+      return;
+    }
+    setPendingConfirmation(null);
+  }
+
   async function handlePlaceLegalHold() {
     try {
       const { ok, data } = await requestJson(
@@ -495,9 +665,27 @@ export default function PilotHomePage() {
 
   const tenant = snapshot?.tenant;
 
+  const crewTitleCounts = new Map<string, number>();
+  for (const crew of crews) {
+    crewTitleCounts.set(crew.crew_name, (crewTitleCounts.get(crew.crew_name) ?? 0) + 1);
+  }
+
+  const consentTitleCounts = new Map<string, number>();
+  for (const consent of consents) {
+    const title = `${consent.purpose} → ${consent.recipient}`;
+    consentTitleCounts.set(title, (consentTitleCounts.get(title) ?? 0) + 1);
+  }
+
+  const partners = snapshot?.partners ?? [];
+  const partnerTitleCounts = new Map<string, number>();
+  for (const partner of partners) {
+    const title = `${partner.partner_name} (${partner.kind})`;
+    partnerTitleCounts.set(title, (partnerTitleCounts.get(title) ?? 0) + 1);
+  }
+
   return (
-    <main className="shell">
-      <header className="topbar">
+    <PilotShell
+      header={
         <div className="topbar-row">
           <div>
             <h1 className="brand-title">
@@ -513,39 +701,20 @@ export default function PilotHomePage() {
             <span className="pill pill-closed">FINANCE GATE: NO_OUTBOUND_REFERRAL</span>
           </div>
         </div>
-      </header>
-
+      }
+      aboveMain={
+        <ComplianceTabs
+          tabs={PILOT_TABS}
+          activeTab={tab}
+          onChange={setTab}
+          ariaLabel="Pilot Compliance Surfaces"
+        />
+      }
+    >
       <LiveFeedbackRegion status={status} error={error} />
 
-      <nav className="tabs" aria-label="Pilot Compliance Surfaces">
-        <button
-          className={`tab-btn ${tab === "labour" ? "active" : ""}`}
-          onClick={() => setTab("labour")}
-        >
-          1. Farm Work (Mazdoor Pilot)
-        </button>
-        <button
-          className={`tab-btn ${tab === "finance" ? "active" : ""}`}
-          onClick={() => setTab("finance")}
-        >
-          2. Storage &amp; Finance (Fallback)
-        </button>
-        <button
-          className={`tab-btn ${tab === "privacy" ? "active" : ""}`}
-          onClick={() => setTab("privacy")}
-        >
-          3. Privacy &amp; Data Rights
-        </button>
-        <button
-          className={`tab-btn ${tab === "ops" ? "active" : ""}`}
-          onClick={() => setTab("ops")}
-        >
-          4. Ops Compliance Control Plane
-        </button>
-      </nav>
-
       {tab === "labour" && (
-        <section className="grid">
+        <ComplianceTabPanel id="labour" className="grid">
           <div className="card">
             <h2>Book Verified Mazdoor Crew</h2>
             <div className="banner banner-ok">
@@ -604,6 +773,7 @@ export default function PilotHomePage() {
               <label htmlFor="workersCount">Workers Requested</label>
               <input
                 id="workersCount"
+                className="num-tabular"
                 type="number"
                 min={1}
                 max={6}
@@ -612,19 +782,29 @@ export default function PilotHomePage() {
               />
             </div>
             {crews.map((crew) => (
-              <div key={crew.crew_id} className="list-item">
-                <strong>{crew.crew_name}</strong>
-                <div className="muted">
-                  Region: {crew.region} | Capacity: {crew.capacity} | Wage: INR{" "}
-                  {(crew.wage_paise / 100).toFixed(0)}/worker-day (Min: INR{" "}
-                  {(crew.statutory_min_wage_paise / 100).toFixed(0)})
-                </div>
-                <div className="btn-row">
-                  <button className="btn" onClick={() => handleBookCrew(crew)}>
-                    Grant Consent &amp; Book Crew
-                  </button>
-                </div>
-              </div>
+              <EntityActionCard
+                key={crew.crew_id}
+                title={crew.crew_name}
+                headingLevel="h3"
+                disambiguator={
+                  (crewTitleCounts.get(crew.crew_name) ?? 0) > 1
+                    ? crew.crew_id
+                    : undefined
+                }
+                metadata={
+                  <span className="num-tabular">
+                    Region: {crew.region} | Capacity: {crew.capacity} | Wage:{" "}
+                    {formatInrFromPaise(crew.wage_paise)}/worker-day (Min:{" "}
+                    {formatInrFromPaise(crew.statutory_min_wage_paise)})
+                  </span>
+                }
+                actions={[
+                  {
+                    label: "Grant Consent & Book Crew",
+                    onClick: (e) => requestBookCrew(crew, e.currentTarget),
+                  },
+                ]}
+              />
             ))}
           </div>
 
@@ -654,11 +834,11 @@ export default function PilotHomePage() {
               </div>
             )}
           </div>
-        </section>
+        </ComplianceTabPanel>
       )}
 
       {tab === "finance" && (
-        <section className="grid">
+        <ComplianceTabPanel id="finance" className="grid">
           <div className="card">
             <h2>Credit Exploration — Truthful Fallback</h2>
             <div className="banner banner-danger">
@@ -704,9 +884,13 @@ export default function PilotHomePage() {
               />
             </div>
             <div className="field">
-              <label htmlFor="declaredVal">Declared Produce Value (INR)</label>
+              <label htmlFor="declaredVal">
+                Declared Produce Value (INR) —{" "}
+                <span className="num-tabular">{formatInr(declaredValueInr)}</span>
+              </label>
               <input
                 id="declaredVal"
+                className="num-tabular"
                 type="number"
                 value={declaredValueInr}
                 onChange={(e) => setDeclaredValueInr(Number(e.target.value))}
@@ -716,6 +900,7 @@ export default function PilotHomePage() {
               <label htmlFor="ltv">Illustrative LTV (%)</label>
               <input
                 id="ltv"
+                className="num-tabular"
                 type="number"
                 min={10}
                 max={80}
@@ -739,6 +924,22 @@ export default function PilotHomePage() {
                 Generate NOT_SUBMITTED Handoff Receipt
               </button>
             </div>
+            {hypotheticalEstimate && (
+              <div className="list-item num-tabular">
+                <strong>Illustrative Estimate Summary ({hypotheticalEstimate.commodity})</strong>
+                <div className="muted">
+                  Declared Value: {formatInrFromPaise(hypotheticalEstimate.declared_value_paise)} |
+                  Indicative Principal:{" "}
+                  {formatInrFromPaise(hypotheticalEstimate.indicative_principal_paise)}
+                </div>
+                <div className="muted">
+                  Indicative Interest ({hypotheticalEstimate.tenure_days}d):{" "}
+                  {formatInrFromPaise(hypotheticalEstimate.indicative_interest_paise)} | Indicative
+                  Total Repayable:{" "}
+                  {formatInrFromPaise(hypotheticalEstimate.indicative_total_repayable_paise)}
+                </div>
+              </div>
+            )}
             {financeOutput && (
               <div role="region" aria-labelledby="finance-output-heading">
                 <h3 id="finance-output-heading">Finance Gate Output</h3>
@@ -746,11 +947,11 @@ export default function PilotHomePage() {
               </div>
             )}
           </div>
-        </section>
+        </ComplianceTabPanel>
       )}
 
       {tab === "privacy" && (
-        <section className="grid">
+        <ComplianceTabPanel id="privacy" className="grid">
           <div className="card">
             <h2>Consent Withdrawal &amp; Data Rights (DPDP 2025)</h2>
             <p className="muted">
@@ -763,7 +964,10 @@ export default function PilotHomePage() {
               <button className="btn btn-secondary" onClick={handleExportData}>
                 Export My Data
               </button>
-              <button className="btn btn-danger" onClick={handleRequestDeletion}>
+              <button
+                className="btn btn-danger"
+                onClick={(e) => requestDeletion(e.currentTarget)}
+              >
                 Request Deletion (Purge Eligible Media &amp; Drafts)
               </button>
             </div>
@@ -771,26 +975,45 @@ export default function PilotHomePage() {
             {consents.length === 0 && (
               <p className="muted">No consents recorded yet. Book a crew in Tab 1 to create one.</p>
             )}
-            {consents.map((c) => (
-              <div key={c.consent_id} className="list-item">
-                <strong>
-                  {c.purpose} → {c.recipient}
-                </strong>
-                <div className="muted">
-                  Status: <span className={`pill ${c.status === "ACTIVE" ? "pill-ok" : "pill-closed"}`}>{c.status}</span> | Policy: {c.policy_version}
-                </div>
-                {c.status === "ACTIVE" && (
-                  <div className="btn-row">
-                    <button
-                      className="btn btn-danger"
-                      onClick={() => handleWithdrawConsent(c.consent_id)}
-                    >
-                      Withdraw Consent Immediately
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+            {consents.map((c) => {
+              const consentTitle = `${c.purpose} → ${c.recipient}`;
+              return (
+                <EntityActionCard
+                  key={c.consent_id}
+                  title={consentTitle}
+                  headingLevel="h4"
+                  disambiguator={
+                    (consentTitleCounts.get(consentTitle) ?? 0) > 1
+                      ? c.consent_id
+                      : undefined
+                  }
+                  metadata={
+                    <>
+                      Status:{" "}
+                      <span
+                        className={`pill ${
+                          c.status === "ACTIVE" ? "pill-ok" : "pill-closed"
+                        }`}
+                      >
+                        {c.status}
+                      </span>{" "}
+                      | Policy: {c.policy_version}
+                    </>
+                  }
+                  actions={
+                    c.status === "ACTIVE"
+                      ? [
+                          {
+                            label: "Withdraw Consent Immediately",
+                            variant: "danger",
+                            onClick: (e) => requestWithdrawConsent(c, e.currentTarget),
+                          },
+                        ]
+                      : []
+                  }
+                />
+              );
+            })}
           </div>
 
           <div className="card" role="region" aria-labelledby="privacy-output-heading">
@@ -804,17 +1027,18 @@ export default function PilotHomePage() {
               {privacyOutput ?? "Trigger a data export, consent withdrawal, or deletion request to inspect the audited report."}
             </pre>
           </div>
-        </section>
+        </ComplianceTabPanel>
       )}
 
       {tab === "ops" && (
-        <section className="grid">
+        <ComplianceTabPanel id="ops" className="grid">
           <div className="card">
             <h2>DPDP Retention Policy &amp; Legal Holds (No Redeploy)</h2>
             <div className="field">
               <label htmlFor="rawMediaDays">Raw Media Retention (days)</label>
               <input
                 id="rawMediaDays"
+                className="num-tabular"
                 type="number"
                 value={rawMediaDays}
                 onChange={(e) => setRawMediaDays(Number(e.target.value))}
@@ -824,6 +1048,7 @@ export default function PilotHomePage() {
               <label htmlFor="draftsDays">Unverified Drafts Retention (days)</label>
               <input
                 id="draftsDays"
+                className="num-tabular"
                 type="number"
                 value={draftsDays}
                 onChange={(e) => setDraftsDays(Number(e.target.value))}
@@ -833,6 +1058,7 @@ export default function PilotHomePage() {
               <label htmlFor="transcriptsDays">Transcripts Retention (days)</label>
               <input
                 id="transcriptsDays"
+                className="num-tabular"
                 type="number"
                 value={transcriptsDays}
                 onChange={(e) => setTranscriptsDays(Number(e.target.value))}
@@ -876,38 +1102,46 @@ export default function PilotHomePage() {
             ))}
 
             <h3>Vendor &amp; Partner DPAs</h3>
-            {(snapshot?.partners ?? []).map((p) => (
-              <div key={p.partner_id} className="list-item">
-                <strong>
-                  {p.partner_name} ({p.kind})
-                </strong>{" "}
-                <span
-                  className={`pill ${
+            {partners.map((p) => {
+              const partnerTitle = `${p.partner_name} (${p.kind})`;
+              const pillTone =
+                p.status === "APPROVED"
+                  ? "ok"
+                  : p.status === "REVOKED"
+                  ? "closed"
+                  : "warn";
+              return (
+                <EntityActionCard
+                  key={p.partner_id}
+                  title={partnerTitle}
+                  headingLevel="h4"
+                  disambiguator={
+                    (partnerTitleCounts.get(partnerTitle) ?? 0) > 1
+                      ? p.partner_id
+                      : undefined
+                  }
+                  statusPill={{ label: p.status, tone: pillTone }}
+                  metadata={
+                    <>
+                      Region: {p.hosting_region} | DPA:{" "}
+                      {p.dpa_document_ref ?? "Pending"} | DPDP Controls
+                      Validated: {p.dpdp_controls_validated ? "Yes" : "No"}
+                    </>
+                  }
+                  actions={
                     p.status === "APPROVED"
-                      ? "pill-ok"
-                      : p.status === "REVOKED"
-                      ? "pill-closed"
-                      : "pill-warn"
-                  }`}
-                >
-                  {p.status}
-                </span>
-                <div className="muted">
-                  Region: {p.hosting_region} | DPA: {p.dpa_document_ref ?? "Pending"} | DPDP
-                  Controls Validated: {p.dpdp_controls_validated ? "Yes" : "No"}
-                </div>
-                {p.status === "APPROVED" && (
-                  <div className="btn-row">
-                    <button
-                      className="btn btn-danger"
-                      onClick={() => handleRevokePartner(p.partner_id)}
-                    >
-                      Revoke Partner Immediately
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+                      ? [
+                          {
+                            label: "Revoke Partner Immediately",
+                            variant: "danger",
+                            onClick: (e) => requestRevokePartner(p, e.currentTarget),
+                          },
+                        ]
+                      : []
+                  }
+                />
+              );
+            })}
 
             <h3>Recent Compliance Audit Events ({audit.length})</h3>
             {audit.slice(0, 5).map((evt) => (
@@ -919,8 +1153,20 @@ export default function PilotHomePage() {
               </div>
             ))}
           </div>
-        </section>
+        </ComplianceTabPanel>
       )}
-    </main>
+      <ConfirmActionDialog
+        open={pendingConfirmation !== null}
+        title={pendingConfirmation?.title ?? ""}
+        description={pendingConfirmation?.description ?? ""}
+        details={pendingConfirmation?.details}
+        confirmLabel={pendingConfirmation?.confirmLabel ?? "Confirm"}
+        variant={pendingConfirmation?.variant ?? "danger"}
+        pending={isConfirming}
+        returnFocusTo={pendingConfirmation?.triggerEl ?? null}
+        onConfirm={handleConfirmPendingAction}
+        onCancel={handleCancelPendingAction}
+      />
+    </PilotShell>
   );
 }
