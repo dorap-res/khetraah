@@ -21,6 +21,37 @@ textarea {
   font-family: var(--font-sans);
 }
 
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  position: fixed;
+  top: var(--space-3);
+  left: var(--space-3);
+  width: auto;
+  height: auto;
+  overflow: visible;
+  z-index: 1000;
+  padding: 10px var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--primary);
+  color: var(--text-inverse);
+  border: 2px solid var(--text-inverse);
+  box-shadow: 0 0 0 3px var(--focus-ring), 0 4px 12px rgba(0, 0, 0, 0.2);
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-decoration: none;
+  outline: none;
+}
+
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
@@ -35,6 +66,16 @@ a:focus-visible,
   max-width: 1080px;
   margin: 0 auto;
   padding: var(--space-4);
+}
+
+main:focus {
+  outline: none;
+}
+
+main:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 4px;
+  border-radius: var(--radius-md);
 }
 
 .topbar {

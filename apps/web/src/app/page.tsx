@@ -1,6 +1,12 @@
 "use client";
 
-import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  ComplianceTabPanel,
+  ComplianceTabs,
+  type ComplianceTabItem,
+} from "@/components/ComplianceTabs";
+import { PilotShell } from "@/components/PilotShell";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8080";
@@ -152,21 +158,15 @@ interface AuditEvent {
 
 type TabKey = "labour" | "finance" | "privacy" | "ops";
 
-const TABS: { key: TabKey; label: string }[] = [
-  { key: "labour", label: "1. Farm Work (Mazdoor Pilot)" },
-  { key: "finance", label: "2. Storage & Finance (Fallback)" },
-  { key: "privacy", label: "3. Privacy & Data Rights" },
-  { key: "ops", label: "4. Ops Compliance Control Plane" },
+const PILOT_TABS: readonly ComplianceTabItem<TabKey>[] = [
+  { id: "labour", label: "1. Farm Work (Mazdoor Pilot)" },
+  { id: "finance", label: "2. Storage & Finance (Fallback)" },
+  { id: "privacy", label: "3. Privacy & Data Rights" },
+  { id: "ops", label: "4. Ops Compliance Control Plane" },
 ];
 
 export default function PilotHomePage() {
   const [tab, setTab] = useState<TabKey>("labour");
-  const tabRefs = useRef<Record<TabKey, HTMLButtonElement | null>>({
-    labour: null,
-    finance: null,
-    privacy: null,
-    ops: null,
-  });
   const [snapshot, setSnapshot] = useState<ComplianceSnapshot | null>(null);
   const [crews, setCrews] = useState<CrewProfile[]>([]);
   const [consents, setConsents] = useState<ConsentRecord[]>([]);
@@ -417,38 +417,11 @@ export default function PilotHomePage() {
     }
   }
 
-  const handleTabKeyDown = (
-    event: KeyboardEvent<HTMLButtonElement>,
-    currentKey: TabKey
-  ) => {
-    const currentIndex = TABS.findIndex((item) => item.key === currentKey);
-    let nextIndex: number | null = null;
-
-    if (event.key === "ArrowRight") {
-      nextIndex = (currentIndex + 1) % TABS.length;
-    } else if (event.key === "ArrowLeft") {
-      nextIndex = (currentIndex - 1 + TABS.length) % TABS.length;
-    } else if (event.key === "Home") {
-      nextIndex = 0;
-    } else if (event.key === "End") {
-      nextIndex = TABS.length - 1;
-    }
-
-    if (nextIndex === null) {
-      return;
-    }
-
-    event.preventDefault();
-    const nextKey = TABS[nextIndex].key;
-    setTab(nextKey);
-    tabRefs.current[nextKey]?.focus();
-  };
-
   const tenant = snapshot?.tenant;
 
   return (
-    <main className="shell">
-      <header className="topbar">
+    <PilotShell
+      header={
         <div className="topbar-row">
           <div>
             <h1 className="brand-title">
@@ -464,8 +437,16 @@ export default function PilotHomePage() {
             <span className="pill pill-closed">FINANCE GATE: NO_OUTBOUND_REFERRAL</span>
           </div>
         </div>
-      </header>
-
+      }
+      aboveMain={
+        <ComplianceTabs
+          tabs={PILOT_TABS}
+          activeTab={tab}
+          onChange={setTab}
+          ariaLabel="Pilot Compliance Surfaces"
+        />
+      }
+    >
       <div role="status" aria-live="polite" aria-atomic="true">
         {statusMsg && <div className="banner banner-ok">{statusMsg}</div>}
       </div>
@@ -473,45 +454,8 @@ export default function PilotHomePage() {
         {errorMsg && <div className="banner banner-danger">{errorMsg}</div>}
       </div>
 
-      <nav>
-        <div
-          className="tabs"
-          role="tablist"
-          aria-label="Pilot Compliance Surfaces"
-        >
-          {TABS.map((item) => {
-            const isSelected = tab === item.key;
-            return (
-              <button
-                key={item.key}
-                ref={(el) => {
-                  tabRefs.current[item.key] = el;
-                }}
-                type="button"
-                role="tab"
-                id={`tab-${item.key}`}
-                aria-selected={isSelected}
-                aria-controls={`panel-${item.key}`}
-                tabIndex={isSelected ? 0 : -1}
-                className={`tab-btn ${isSelected ? "active" : ""}`}
-                onClick={() => setTab(item.key)}
-                onKeyDown={(event) => handleTabKeyDown(event, item.key)}
-              >
-                {item.label}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-
       {tab === "labour" && (
-        <section
-          className="grid"
-          role="tabpanel"
-          id="panel-labour"
-          aria-labelledby="tab-labour"
-          tabIndex={0}
-        >
+        <ComplianceTabPanel id="labour" className="grid">
           <div className="card">
             <h2>Book Verified Mazdoor Crew</h2>
             <div className="banner banner-ok">
@@ -595,17 +539,11 @@ export default function PilotHomePage() {
               </>
             )}
           </div>
-        </section>
+        </ComplianceTabPanel>
       )}
 
       {tab === "finance" && (
-        <section
-          className="grid"
-          role="tabpanel"
-          id="panel-finance"
-          aria-labelledby="tab-finance"
-          tabIndex={0}
-        >
+        <ComplianceTabPanel id="finance" className="grid">
           <div className="card">
             <h2>Credit Exploration — Truthful Fallback</h2>
             <div className="banner banner-danger">
@@ -695,17 +633,11 @@ export default function PilotHomePage() {
               </>
             )}
           </div>
-        </section>
+        </ComplianceTabPanel>
       )}
 
       {tab === "privacy" && (
-        <section
-          className="grid"
-          role="tabpanel"
-          id="panel-privacy"
-          aria-labelledby="tab-privacy"
-          tabIndex={0}
-        >
+        <ComplianceTabPanel id="privacy" className="grid">
           <div className="card">
             <h2>Consent Withdrawal &amp; Data Rights (DPDP 2025)</h2>
             <p className="muted">
@@ -759,17 +691,11 @@ export default function PilotHomePage() {
               {privacyOutput ?? "Trigger a data export, consent withdrawal, or deletion request to inspect the audited report."}
             </pre>
           </div>
-        </section>
+        </ComplianceTabPanel>
       )}
 
       {tab === "ops" && (
-        <section
-          className="grid"
-          role="tabpanel"
-          id="panel-ops"
-          aria-labelledby="tab-ops"
-          tabIndex={0}
-        >
+        <ComplianceTabPanel id="ops" className="grid">
           <div className="card">
             <h2>DPDP Retention Policy &amp; Legal Holds (No Redeploy)</h2>
             <div className="field">
@@ -883,8 +809,8 @@ export default function PilotHomePage() {
               </div>
             ))}
           </div>
-        </section>
+        </ComplianceTabPanel>
       )}
-    </main>
+    </PilotShell>
   );
 }
