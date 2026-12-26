@@ -130,13 +130,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install PostgreSQL 16 with PostGIS and pgvector
+      - name: Apply docs/contracts/schema.sql in PostgreSQL 16 (btree_gist, PostGIS, pgvector)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-16 postgresql-16-postgis-3 postgresql-16-pgvector
-          sudo pg_ctlcluster 16 main start
-
-      - name: Apply docs/contracts/schema.sql to fresh database
-        run: |
-          sudo -u postgres createdb khetraah_ci
-          sudo -u postgres psql -d khetraah_ci -v ON_ERROR_STOP=1 -f docs/contracts/schema.sql
+          docker run --rm \
+            -v "${{ github.workspace }}/docs/contracts/schema.sql:/schema.sql:ro" \
+            pgvector/pgvector:pg16 \
+            bash -euo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y -qq --no-install-recommends postgresql-16-postgis-3
+              su - postgres -c "/usr/lib/postgresql/16/bin/initdb -D /tmp/pgdata -E UTF8 --locale=C"
+              su - postgres -c "/usr/lib/postgresql/16/bin/pg_ctl -D /tmp/pgdata -l /tmp/pg.log start"
+              su - postgres -c "createdb khetraah_ci"
+              su - postgres -c "psql -d khetraah_ci -v ON_ERROR_STOP=1 -f /schema.sql"
+              su - postgres -c "/usr/lib/postgresql/16/bin/pg_ctl -D /tmp/pgdata stop"
+            '
