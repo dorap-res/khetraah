@@ -302,11 +302,15 @@ main:focus-visible {
   outline-offset: 2px;
 }
 
+.checkbox-field {
+  margin-bottom: 10px;
+}
+
 .checkbox-row {
   display: flex;
   align-items: flex-start;
-  gap: var(--space-1);
-  margin-bottom: 10px;
+  gap: 10px;
+  margin-bottom: 4px;
   font-size: 0.9rem;
   cursor: pointer;
 }
@@ -360,13 +364,22 @@ main:focus-visible {
 }
 
 .checkbox-row input:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -4px;
-}
-
-.checkbox-row input:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+.checkbox-field-invalid input[type="checkbox"] {
+  outline: 2px solid var(--danger-border);
+  outline-offset: 2px;
+}
+
+.field-error {
+  margin: 4px 0 6px 30px;
+  padding: 2px 0 2px 8px;
+  border-left: 3px solid var(--danger-border);
+  color: var(--danger-text);
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 .btn {

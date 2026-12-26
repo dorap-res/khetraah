@@ -12,6 +12,8 @@ import {
   ConfirmActionDialog,
   type ConfirmActionDetail,
 } from "@/components/ConfirmActionDialog";
+import { FieldError, getFieldErrorProps } from "@/components/FieldError";
+import { LiveFeedbackRegion, useFeedbackAnnouncer } from "@/components/LiveFeedback";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8080";
@@ -20,40 +22,36 @@ const PILOT_FARMER_ID = "farmer_pilot_001";
 interface JsonResponse<T> {
   ok: boolean;
   status: number;
-  data: T;
+  data: T | null;
 }
 
-async function safeJson<T = Record<string, unknown>>(res: Response): Promise<T> {
+async function readJsonSafe(res: Response): Promise<Record<string, unknown> | null> {
   try {
-    return (await res.json()) as T;
+    return (await res.json()) as Record<string, unknown>;
   } catch {
-    return {} as T;
+    return null;
   }
 }
 
-async function requestJson(
-  path: string,
-  body: Record<string, unknown>,
-  options: { method?: "POST" | "PUT"; parseJson: false }
-): Promise<JsonResponse<undefined>>;
-async function requestJson<T = unknown>(
-  path: string,
-  body: Record<string, unknown>,
-  options?: { method?: "POST" | "PUT"; parseJson?: true }
-): Promise<JsonResponse<T>>;
-async function requestJson<T = unknown>(
+async function requestJson<T = Record<string, unknown>>(
   path: string,
   body: Record<string, unknown>,
   options: { method?: "POST" | "PUT"; parseJson?: boolean } = {}
-): Promise<JsonResponse<T | undefined>> {
+): Promise<JsonResponse<T>> {
   const { method = "POST", parseJson = true } = options;
   const res = await fetch(`${API_BASE}${path}`, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  const data = parseJson ? await safeJson<T>(res) : undefined;
+  const data = parseJson || !res.ok ? ((await readJsonSafe(res)) as T | null) : null;
   return { ok: res.ok, status: res.status, data };
+}
+
+function getErrorDetail(data: { detail?: unknown } | null, fallback: string): string {
+  return typeof data?.detail === "string" && data.detail.trim().length > 0
+    ? data.detail
+    : fallback;
 }
 
 const inrFormatter = new Intl.NumberFormat("en-IN", {
@@ -210,8 +208,7 @@ export default function PilotHomePage() {
   const [consents, setConsents] = useState<ConsentRecord[]>([]);
   const [checklist, setChecklist] = useState<ChecklistResponse | null>(null);
   const [audit, setAudit] = useState<AuditEvent[]>([]);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const { status, error, announceStatus, announceError } = useFeedbackAnnouncer();
   const [pendingConfirmation, setPendingConfirmation] =
     useState<PendingConfirmation | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
@@ -219,6 +216,10 @@ export default function PilotHomePage() {
   // Farmer booking & grievance state
   const [dpdpAck, setDpdpAck] = useState(false);
   const [labourAck, setLabourAck] = useState(false);
+  const [consentErrors, setConsentErrors] = useState<{
+    dpdp?: string;
+    labour?: string;
+  }>({});
   const [workersCount, setWorkersCount] = useState(4);
   const [grievanceText, setGrievanceText] = useState("");
   const [bookingResult, setBookingResult] = useState<string | null>(null);
@@ -261,84 +262,32 @@ export default function PilotHomePage() {
       if (checkRes.ok) setChecklist(await checkRes.json());
       if (auditRes.ok) setAudit(await auditRes.json());
     } catch {
-      setErrorMsg("Unable to reach Rust compliance API at " + API_BASE);
+      announceError("Unable to reach Rust compliance API at " + API_BASE);
     }
-  }, []);
+  }, [announceError]);
 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
 
-  async function handleBookCrew(crew: CrewProfile) {
-    setErrorMsg(null);
-    setStatusMsg(null);
-    if (!dpdpAck || !labourAck) {
-      setErrorMsg(
-        "Please review and acknowledge both the DPDP privacy notice and Mazdoor labour terms before booking."
-      );
-      return;
-    }
-    try {
-      const consentRes = await requestJson<{ consent_id?: string; detail?: string }>(
-        "/api/v1/consents",
-        {
-          subject_id: PILOT_FARMER_ID,
-          actor_id: PILOT_FARMER_ID,
-          purpose: "LABOUR_BOOKING",
-          recipient: crew.crew_name,
-          field_scope: ["coarse_village", "work_window"],
-          policy_version: "COUNSEL-DPDP-2026-01",
-          locale: "mr-IN",
-          ttl_days: 30,
-        }
-      );
-      if (!consentRes.ok) {
-        setErrorMsg(
-          typeof consentRes.data.detail === "string"
-            ? consentRes.data.detail
-            : "Consent capture failed"
-        );
-        return;
-      }
-
-      const dispatchRes = await requestJson<{ detail?: string }>(
-        "/api/v1/labour/dispatch",
-        {
-          farmer_id: PILOT_FARMER_ID,
-          crew_id: crew.crew_id,
-          region: crew.region,
-          channel: "PWA",
-          workers_requested: workersCount,
-          consent_id: consentRes.data.consent_id,
-          labour_disclaimer_acknowledged: labourAck,
-          continuous_location_surveillance: false,
-        }
-      );
-      if (!dispatchRes.ok) {
-        setErrorMsg(
-          typeof dispatchRes.data.detail === "string"
-            ? dispatchRes.data.detail
-            : "Dispatch blocked by compliance gate"
-        );
-        return;
-      }
-      setBookingResult(JSON.stringify(dispatchRes.data, null, 2));
-      setStatusMsg("Crew booking dispatched under verified labour & DPDP controls.");
-      await loadAll();
-    } catch {
-      setErrorMsg("Unable to complete crew booking request. Please try again.");
-    }
-  }
-
   function requestBookCrew(crew: CrewProfile, triggerEl: HTMLElement | null) {
-    setErrorMsg(null);
-    setStatusMsg(null);
     if (!dpdpAck || !labourAck) {
-      setErrorMsg(
+      const nextErrors: { dpdp?: string; labour?: string } = {};
+      if (!dpdpAck) {
+        nextErrors.dpdp =
+          "Please acknowledge the DPDP privacy notice before booking a crew.";
+      }
+      if (!labourAck) {
+        nextErrors.labour =
+          "Please acknowledge the Mazdoor labour platform terms before booking a crew.";
+      }
+      setConsentErrors(nextErrors);
+      announceError(
         "Please review and acknowledge both the DPDP privacy notice and Mazdoor labour terms before booking."
       );
       return;
     }
+    setConsentErrors({});
     const perWorkerWage = (crew.wage_paise / 100).toFixed(0);
     const totalDailyWage = ((crew.wage_paise / 100) * workersCount).toFixed(0);
     setPendingConfirmation({
@@ -365,99 +314,180 @@ export default function PilotHomePage() {
     });
   }
 
-  async function handleSubmitGrievance() {
-    setErrorMsg(null);
-    const { ok, data } = await requestJson<{ detail?: string }>("/api/v1/labour/grievances", {
-      reporter_id: PILOT_FARMER_ID,
-      reporter_role: "FARMER",
-      crew_id: crews[0]?.crew_id ?? null,
-      summary: grievanceText || "Requesting safety shade and wage receipt verification",
-    });
-    if (!ok) {
-      setErrorMsg(data.detail ?? "Failed to submit grievance");
-      return;
+  async function handleBookCrew(crew: CrewProfile) {
+    try {
+      const consentRes = await requestJson<{ consent_id?: string; detail?: string }>(
+        "/api/v1/consents",
+        {
+          subject_id: PILOT_FARMER_ID,
+          actor_id: PILOT_FARMER_ID,
+          purpose: "LABOUR_BOOKING",
+          recipient: crew.crew_name,
+          field_scope: ["coarse_village", "work_window"],
+          policy_version: "COUNSEL-DPDP-2026-01",
+          locale: "mr-IN",
+          ttl_days: 30,
+        }
+      );
+      if (!consentRes.ok || !consentRes.data?.consent_id) {
+        announceError(getErrorDetail(consentRes.data, "Consent capture failed."));
+        return;
+      }
+
+      const dispatchRes = await requestJson<{ detail?: string }>("/api/v1/labour/dispatch", {
+        farmer_id: PILOT_FARMER_ID,
+        crew_id: crew.crew_id,
+        region: crew.region,
+        channel: "PWA",
+        workers_requested: workersCount,
+        consent_id: consentRes.data.consent_id,
+        labour_disclaimer_acknowledged: labourAck,
+        continuous_location_surveillance: false,
+      });
+      if (!dispatchRes.ok) {
+        announceError(getErrorDetail(dispatchRes.data, "Dispatch blocked by compliance gate."));
+        return;
+      }
+      setBookingResult(JSON.stringify(dispatchRes.data, null, 2));
+      announceStatus("Crew booking dispatched under verified labour & DPDP controls.");
+      await loadAll();
+    } catch {
+      announceError("Unable to reach Rust compliance API while booking crew.");
     }
-    setGrievanceText("");
-    setBookingResult(JSON.stringify(data, null, 2));
-    setStatusMsg("Non-retaliatory grievance logged with anti-retaliation shield.");
-    await loadAll();
+  }
+
+  async function handleSubmitGrievance() {
+    try {
+      const { ok, data } = await requestJson<{ detail?: string }>("/api/v1/labour/grievances", {
+        reporter_id: PILOT_FARMER_ID,
+        reporter_role: "FARMER",
+        crew_id: crews[0]?.crew_id ?? null,
+        summary: grievanceText || "Requesting safety shade and wage receipt verification",
+      });
+      if (!ok) {
+        announceError(getErrorDetail(data, "Failed to submit grievance."));
+        return;
+      }
+      setGrievanceText("");
+      setBookingResult(JSON.stringify(data, null, 2));
+      announceStatus("Non-retaliatory grievance logged with anti-retaliation shield.");
+      await loadAll();
+    } catch {
+      announceError("Unable to reach Rust compliance API while submitting grievance.");
+    }
   }
 
   async function handleHypotheticalCalc() {
-    setErrorMsg(null);
-    const { ok, data } = await requestJson<Partial<HypotheticalEstimate>>(
-      "/api/v1/finance/hypothetical-estimate",
-      {
+    setHypotheticalEstimate(null);
+    try {
+      const { ok, data } = await requestJson<Partial<HypotheticalEstimate> & { detail?: string }>("/api/v1/finance/hypothetical-estimate", {
         commodity,
         declared_value_paise: declaredValueInr * 100,
         indicative_ltv_percent: ltvPercent,
         indicative_annual_rate_bps: 950,
         tenure_days: 180,
+      });
+      if (!ok) {
+        announceError(getErrorDetail(data, "Failed to calculate hypothetical estimate."));
+        return;
       }
-    );
-    if (ok && data && typeof data.declared_value_paise === "number") {
-      setHypotheticalEstimate(data as HypotheticalEstimate);
-    } else {
-      setHypotheticalEstimate(null);
+      if (data && typeof data.declared_value_paise === "number") {
+        setHypotheticalEstimate(data as HypotheticalEstimate);
+      }
+      setFinanceOutput(JSON.stringify(data, null, 2));
+      announceStatus(
+        `Hypothetical finance estimate calculated for ${commodity} (educational illustration only).`
+      );
+    } catch {
+      announceError("Unable to reach Rust compliance API while calculating estimate.");
     }
-    setFinanceOutput(JSON.stringify(data, null, 2));
   }
 
   async function handleManualHandoff() {
-    setErrorMsg(null);
-    const { data } = await requestJson("/api/v1/finance/manual-handoff", {
-      subject_id: PILOT_FARMER_ID,
-      warehouse_receipt_ref: receiptRef,
-      commodity,
-      notes: "Self-directed branch visit; no credentials shared.",
-    });
-    setFinanceOutput(JSON.stringify(data, null, 2));
-    setStatusMsg("Manual handoff receipt generated (NOT_SUBMITTED — zero outbound referral).");
-    await loadAll();
+    try {
+      const { ok, data } = await requestJson("/api/v1/finance/manual-handoff", {
+        subject_id: PILOT_FARMER_ID,
+        warehouse_receipt_ref: receiptRef,
+        commodity,
+        notes: "Self-directed branch visit; no credentials shared.",
+      });
+      if (!ok) {
+        announceError(getErrorDetail(data, "Failed to generate manual handoff receipt."));
+        return;
+      }
+      setFinanceOutput(JSON.stringify(data, null, 2));
+      announceStatus("Manual handoff receipt generated (NOT_SUBMITTED — zero outbound referral).");
+      await loadAll();
+    } catch {
+      announceError("Unable to reach Rust compliance API while generating manual handoff receipt.");
+    }
   }
 
   async function handleTestBlockedLiveReferral() {
-    setErrorMsg(null);
-    const { status, data } = await requestJson("/api/v1/finance/referrals", {
-      context: {
-        region: "MH-PUNE-KHED",
-        channel: "PWA",
-        partner_id: "demo_regulated_lender",
-      },
-      subject_id: PILOT_FARMER_ID,
-      receipt_id: receiptRef,
-      offer_id: "offer_demo_1",
-      consent_id: "00000000-0000-0000-0000-000000000001",
-      acknowledge_offer_terms_hash: "demo_kfs_hash",
-    });
-    setFinanceOutput(JSON.stringify({ http_status: status, response: data }, null, 2));
-    await loadAll();
+    try {
+      const { ok, status, data } = await requestJson("/api/v1/finance/referrals", {
+        context: {
+          region: "MH-PUNE-KHED",
+          channel: "PWA",
+          partner_id: "demo_regulated_lender",
+        },
+        subject_id: PILOT_FARMER_ID,
+        receipt_id: receiptRef,
+        offer_id: "offer_demo_1",
+        consent_id: "00000000-0000-0000-0000-000000000001",
+        acknowledge_offer_terms_hash: "demo_kfs_hash",
+      });
+      setFinanceOutput(JSON.stringify({ http_status: status, response: data }, null, 2));
+      if (!ok) {
+        announceError(
+          getErrorDetail(
+            data,
+            `Live lender referral blocked by RBI finance gate (HTTP ${status}).`
+          )
+        );
+      } else {
+        announceStatus(`Live referral check completed (HTTP ${status}).`);
+      }
+      await loadAll();
+    } catch {
+      announceError("Unable to reach Rust compliance API while verifying blocked live referral.");
+    }
   }
 
   async function handleWithdrawConsent(consentId: string) {
-    setErrorMsg(null);
-    setStatusMsg(null);
     try {
-      const { ok, data } = await requestJson<{ detail?: string }>(
-        `/api/v1/consents/${consentId}/withdraw`,
-        {
-          actor_id: PILOT_FARMER_ID,
-          reason: "Farmer withdrew consent from PWA",
-        }
-      );
+      const { ok, data } = await requestJson(`/api/v1/consents/${consentId}/withdraw`, {
+        actor_id: PILOT_FARMER_ID,
+        reason: "Farmer withdrew consent from PWA",
+      });
       if (!ok) {
-        setErrorMsg(
-          typeof data.detail === "string"
-            ? data.detail
-            : "Failed to withdraw consent."
-        );
+        announceError(getErrorDetail(data, "Failed to withdraw consent."));
         return;
       }
       setPrivacyOutput(JSON.stringify(data, null, 2));
-      setStatusMsg("Consent withdrawn — future partner sharing immediately blocked.");
+      announceStatus("Consent withdrawn — future partner sharing immediately blocked.");
       await loadAll();
     } catch {
-      setErrorMsg("Unable to withdraw consent. Please try again.");
+      announceError("Unable to reach Rust compliance API while withdrawing consent.");
+    }
+  }
+
+  async function handleRequestDeletion() {
+    try {
+      const { ok, data } = await requestJson("/api/v1/privacy/deletions", {
+        subject_id: PILOT_FARMER_ID,
+        actor_id: PILOT_FARMER_ID,
+        reason: "Delete eligible voice recordings and drafts",
+      });
+      if (!ok) {
+        announceError(getErrorDetail(data, "Failed to process data deletion request."));
+        return;
+      }
+      setPrivacyOutput(JSON.stringify(data, null, 2));
+      announceStatus("Deletion propagated across object storage, search index, and cache.");
+      await loadAll();
+    } catch {
+      announceError("Unable to reach Rust compliance API while requesting data deletion.");
     }
   }
 
@@ -482,34 +512,6 @@ export default function PilotHomePage() {
     });
   }
 
-  async function handleRequestDeletion() {
-    setErrorMsg(null);
-    setStatusMsg(null);
-    try {
-      const { ok, data } = await requestJson<{ detail?: string }>(
-        "/api/v1/privacy/deletions",
-        {
-          subject_id: PILOT_FARMER_ID,
-          actor_id: PILOT_FARMER_ID,
-          reason: "Delete eligible voice recordings and drafts",
-        }
-      );
-      if (!ok) {
-        setErrorMsg(
-          typeof data.detail === "string"
-            ? data.detail
-            : "Failed to submit deletion request."
-        );
-        return;
-      }
-      setPrivacyOutput(JSON.stringify(data, null, 2));
-      setStatusMsg("Deletion propagated across object storage, search index, and cache.");
-      await loadAll();
-    } catch {
-      setErrorMsg("Unable to submit deletion request. Please try again.");
-    }
-  }
-
   function requestDeletion(triggerEl: HTMLElement | null) {
     const policy = snapshot?.retention_policy;
     setPendingConfirmation({
@@ -532,57 +534,67 @@ export default function PilotHomePage() {
   }
 
   async function handleExportData() {
-    const { data } = await requestJson("/api/v1/privacy/export", {
-      subject_id: PILOT_FARMER_ID,
-      actor_id: PILOT_FARMER_ID,
-    });
-    setPrivacyOutput(JSON.stringify(data, null, 2));
-    await loadAll();
+    try {
+      const { ok, data } = await requestJson("/api/v1/privacy/export", {
+        subject_id: PILOT_FARMER_ID,
+        actor_id: PILOT_FARMER_ID,
+      });
+      if (!ok) {
+        announceError(getErrorDetail(data, "Failed to export personal data."));
+        return;
+      }
+      setPrivacyOutput(JSON.stringify(data, null, 2));
+      announceStatus("Personal data export generated and displayed in the rights execution output.");
+      await loadAll();
+    } catch {
+      announceError("Unable to reach Rust compliance API while exporting personal data.");
+    }
   }
 
   async function handleUpdateRetention() {
-    const { ok } = await requestJson(
-      "/api/v1/ops/retention-policy",
-      {
-        actor_id: "ops_dpo_khed",
-        reason: "Updated DPDP retention schedule via Ops console",
-        raw_media_days: Number(rawMediaDays),
-        unverified_drafts_days: Number(draftsDays),
-        transcripts_days: Number(transcriptsDays),
-        ai_checkpoint_ttl_hours: 24,
-        audit_and_financial_days: 2555,
-      },
-      { method: "PUT", parseJson: false }
-    );
-    if (ok) {
-      setStatusMsg("DPDP retention schedule updated at runtime without code redeployment.");
+    try {
+      const { ok, data } = await requestJson(
+        "/api/v1/ops/retention-policy",
+        {
+          actor_id: "ops_dpo_khed",
+          reason: "Updated DPDP retention schedule via Ops console",
+          raw_media_days: Number(rawMediaDays),
+          unverified_drafts_days: Number(draftsDays),
+          transcripts_days: Number(transcriptsDays),
+          ai_checkpoint_ttl_hours: 24,
+          audit_and_financial_days: 2555,
+        },
+        { method: "PUT", parseJson: false }
+      );
+      if (!ok) {
+        announceError(getErrorDetail(data, "Failed to update DPDP retention schedule."));
+        return;
+      }
+      announceStatus("DPDP retention schedule updated at runtime without code redeployment.");
       await loadAll();
+    } catch {
+      announceError("Unable to reach Rust compliance API while updating retention policy.");
     }
   }
 
   async function handleRevokePartner(partnerId: string) {
-    setErrorMsg(null);
-    setStatusMsg(null);
     try {
-      const { ok, data } = await requestJson<{ detail?: string }>(
+      const { ok, data } = await requestJson(
         `/api/v1/ops/partners/${partnerId}/revoke`,
         {
           actor_id: "ops_compliance_admin",
           reason: "Revoked via Ops compliance console",
-        }
+        },
+        { parseJson: false }
       );
       if (!ok) {
-        setErrorMsg(
-          typeof data.detail === "string"
-            ? data.detail
-            : `Failed to revoke partner '${partnerId}'.`
-        );
+        announceError(getErrorDetail(data, `Failed to revoke partner '${partnerId}'.`));
         return;
       }
-      setStatusMsg(`Partner '${partnerId}' revoked immediately.`);
+      announceStatus(`Partner '${partnerId}' revoked immediately.`);
       await loadAll();
     } catch {
-      setErrorMsg(`Unable to revoke partner '${partnerId}'. Please try again.`);
+      announceError("Unable to reach Rust compliance API while revoking partner.");
     }
   }
 
@@ -627,21 +639,27 @@ export default function PilotHomePage() {
   }
 
   async function handlePlaceLegalHold() {
-    const { ok } = await requestJson(
-      "/api/v1/ops/legal-holds",
-      {
-        actor_id: "ops_legal_desk",
-        subject_id: PILOT_FARMER_ID,
-        resource_scope: "dispute_case_001",
-        legal_basis: "Open wage dispute statutory preservation",
-        plain_language_explanation:
-          "Your case transcript is temporarily preserved until the open wage dispute is resolved.",
-      },
-      { parseJson: false }
-    );
-    if (ok) {
-      setStatusMsg(`Legal hold placed on dispute_case_001 for ${PILOT_FARMER_ID}.`);
+    try {
+      const { ok, data } = await requestJson(
+        "/api/v1/ops/legal-holds",
+        {
+          actor_id: "ops_legal_desk",
+          subject_id: PILOT_FARMER_ID,
+          resource_scope: "dispute_case_001",
+          legal_basis: "Open wage dispute statutory preservation",
+          plain_language_explanation:
+            "Your case transcript is temporarily preserved until the open wage dispute is resolved.",
+        },
+        { parseJson: false }
+      );
+      if (!ok) {
+        announceError(getErrorDetail(data, "Failed to place dispute legal hold."));
+        return;
+      }
+      announceStatus(`Legal hold placed on dispute_case_001 for ${PILOT_FARMER_ID}.`);
       await loadAll();
+    } catch {
+      announceError("Unable to reach Rust compliance API while placing legal hold.");
     }
   }
 
@@ -693,12 +711,7 @@ export default function PilotHomePage() {
         />
       }
     >
-      <div role="status" aria-live="polite" aria-atomic="true">
-        {statusMsg && <div className="banner banner-ok">{statusMsg}</div>}
-      </div>
-      <div role="alert" aria-live="assertive" aria-atomic="true">
-        {errorMsg && <div className="banner banner-danger">{errorMsg}</div>}
-      </div>
+      <LiveFeedbackRegion status={status} error={error} />
 
       {tab === "labour" && (
         <ComplianceTabPanel id="labour" className="grid">
@@ -708,28 +721,54 @@ export default function PilotHomePage() {
               <strong>Active Pilot Signoffs:</strong> DPDP Notices (COUNSEL-DPDP-2026-01), Labour
               Terms (COUNSEL-LAB-2026-01), Sarvam AI &amp; India Cloud DPAs archived.
             </div>
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={dpdpAck}
-                onChange={(e) => setDpdpAck(e.target.checked)}
-              />
-              <span>
-                I have reviewed the counsel-approved DPDP privacy notice (minimal sharing, 30-day
-                raw audio / 180-day transcript retention, withdrawable anytime).
-              </span>
-            </label>
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={labourAck}
-                onChange={(e) => setLabourAck(e.target.checked)}
-              />
-              <span>
-                I acknowledge the Mazdoor labour platform terms: verified adult crews, lawful
-                minimum wage protection, and zero continuous worker location surveillance.
-              </span>
-            </label>
+            <div
+              className={`checkbox-field ${consentErrors.dpdp ? "checkbox-field-invalid" : ""}`}
+            >
+              <label className="checkbox-row" htmlFor="dpdp-ack-checkbox">
+                <input
+                  id="dpdp-ack-checkbox"
+                  type="checkbox"
+                  checked={dpdpAck}
+                  {...getFieldErrorProps("dpdp-ack-checkbox-error", consentErrors.dpdp)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setDpdpAck(checked);
+                    if (checked) {
+                      setConsentErrors((prev) => ({ ...prev, dpdp: undefined }));
+                    }
+                  }}
+                />
+                <span>
+                  I have reviewed the counsel-approved DPDP privacy notice (minimal sharing, 30-day
+                  raw audio / 180-day transcript retention, withdrawable anytime).
+                </span>
+              </label>
+              <FieldError id="dpdp-ack-checkbox-error" message={consentErrors.dpdp} />
+            </div>
+            <div
+              className={`checkbox-field ${consentErrors.labour ? "checkbox-field-invalid" : ""}`}
+            >
+              <label className="checkbox-row" htmlFor="labour-ack-checkbox">
+                <input
+                  id="labour-ack-checkbox"
+                  type="checkbox"
+                  checked={labourAck}
+                  {...getFieldErrorProps("labour-ack-checkbox-error", consentErrors.labour)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setLabourAck(checked);
+                    if (checked) {
+                      setConsentErrors((prev) => ({ ...prev, labour: undefined }));
+                    }
+                  }}
+                />
+                <span>
+                  I acknowledge the Mazdoor labour platform terms: verified adult crews, lawful
+                  minimum wage protection, and zero continuous worker location surveillance.
+                </span>
+              </label>
+              <FieldError id="labour-ack-checkbox-error" message={consentErrors.labour} />
+            </div>
             <div className="field">
               <label htmlFor="workersCount">Workers Requested</label>
               <input
@@ -789,10 +828,10 @@ export default function PilotHomePage() {
               Submit Protected Grievance
             </button>
             {bookingResult && (
-              <>
-                <h3>Verified Rust Policy Response</h3>
+              <div role="region" aria-labelledby="booking-result-heading">
+                <h3 id="booking-result-heading">Verified Rust Policy Response</h3>
                 <pre className="mono">{bookingResult}</pre>
-              </>
+              </div>
             )}
           </div>
         </ComplianceTabPanel>
@@ -902,10 +941,10 @@ export default function PilotHomePage() {
               </div>
             )}
             {financeOutput && (
-              <>
-                <h3>Finance Gate Output</h3>
+              <div role="region" aria-labelledby="finance-output-heading">
+                <h3 id="finance-output-heading">Finance Gate Output</h3>
                 <pre className="mono">{financeOutput}</pre>
-              </>
+              </div>
             )}
           </div>
         </ComplianceTabPanel>
@@ -977,8 +1016,8 @@ export default function PilotHomePage() {
             })}
           </div>
 
-          <div className="card">
-            <h2>Deterministic Rights Execution Output</h2>
+          <div className="card" role="region" aria-labelledby="privacy-output-heading">
+            <h2 id="privacy-output-heading">Deterministic Rights Execution Output</h2>
             <p className="muted">
               Deletion propagates across object storage, search indexes, and caches while preserving
               disclosed statutory legal holds. External third-party erasure is never falsely
