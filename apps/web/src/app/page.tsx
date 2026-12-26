@@ -5,6 +5,16 @@ import { useCallback, useEffect, useState } from "react";
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8080";
 
+const inrFormatter = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  maximumFractionDigits: 0,
+});
+
+function formatInr(amountInr: number): string {
+  return inrFormatter.format(amountInr);
+}
+
 interface TenantBranding {
   tenant_brand_name: string;
   allowed_domain: string;
@@ -490,6 +500,7 @@ export default function PilotHomePage() {
               <label htmlFor="workersCount">Workers Requested</label>
               <input
                 id="workersCount"
+                className="num-tabular"
                 type="number"
                 min={1}
                 max={6}
@@ -500,10 +511,10 @@ export default function PilotHomePage() {
             {crews.map((crew) => (
               <div key={crew.crew_id} className="list-item">
                 <strong>{crew.crew_name}</strong>
-                <div className="muted">
-                  Region: {crew.region} | Capacity: {crew.capacity} | Wage: INR{" "}
-                  {(crew.wage_paise / 100).toFixed(0)}/worker-day (Min: INR{" "}
-                  {(crew.statutory_min_wage_paise / 100).toFixed(0)})
+                <div className="muted num-tabular">
+                  Region: {crew.region} | Capacity: {crew.capacity} | Wage:{" "}
+                  {formatInr(crew.wage_paise / 100)}/worker-day (Min:{" "}
+                  {formatInr(crew.statutory_min_wage_paise / 100)})
                 </div>
                 <div className="btn-row">
                   <button className="btn" onClick={() => handleBookCrew(crew)}>
@@ -593,6 +604,7 @@ export default function PilotHomePage() {
               <label htmlFor="declaredVal">Declared Produce Value (INR)</label>
               <input
                 id="declaredVal"
+                className="num-tabular"
                 type="number"
                 value={declaredValueInr}
                 onChange={(e) => setDeclaredValueInr(Number(e.target.value))}
@@ -602,6 +614,7 @@ export default function PilotHomePage() {
               <label htmlFor="ltv">Illustrative LTV (%)</label>
               <input
                 id="ltv"
+                className="num-tabular"
                 type="number"
                 min={10}
                 max={80}
@@ -701,6 +714,7 @@ export default function PilotHomePage() {
               <label htmlFor="rawMediaDays">Raw Media Retention (days)</label>
               <input
                 id="rawMediaDays"
+                className="num-tabular"
                 type="number"
                 value={rawMediaDays}
                 onChange={(e) => setRawMediaDays(Number(e.target.value))}
@@ -710,6 +724,7 @@ export default function PilotHomePage() {
               <label htmlFor="draftsDays">Unverified Drafts Retention (days)</label>
               <input
                 id="draftsDays"
+                className="num-tabular"
                 type="number"
                 value={draftsDays}
                 onChange={(e) => setDraftsDays(Number(e.target.value))}
@@ -719,6 +734,7 @@ export default function PilotHomePage() {
               <label htmlFor="transcriptsDays">Transcripts Retention (days)</label>
               <input
                 id="transcriptsDays"
+                className="num-tabular"
                 type="number"
                 value={transcriptsDays}
                 onChange={(e) => setTranscriptsDays(Number(e.target.value))}

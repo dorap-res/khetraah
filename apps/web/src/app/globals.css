@@ -17,6 +17,8 @@
   --ok-bg: #e9f5ee;
   --ok-border: #2d6a4f;
   --ok-text: #1b4332;
+  --font-display: "Noto Serif", Georgia, "Liberation Serif", "Times New Roman", serif;
+  --font-sans: "Noto Sans Devanagari", "Kohinoor Devanagari", "Nirmala UI", "Mangal", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 * {
@@ -29,8 +31,15 @@ body {
   padding: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans);
   line-height: 1.5;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: var(--font-sans);
 }
 
 .shell {
@@ -57,8 +66,11 @@ body {
 
 .brand-title {
   margin: 0;
+  font-family: var(--font-display);
   font-size: 1.35rem;
   font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
 }
 
 .brand-meta {
@@ -127,7 +139,7 @@ body {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -140,12 +152,18 @@ body {
 
 .card h2 {
   margin: 0 0 10px 0;
+  font-family: var(--font-display);
   font-size: 1.1rem;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
 }
 
 .card h3 {
   margin: 14px 0 8px 0;
+  font-family: var(--font-display);
   font-size: 0.98rem;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
 }
 
 .banner {
@@ -268,4 +286,8 @@ body {
 .muted {
   color: var(--text-muted);
   font-size: 0.88rem;
+}
+
+.num-tabular {
+  font-variant-numeric: tabular-nums;
 }
