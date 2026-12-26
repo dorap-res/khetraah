@@ -1,0 +1,27 @@
+[package]
+name = "khetraah-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+http.workspace = true
+khetraah-contracts = { path = "../contracts" }
+khetraah-domain = { path = "../domain" }
+khetraah-storage = { path = "../storage" }
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+khetraah-adapters = { path = "../adapters" }
+khetraah-worker = { path = "../worker" }
+rust_decimal.workspace = true
+tower.workspace = true

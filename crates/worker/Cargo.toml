@@ -1,0 +1,19 @@
+[package]
+name = "khetraah-worker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+khetraah-adapters = { path = "../adapters" }
+khetraah-contracts = { path = "../contracts" }
+khetraah-domain = { path = "../domain" }
+khetraah-storage = { path = "../storage" }
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
