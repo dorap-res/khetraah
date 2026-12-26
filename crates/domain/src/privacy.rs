@@ -275,12 +275,47 @@ impl PrivacyEngine {
             .collect()
     }
 
-    fn is_under_legal_hold(&self, artifact: &StoredArtifact) -> bool {
-        self.legal_holds.values().any(|h| {
+    fn is_under_legal_hold(
+        legal_holds: &HashMap<Uuid, LegalHoldRecord>,
+        artifact: &StoredArtifact,
+    ) -> bool {
+        legal_holds.values().any(|h| {
             h.active
                 && h.subject_id == artifact.subject_id
                 && (h.resource_scope == "*" || h.resource_scope == artifact.resource_scope)
         })
+    }
+
+    fn purge_store(
+        store: &mut HashMap<String, StoredArtifact>,
+        legal_holds: &HashMap<Uuid, LegalHoldRecord>,
+        subject_id: &str,
+        preserve_audit_or_financial: bool,
+        preserved_set: &mut HashSet<String>,
+    ) -> Vec<String> {
+        let matching_ids: Vec<String> = store
+            .values()
+            .filter(|a| a.subject_id == subject_id)
+            .map(|a| a.artifact_id.clone())
+            .collect();
+
+        let mut purged = Vec::new();
+        for id in matching_ids {
+            let Some(artifact) = store.get(&id) else {
+                continue;
+            };
+            if Self::is_under_legal_hold(legal_holds, artifact)
+                || (preserve_audit_or_financial
+                    && artifact.kind == StoredArtifactKind::AuditOrFinancial)
+            {
+                preserved_set.insert(id);
+            } else {
+                store.remove(&id);
+                purged.push(id);
+            }
+        }
+        purged.sort();
+        purged
     }
 
     /// Registers a stored artifact across object storage, search index, and cache for lifecycle tracking.
@@ -317,67 +352,30 @@ impl PrivacyEngine {
     /// any records covered by active legal holds (with plain-language explanation).
     pub fn execute_deletion(&mut self, req: &DataDeletionRequest) -> DeletionPropagationReport {
         let active_holds = self.active_legal_holds_for_subject(&req.subject_id);
-        let mut purged_object = Vec::new();
-        let mut purged_index = Vec::new();
-        let mut purged_cache = Vec::new();
         let mut preserved_set = HashSet::new();
 
-        // 1. Object storage
-        let obj_ids: Vec<String> = self
-            .object_storage
-            .values()
-            .filter(|a| a.subject_id == req.subject_id)
-            .map(|a| a.artifact_id.clone())
-            .collect();
-        for id in obj_ids {
-            let artifact = self.object_storage.get(&id).unwrap().clone();
-            if self.is_under_legal_hold(&artifact)
-                || artifact.kind == StoredArtifactKind::AuditOrFinancial
-            {
-                preserved_set.insert(id);
-            } else {
-                self.object_storage.remove(&id);
-                purged_object.push(id);
-            }
-        }
+        let purged_object = Self::purge_store(
+            &mut self.object_storage,
+            &self.legal_holds,
+            &req.subject_id,
+            true,
+            &mut preserved_set,
+        );
+        let purged_index = Self::purge_store(
+            &mut self.search_index,
+            &self.legal_holds,
+            &req.subject_id,
+            false,
+            &mut preserved_set,
+        );
+        let purged_cache = Self::purge_store(
+            &mut self.cache_store,
+            &self.legal_holds,
+            &req.subject_id,
+            false,
+            &mut preserved_set,
+        );
 
-        // 2. Search index
-        let idx_ids: Vec<String> = self
-            .search_index
-            .values()
-            .filter(|a| a.subject_id == req.subject_id)
-            .map(|a| a.artifact_id.clone())
-            .collect();
-        for id in idx_ids {
-            let artifact = self.search_index.get(&id).unwrap().clone();
-            if self.is_under_legal_hold(&artifact) {
-                preserved_set.insert(id);
-            } else {
-                self.search_index.remove(&id);
-                purged_index.push(id);
-            }
-        }
-
-        // 3. Cache store
-        let cache_ids: Vec<String> = self
-            .cache_store
-            .values()
-            .filter(|a| a.subject_id == req.subject_id)
-            .map(|a| a.artifact_id.clone())
-            .collect();
-        for id in cache_ids {
-            let artifact = self.cache_store.get(&id).unwrap().clone();
-            if self.is_under_legal_hold(&artifact) {
-                preserved_set.insert(id);
-            } else {
-                self.cache_store.remove(&id);
-                purged_cache.push(id);
-            }
-        }
-
-        purged_object.sort();
-        purged_index.sort();
-        purged_cache.sort();
         let mut preserved_ids: Vec<String> = preserved_set.into_iter().collect();
         preserved_ids.sort();
 
@@ -445,5 +443,296 @@ impl PrivacyEngine {
             active_legal_holds: self.active_legal_holds_for_subject(&req.subject_id),
             retention_policy: self.retention_policy.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_artifact(
+        id: &str,
+        subject_id: &str,
+        kind: StoredArtifactKind,
+        resource_scope: &str,
+        now: DateTime<Utc>,
+    ) -> StoredArtifact {
+        StoredArtifact {
+            artifact_id: id.to_string(),
+            subject_id: subject_id.to_string(),
+            kind,
+            resource_scope: resource_scope.to_string(),
+            created_at: now,
+        }
+    }
+
+    fn deletion_request(subject_id: &str) -> DataDeletionRequest {
+        DataDeletionRequest {
+            subject_id: subject_id.to_string(),
+            actor_id: subject_id.to_string(),
+            reason: "Subject requested erasure".to_string(),
+        }
+    }
+
+    #[test]
+    fn preserves_audit_or_financial_only_in_object_storage() {
+        let now = Utc::now();
+        let mut engine = PrivacyEngine::new(PrivacyEngine::default_policy(now));
+
+        engine.store_artifact(make_artifact(
+            "audit_obj_001",
+            "farmer_1",
+            StoredArtifactKind::AuditOrFinancial,
+            "ledger",
+            now,
+        ));
+        engine.store_artifact(make_artifact(
+            "media_001",
+            "farmer_1",
+            StoredArtifactKind::RawMedia,
+            "voice",
+            now,
+        ));
+
+        // Direct insertion into search_index and cache_store should not trigger AuditOrFinancial preservation.
+        let direct_idx = make_artifact(
+            "audit_idx_direct",
+            "farmer_1",
+            StoredArtifactKind::AuditOrFinancial,
+            "ledger",
+            now,
+        );
+        let direct_cache = make_artifact(
+            "audit_cache_direct",
+            "farmer_1",
+            StoredArtifactKind::AuditOrFinancial,
+            "ledger",
+            now,
+        );
+        engine
+            .search_index
+            .insert(direct_idx.artifact_id.clone(), direct_idx);
+        engine
+            .cache_store
+            .insert(direct_cache.artifact_id.clone(), direct_cache);
+
+        let report = engine.execute_deletion(&deletion_request("farmer_1"));
+
+        assert_eq!(report.purged_object_storage_ids, vec!["media_001"]);
+        assert_eq!(report.purged_search_index_ids, vec!["audit_idx_direct"]);
+        assert_eq!(
+            report.purged_cache_ids,
+            vec!["audit_cache_direct", "media_001"]
+        );
+        assert_eq!(report.preserved_under_legal_hold_ids, vec!["audit_obj_001"]);
+        assert!(engine.object_storage.contains_key("audit_obj_001"));
+        assert!(!engine.search_index.contains_key("audit_idx_direct"));
+        assert!(!engine.cache_store.contains_key("audit_cache_direct"));
+    }
+
+    #[test]
+    fn scoped_legal_hold_preserves_across_all_stores_and_deduplicates_ids() {
+        let now = Utc::now();
+        let mut engine = PrivacyEngine::new(PrivacyEngine::default_policy(now));
+
+        // UnverifiedDraft is stored in object_storage, search_index, and cache_store.
+        engine.store_artifact(make_artifact(
+            "draft_held",
+            "farmer_1",
+            StoredArtifactKind::UnverifiedDraft,
+            "dispute_42",
+            now,
+        ));
+        engine.store_artifact(make_artifact(
+            "draft_free",
+            "farmer_1",
+            StoredArtifactKind::UnverifiedDraft,
+            "general_drafts",
+            now,
+        ));
+
+        engine
+            .place_legal_hold(
+                CreateLegalHoldRequest {
+                    actor_id: "ops_legal".to_string(),
+                    subject_id: "farmer_1".to_string(),
+                    resource_scope: "dispute_42".to_string(),
+                    legal_basis: "Active dispute".to_string(),
+                    plain_language_explanation: "Preserved during dispute".to_string(),
+                },
+                now,
+            )
+            .unwrap();
+
+        let report = engine.execute_deletion(&deletion_request("farmer_1"));
+
+        assert_eq!(report.purged_object_storage_ids, vec!["draft_free"]);
+        assert_eq!(report.purged_search_index_ids, vec!["draft_free"]);
+        assert_eq!(report.purged_cache_ids, vec!["draft_free"]);
+        assert_eq!(report.preserved_under_legal_hold_ids, vec!["draft_held"]);
+        assert!(engine.object_storage.contains_key("draft_held"));
+        assert!(engine.search_index.contains_key("draft_held"));
+        assert!(engine.cache_store.contains_key("draft_held"));
+    }
+
+    #[test]
+    fn wildcard_legal_hold_preserves_all_stores_for_subject_only() {
+        let now = Utc::now();
+        let mut engine = PrivacyEngine::new(PrivacyEngine::default_policy(now));
+
+        engine.store_artifact(make_artifact(
+            "media_1",
+            "farmer_1",
+            StoredArtifactKind::RawMedia,
+            "voice",
+            now,
+        ));
+        engine.store_artifact(make_artifact(
+            "transcript_1",
+            "farmer_1",
+            StoredArtifactKind::Transcript,
+            "call_logs",
+            now,
+        ));
+        engine.store_artifact(make_artifact(
+            "other_subject_draft",
+            "farmer_2",
+            StoredArtifactKind::UnverifiedDraft,
+            "drafts",
+            now,
+        ));
+
+        engine
+            .place_legal_hold(
+                CreateLegalHoldRequest {
+                    actor_id: "ops_legal".to_string(),
+                    subject_id: "farmer_1".to_string(),
+                    resource_scope: "*".to_string(),
+                    legal_basis: "Statutory investigation".to_string(),
+                    plain_language_explanation: "All records preserved".to_string(),
+                },
+                now,
+            )
+            .unwrap();
+
+        let report = engine.execute_deletion(&deletion_request("farmer_1"));
+
+        assert!(report.purged_object_storage_ids.is_empty());
+        assert!(report.purged_search_index_ids.is_empty());
+        assert!(report.purged_cache_ids.is_empty());
+        assert_eq!(
+            report.preserved_under_legal_hold_ids,
+            vec!["media_1", "transcript_1"]
+        );
+        // Other subject's artifacts remain untouched.
+        assert!(engine.object_storage.contains_key("other_subject_draft"));
+        assert!(engine.search_index.contains_key("other_subject_draft"));
+        assert!(engine.cache_store.contains_key("other_subject_draft"));
+    }
+
+    #[test]
+    fn released_legal_hold_allows_subsequent_deletion() {
+        let now = Utc::now();
+        let mut engine = PrivacyEngine::new(PrivacyEngine::default_policy(now));
+
+        engine.store_artifact(make_artifact(
+            "draft_dispute",
+            "farmer_1",
+            StoredArtifactKind::UnverifiedDraft,
+            "dispute_99",
+            now,
+        ));
+
+        let hold = engine
+            .place_legal_hold(
+                CreateLegalHoldRequest {
+                    actor_id: "ops_legal".to_string(),
+                    subject_id: "farmer_1".to_string(),
+                    resource_scope: "dispute_99".to_string(),
+                    legal_basis: "Dispute".to_string(),
+                    plain_language_explanation: "Held for dispute".to_string(),
+                },
+                now,
+            )
+            .unwrap();
+
+        let first_report = engine.execute_deletion(&deletion_request("farmer_1"));
+        assert!(first_report.purged_object_storage_ids.is_empty());
+        assert_eq!(
+            first_report.preserved_under_legal_hold_ids,
+            vec!["draft_dispute"]
+        );
+
+        engine
+            .release_legal_hold(
+                hold.hold_id,
+                ReleaseLegalHoldRequest {
+                    actor_id: "ops_legal".to_string(),
+                    reason: "Dispute resolved".to_string(),
+                },
+                now + Duration::hours(1),
+            )
+            .unwrap();
+
+        let second_report = engine.execute_deletion(&deletion_request("farmer_1"));
+        assert_eq!(
+            second_report.purged_object_storage_ids,
+            vec!["draft_dispute"]
+        );
+        assert_eq!(second_report.purged_search_index_ids, vec!["draft_dispute"]);
+        assert_eq!(second_report.purged_cache_ids, vec!["draft_dispute"]);
+        assert!(second_report.preserved_under_legal_hold_ids.is_empty());
+        assert!(engine.object_storage.is_empty());
+        assert!(engine.search_index.is_empty());
+        assert!(engine.cache_store.is_empty());
+    }
+
+    #[test]
+    fn deletion_report_returns_sorted_purged_and_preserved_ids() {
+        let now = Utc::now();
+        let mut engine = PrivacyEngine::new(PrivacyEngine::default_policy(now));
+
+        for id in ["z_draft", "a_draft", "m_draft"] {
+            engine.store_artifact(make_artifact(
+                id,
+                "farmer_1",
+                StoredArtifactKind::UnverifiedDraft,
+                "free_scope",
+                now,
+            ));
+        }
+        for id in ["z_held", "a_held", "m_held"] {
+            engine.store_artifact(make_artifact(
+                id,
+                "farmer_1",
+                StoredArtifactKind::UnverifiedDraft,
+                "held_scope",
+                now,
+            ));
+        }
+
+        engine
+            .place_legal_hold(
+                CreateLegalHoldRequest {
+                    actor_id: "ops_legal".to_string(),
+                    subject_id: "farmer_1".to_string(),
+                    resource_scope: "held_scope".to_string(),
+                    legal_basis: "Hold".to_string(),
+                    plain_language_explanation: "Held".to_string(),
+                },
+                now,
+            )
+            .unwrap();
+
+        let report = engine.execute_deletion(&deletion_request("farmer_1"));
+
+        let expected_purged = vec!["a_draft", "m_draft", "z_draft"];
+        assert_eq!(report.purged_object_storage_ids, expected_purged);
+        assert_eq!(report.purged_search_index_ids, expected_purged);
+        assert_eq!(report.purged_cache_ids, expected_purged);
+        assert_eq!(
+            report.preserved_under_legal_hold_ids,
+            vec!["a_held", "m_held", "z_held"]
+        );
     }
 }
