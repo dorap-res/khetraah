@@ -827,146 +827,6 @@ async fn post_telemetry_event(
     (StatusCode::CREATED, Json(ev))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::body::Body;
-    use axum::http::Request;
-    use http_body_util::BodyExt;
-    use tower::ServiceExt;
-
-    fn test_app() -> Router {
-        build_router(AppState::new_pilot_staged())
-    }
-
-    #[tokio::test]
-    async fn structured_intake_completes_in_rust_with_zero_ai_calls() {
-        let app = test_app();
-        let now = Utc::now();
-        let payload = StructuredIntakeRequest {
-            idempotency_key: "test-direct-001".into(),
-            cluster_id: "khed-pune-01".into(),
-            farmer_id: "farmer_a_demo".into(),
-            plot_id: "east_field_demo".into(),
-            plot_label: "East field".into(),
-            area_acres_centi: 200,
-            service_kind: ServiceKind::Machinery,
-            operation: "ROTAVATOR".into(),
-            preferred_window_start: now + Duration::hours(24),
-            latest_finish: now + Duration::hours(30),
-            quantity: 2,
-            rate_basis: RateBasis::Hour,
-            locale: "mr-IN".into(),
-            preferred_payment_method: PaymentMethod::CashDualAck,
-            assisted_by_fpo_id: None,
-        };
-
-        let resp = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/v1/intake/structured")
-                    .header("content-type", "application/json")
-                    .body(Body::from(serde_json::to_vec(&payload).unwrap()))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(resp.status(), StatusCode::CREATED);
-        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
-        let parsed: StructuredIntakeResponse = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(parsed.python_ai_calls_made, 0);
-        assert_eq!(parsed.stt_tts_calls_made, 0);
-        assert!(!parsed.record.python_ai_invoked);
-        assert_eq!(parsed.record.ai_cost_paise, 0);
-        assert_eq!(parsed.record.quote.total_paise, 240_000);
-    }
-
-    #[tokio::test]
-    async fn fpo_associate_blocked_from_finance_and_consent_impersonation() {
-        let app = test_app();
-
-        // 1. Finance probe as FPO_FIELD_ASSOCIATE -> 403
-        let resp = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("GET")
-                    .uri("/api/v1/ops/fpo/farmer-finance?actor_role=FPO_FIELD_ASSOCIATE")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
-
-        // 2. Assisted draft attempting to confirm as farmer -> 403
-        let now = Utc::now();
-        let bad_draft = FpoAssistedDraftRequest {
-            fpo_associate_id: "fpo_saathi_01".into(),
-            actor_role: ActorRole::FpoFieldAssociate,
-            farmer_id: "farmer_a_demo".into(),
-            attempt_confirm_as_farmer: true,
-            request_farmer_finance_history: false,
-            includes_farmer_credential: false,
-            intake: StructuredIntakeRequest {
-                idempotency_key: "fpo-bad-01".into(),
-                cluster_id: "khed-pune-01".into(),
-                farmer_id: "farmer_a_demo".into(),
-                plot_id: "east_field_demo".into(),
-                plot_label: "East field".into(),
-                area_acres_centi: 200,
-                service_kind: ServiceKind::Labour,
-                operation: "MANUAL_CLEANUP".into(),
-                preferred_window_start: now + Duration::hours(24),
-                latest_finish: now + Duration::hours(32),
-                quantity: 4,
-                rate_basis: RateBasis::WorkerDay,
-                locale: "mr-IN".into(),
-                preferred_payment_method: PaymentMethod::CashDualAck,
-                assisted_by_fpo_id: Some("fpo_saathi_01".into()),
-            },
-        };
-        let resp2 = app
-            .oneshot(
-                Request::builder()
-                    .method("POST")
-                    .uri("/api/v1/ops/fpo/assisted-draft")
-                    .header("content-type", "application/json")
-                    .body(Body::from(serde_json::to_vec(&bad_draft).unwrap()))
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(resp2.status(), StatusCode::FORBIDDEN);
-    }
-
-    #[tokio::test]
-    async fn telemetry_endpoint_reports_integer_paise_and_passing_g5_gate() {
-        let app = test_app();
-        let resp = app
-            .oneshot(
-                Request::builder()
-                    .method("GET")
-                    .uri("/api/v1/telemetry/cluster/khed-pune-01")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(resp.status(), StatusCode::OK);
-        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
-        let summary: ClusterTelemetrySummary = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(summary.completed_orders, 252);
-        assert_eq!(summary.failed_or_ineligible_requests, 108);
-        assert!(summary.variable_cost_reduction_vs_baseline_percent_x100 >= 4_000);
-        assert!(summary.fixed_cluster_cost_paise < TARGET_MAX_LEAN_FIXED_COST_PAISE);
-        assert!(summary.net_cluster_margin_paise >= 0);
-        assert!(summary.g5_economics_gate_passed);
-    }
-}
-
 async fn get_tenant_config(State(state): State<AppState>) -> impl IntoResponse {
     let guard = state.platform.read().unwrap();
     Json(guard.registry.tenant.clone())
@@ -1618,4 +1478,144 @@ async fn list_audit_events(State(state): State<AppState>) -> impl IntoResponse {
     let mut events = guard.audit_log.clone();
     events.reverse();
     Json(events)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::Request;
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+
+    fn test_app() -> Router {
+        build_router(AppState::new_pilot_staged())
+    }
+
+    #[tokio::test]
+    async fn structured_intake_completes_in_rust_with_zero_ai_calls() {
+        let app = test_app();
+        let now = Utc::now();
+        let payload = StructuredIntakeRequest {
+            idempotency_key: "test-direct-001".into(),
+            cluster_id: "khed-pune-01".into(),
+            farmer_id: "farmer_a_demo".into(),
+            plot_id: "east_field_demo".into(),
+            plot_label: "East field".into(),
+            area_acres_centi: 200,
+            service_kind: ServiceKind::Machinery,
+            operation: "ROTAVATOR".into(),
+            preferred_window_start: now + Duration::hours(24),
+            latest_finish: now + Duration::hours(30),
+            quantity: 2,
+            rate_basis: RateBasis::Hour,
+            locale: "mr-IN".into(),
+            preferred_payment_method: PaymentMethod::CashDualAck,
+            assisted_by_fpo_id: None,
+        };
+
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/intake/structured")
+                    .header("content-type", "application/json")
+                    .body(Body::from(serde_json::to_vec(&payload).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::CREATED);
+        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+        let parsed: StructuredIntakeResponse = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(parsed.python_ai_calls_made, 0);
+        assert_eq!(parsed.stt_tts_calls_made, 0);
+        assert!(!parsed.record.python_ai_invoked);
+        assert_eq!(parsed.record.ai_cost_paise, 0);
+        assert_eq!(parsed.record.quote.total_paise, 240_000);
+    }
+
+    #[tokio::test]
+    async fn fpo_associate_blocked_from_finance_and_consent_impersonation() {
+        let app = test_app();
+
+        // 1. Finance probe as FPO_FIELD_ASSOCIATE -> 403
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/api/v1/ops/fpo/farmer-finance?actor_role=FPO_FIELD_ASSOCIATE")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+        // 2. Assisted draft attempting to confirm as farmer -> 403
+        let now = Utc::now();
+        let bad_draft = FpoAssistedDraftRequest {
+            fpo_associate_id: "fpo_saathi_01".into(),
+            actor_role: ActorRole::FpoFieldAssociate,
+            farmer_id: "farmer_a_demo".into(),
+            attempt_confirm_as_farmer: true,
+            request_farmer_finance_history: false,
+            includes_farmer_credential: false,
+            intake: StructuredIntakeRequest {
+                idempotency_key: "fpo-bad-01".into(),
+                cluster_id: "khed-pune-01".into(),
+                farmer_id: "farmer_a_demo".into(),
+                plot_id: "east_field_demo".into(),
+                plot_label: "East field".into(),
+                area_acres_centi: 200,
+                service_kind: ServiceKind::Labour,
+                operation: "MANUAL_CLEANUP".into(),
+                preferred_window_start: now + Duration::hours(24),
+                latest_finish: now + Duration::hours(32),
+                quantity: 4,
+                rate_basis: RateBasis::WorkerDay,
+                locale: "mr-IN".into(),
+                preferred_payment_method: PaymentMethod::CashDualAck,
+                assisted_by_fpo_id: Some("fpo_saathi_01".into()),
+            },
+        };
+        let resp2 = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/v1/ops/fpo/assisted-draft")
+                    .header("content-type", "application/json")
+                    .body(Body::from(serde_json::to_vec(&bad_draft).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp2.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn telemetry_endpoint_reports_integer_paise_and_passing_g5_gate() {
+        let app = test_app();
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/api/v1/telemetry/cluster/khed-pune-01")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+        let summary: ClusterTelemetrySummary = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(summary.completed_orders, 252);
+        assert_eq!(summary.failed_or_ineligible_requests, 108);
+        assert!(summary.variable_cost_reduction_vs_baseline_percent_x100 >= 4_000);
+        assert!(summary.fixed_cluster_cost_paise < TARGET_MAX_LEAN_FIXED_COST_PAISE);
+        assert!(summary.net_cluster_margin_paise >= 0);
+        assert!(summary.g5_economics_gate_passed);
+    }
 }
