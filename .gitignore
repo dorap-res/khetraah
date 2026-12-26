@@ -3,9 +3,14 @@
 node_modules
 apps/web/.next
 apps/web/out
-__pycache__
-*.pyc
-.pytest_cache
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+dist/
+build/
 .env
 .env.local
 .DS_Store
