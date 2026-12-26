@@ -1,6 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import {
+  ConfirmActionDialog,
+  type ConfirmActionDetail,
+} from "@/components/ConfirmActionDialog";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8080";
@@ -110,6 +114,24 @@ interface AuditEvent {
 
 type TabKey = "labour" | "finance" | "privacy" | "ops";
 
+interface PendingConfirmation {
+  title: string;
+  description: string;
+  details: ConfirmActionDetail[];
+  confirmLabel: string;
+  variant: "danger" | "primary";
+  triggerEl: HTMLElement | null;
+  execute: () => Promise<void>;
+}
+
+async function safeJson(res: Response): Promise<Record<string, unknown>> {
+  try {
+    return (await res.json()) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
 export default function PilotHomePage() {
   const [tab, setTab] = useState<TabKey>("labour");
   const [snapshot, setSnapshot] = useState<ComplianceSnapshot | null>(null);
@@ -119,10 +141,13 @@ export default function PilotHomePage() {
   const [audit, setAudit] = useState<AuditEvent[]>([]);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [pendingConfirmation, setPendingConfirmation] =
+    useState<PendingConfirmation | null>(null);
+  const [isConfirming, setIsConfirming] = useState(false);
 
   // Farmer booking & grievance state
-  const [dpdpAck, setDpdpAck] = useState(true);
-  const [labourAck, setLabourAck] = useState(true);
+  const [dpdpAck, setDpdpAck] = useState(false);
+  const [labourAck, setLabourAck] = useState(false);
   const [workersCount, setWorkersCount] = useState(4);
   const [grievanceText, setGrievanceText] = useState("");
   const [bookingResult, setBookingResult] = useState<string | null>(null);
@@ -180,48 +205,95 @@ export default function PilotHomePage() {
       );
       return;
     }
-    const consentRes = await fetch(`${API_BASE}/api/v1/consents`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        subject_id: "farmer_pilot_001",
-        actor_id: "farmer_pilot_001",
-        purpose: "LABOUR_BOOKING",
-        recipient: crew.crew_name,
-        field_scope: ["coarse_village", "work_window"],
-        policy_version: "COUNSEL-DPDP-2026-01",
-        locale: "mr-IN",
-        ttl_days: 30,
-      }),
-    });
-    const consentData = await consentRes.json();
-    if (!consentRes.ok) {
-      setErrorMsg(consentData.detail ?? "Consent capture failed");
-      return;
-    }
+    try {
+      const consentRes = await fetch(`${API_BASE}/api/v1/consents`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subject_id: "farmer_pilot_001",
+          actor_id: "farmer_pilot_001",
+          purpose: "LABOUR_BOOKING",
+          recipient: crew.crew_name,
+          field_scope: ["coarse_village", "work_window"],
+          policy_version: "COUNSEL-DPDP-2026-01",
+          locale: "mr-IN",
+          ttl_days: 30,
+        }),
+      });
+      const consentData = await safeJson(consentRes);
+      if (!consentRes.ok) {
+        setErrorMsg(
+          typeof consentData.detail === "string"
+            ? consentData.detail
+            : "Consent capture failed"
+        );
+        return;
+      }
 
-    const dispatchRes = await fetch(`${API_BASE}/api/v1/labour/dispatch`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        farmer_id: "farmer_pilot_001",
-        crew_id: crew.crew_id,
-        region: crew.region,
-        channel: "PWA",
-        workers_requested: workersCount,
-        consent_id: consentData.consent_id,
-        labour_disclaimer_acknowledged: labourAck,
-        continuous_location_surveillance: false,
-      }),
-    });
-    const dispatchData = await dispatchRes.json();
-    if (!dispatchRes.ok) {
-      setErrorMsg(dispatchData.detail ?? "Dispatch blocked by compliance gate");
+      const dispatchRes = await fetch(`${API_BASE}/api/v1/labour/dispatch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          farmer_id: "farmer_pilot_001",
+          crew_id: crew.crew_id,
+          region: crew.region,
+          channel: "PWA",
+          workers_requested: workersCount,
+          consent_id: consentData.consent_id,
+          labour_disclaimer_acknowledged: labourAck,
+          continuous_location_surveillance: false,
+        }),
+      });
+      const dispatchData = await safeJson(dispatchRes);
+      if (!dispatchRes.ok) {
+        setErrorMsg(
+          typeof dispatchData.detail === "string"
+            ? dispatchData.detail
+            : "Dispatch blocked by compliance gate"
+        );
+        return;
+      }
+      setBookingResult(JSON.stringify(dispatchData, null, 2));
+      setStatusMsg("Crew booking dispatched under verified labour & DPDP controls.");
+      await loadAll();
+    } catch {
+      setErrorMsg("Unable to complete crew booking request. Please try again.");
+    }
+  }
+
+  function requestBookCrew(crew: CrewProfile, triggerEl: HTMLElement | null) {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    if (!dpdpAck || !labourAck) {
+      setErrorMsg(
+        "Please review and acknowledge both the DPDP privacy notice and Mazdoor labour terms before booking."
+      );
       return;
     }
-    setBookingResult(JSON.stringify(dispatchData, null, 2));
-    setStatusMsg("Crew booking dispatched under verified labour & DPDP controls.");
-    await loadAll();
+    const perWorkerWage = (crew.wage_paise / 100).toFixed(0);
+    const totalDailyWage = ((crew.wage_paise / 100) * workersCount).toFixed(0);
+    setPendingConfirmation({
+      title: "Confirm Consent & Crew Booking",
+      description:
+        "Review the booking and consent details below. Confirming will record your DPDP consent and dispatch the verified Mazdoor crew.",
+      details: [
+        { label: "Crew", value: `${crew.crew_name} (${crew.region})` },
+        {
+          label: "Workers requested",
+          value: `${workersCount} of ${crew.capacity} capacity`,
+        },
+        {
+          label: "Wage summary",
+          value: `INR ${perWorkerWage}/worker-day (Est. INR ${totalDailyWage}/day)`,
+        },
+        { label: "DPDP policy version", value: "COUNSEL-DPDP-2026-01" },
+        { label: "Labour terms version", value: crew.labour_terms_version },
+      ],
+      confirmLabel: "Confirm & Book Crew",
+      variant: "primary",
+      triggerEl,
+      execute: () => handleBookCrew(crew),
+    });
   }
 
   async function handleSubmitGrievance() {
@@ -306,34 +378,104 @@ export default function PilotHomePage() {
   }
 
   async function handleWithdrawConsent(consentId: string) {
-    const res = await fetch(`${API_BASE}/api/v1/consents/${consentId}/withdraw`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        actor_id: "farmer_pilot_001",
-        reason: "Farmer withdrew consent from PWA",
-      }),
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/consents/${consentId}/withdraw`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actor_id: "farmer_pilot_001",
+          reason: "Farmer withdrew consent from PWA",
+        }),
+      });
+      const data = await safeJson(res);
+      if (!res.ok) {
+        setErrorMsg(
+          typeof data.detail === "string"
+            ? data.detail
+            : "Failed to withdraw consent."
+        );
+        return;
+      }
+      setPrivacyOutput(JSON.stringify(data, null, 2));
+      setStatusMsg("Consent withdrawn — future partner sharing immediately blocked.");
+      await loadAll();
+    } catch {
+      setErrorMsg("Unable to withdraw consent. Please try again.");
+    }
+  }
+
+  function requestWithdrawConsent(
+    consent: ConsentRecord,
+    triggerEl: HTMLElement | null
+  ) {
+    setPendingConfirmation({
+      title: "Confirm Consent Withdrawal",
+      description:
+        "Withdrawing this consent immediately blocks future partner data sharing for this purpose. This action cannot be undone.",
+      details: [
+        { label: "Subject", value: consent.subject_id },
+        { label: "Purpose", value: consent.purpose },
+        { label: "Recipient", value: consent.recipient },
+        { label: "Policy version", value: consent.policy_version },
+      ],
+      confirmLabel: "Withdraw Consent",
+      variant: "danger",
+      triggerEl,
+      execute: () => handleWithdrawConsent(consent.consent_id),
     });
-    const data = await res.json();
-    setPrivacyOutput(JSON.stringify(data, null, 2));
-    setStatusMsg("Consent withdrawn — future partner sharing immediately blocked.");
-    await loadAll();
   }
 
   async function handleRequestDeletion() {
-    const res = await fetch(`${API_BASE}/api/v1/privacy/deletions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        subject_id: "farmer_pilot_001",
-        actor_id: "farmer_pilot_001",
-        reason: "Delete eligible voice recordings and drafts",
-      }),
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/privacy/deletions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subject_id: "farmer_pilot_001",
+          actor_id: "farmer_pilot_001",
+          reason: "Delete eligible voice recordings and drafts",
+        }),
+      });
+      const data = await safeJson(res);
+      if (!res.ok) {
+        setErrorMsg(
+          typeof data.detail === "string"
+            ? data.detail
+            : "Failed to submit deletion request."
+        );
+        return;
+      }
+      setPrivacyOutput(JSON.stringify(data, null, 2));
+      setStatusMsg("Deletion propagated across object storage, search index, and cache.");
+      await loadAll();
+    } catch {
+      setErrorMsg("Unable to submit deletion request. Please try again.");
+    }
+  }
+
+  function requestDeletion(triggerEl: HTMLElement | null) {
+    const policy = snapshot?.retention_policy;
+    setPendingConfirmation({
+      title: "Confirm Data Deletion Request",
+      description:
+        "This permanently purges eligible raw voice recordings and unverified drafts across object storage, search indexes, and caches while preserving disclosed statutory legal holds.",
+      details: [
+        { label: "Subject", value: "farmer_pilot_001" },
+        { label: "Deletion scope", value: "Eligible raw media & unverified drafts" },
+        {
+          label: "Retention policy",
+          value: `v${policy?.policy_version ?? 1} (${policy?.raw_media_days ?? 30}d media / ${policy?.unverified_drafts_days ?? 30}d drafts)`,
+        },
+      ],
+      confirmLabel: "Confirm Deletion",
+      variant: "danger",
+      triggerEl,
+      execute: handleRequestDeletion,
     });
-    const data = await res.json();
-    setPrivacyOutput(JSON.stringify(data, null, 2));
-    setStatusMsg("Deletion propagated across object storage, search index, and cache.");
-    await loadAll();
   }
 
   async function handleExportData() {
@@ -371,18 +513,71 @@ export default function PilotHomePage() {
   }
 
   async function handleRevokePartner(partnerId: string) {
-    const res = await fetch(`${API_BASE}/api/v1/ops/partners/${partnerId}/revoke`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        actor_id: "ops_compliance_admin",
-        reason: "Revoked via Ops compliance console",
-      }),
-    });
-    if (res.ok) {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/ops/partners/${partnerId}/revoke`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actor_id: "ops_compliance_admin",
+          reason: "Revoked via Ops compliance console",
+        }),
+      });
+      const data = await safeJson(res);
+      if (!res.ok) {
+        setErrorMsg(
+          typeof data.detail === "string"
+            ? data.detail
+            : `Failed to revoke partner '${partnerId}'.`
+        );
+        return;
+      }
       setStatusMsg(`Partner '${partnerId}' revoked immediately.`);
       await loadAll();
+    } catch {
+      setErrorMsg(`Unable to revoke partner '${partnerId}'. Please try again.`);
     }
+  }
+
+  function requestRevokePartner(
+    partner: PartnerRecord,
+    triggerEl: HTMLElement | null
+  ) {
+    setPendingConfirmation({
+      title: "Confirm Partner DPA Revocation",
+      description:
+        "Revoking this partner immediately disables vendor access across the compliance control plane and marks the DPA as REVOKED.",
+      details: [
+        { label: "Partner", value: `${partner.partner_name} (${partner.kind})` },
+        { label: "DPA reference", value: partner.dpa_document_ref ?? "Pending" },
+        { label: "Hosting region", value: partner.hosting_region },
+      ],
+      confirmLabel: "Revoke Partner",
+      variant: "danger",
+      triggerEl,
+      execute: () => handleRevokePartner(partner.partner_id),
+    });
+  }
+
+  async function handleConfirmPendingAction() {
+    if (!pendingConfirmation || isConfirming) {
+      return;
+    }
+    setIsConfirming(true);
+    try {
+      await pendingConfirmation.execute();
+    } finally {
+      setIsConfirming(false);
+      setPendingConfirmation(null);
+    }
+  }
+
+  function handleCancelPendingAction() {
+    if (isConfirming) {
+      return;
+    }
+    setPendingConfirmation(null);
   }
 
   async function handlePlaceLegalHold() {
@@ -426,8 +621,16 @@ export default function PilotHomePage() {
         </div>
       </header>
 
-      {statusMsg && <div className="banner banner-ok">{statusMsg}</div>}
-      {errorMsg && <div className="banner banner-danger">{errorMsg}</div>}
+      {statusMsg && (
+        <div className="banner banner-ok" role="status" aria-live="polite">
+          {statusMsg}
+        </div>
+      )}
+      {errorMsg && (
+        <div className="banner banner-danger" role="alert">
+          {errorMsg}
+        </div>
+      )}
 
       <nav className="tabs" aria-label="Pilot Compliance Surfaces">
         <button
@@ -506,7 +709,10 @@ export default function PilotHomePage() {
                   {(crew.statutory_min_wage_paise / 100).toFixed(0)})
                 </div>
                 <div className="btn-row">
-                  <button className="btn" onClick={() => handleBookCrew(crew)}>
+                  <button
+                    className="btn"
+                    onClick={(e) => requestBookCrew(crew, e.currentTarget)}
+                  >
                     Grant Consent &amp; Book Crew
                   </button>
                 </div>
@@ -649,7 +855,10 @@ export default function PilotHomePage() {
               <button className="btn btn-secondary" onClick={handleExportData}>
                 Export My Data
               </button>
-              <button className="btn btn-danger" onClick={handleRequestDeletion}>
+              <button
+                className="btn btn-danger"
+                onClick={(e) => requestDeletion(e.currentTarget)}
+              >
                 Request Deletion (Purge Eligible Media &amp; Drafts)
               </button>
             </div>
@@ -669,7 +878,7 @@ export default function PilotHomePage() {
                   <div className="btn-row">
                     <button
                       className="btn btn-danger"
-                      onClick={() => handleWithdrawConsent(c.consent_id)}
+                      onClick={(e) => requestWithdrawConsent(c, e.currentTarget)}
                     >
                       Withdraw Consent Immediately
                     </button>
@@ -786,7 +995,7 @@ export default function PilotHomePage() {
                   <div className="btn-row">
                     <button
                       className="btn btn-danger"
-                      onClick={() => handleRevokePartner(p.partner_id)}
+                      onClick={(e) => requestRevokePartner(p, e.currentTarget)}
                     >
                       Revoke Partner Immediately
                     </button>
@@ -807,6 +1016,18 @@ export default function PilotHomePage() {
           </div>
         </section>
       )}
+      <ConfirmActionDialog
+        open={pendingConfirmation !== null}
+        title={pendingConfirmation?.title ?? ""}
+        description={pendingConfirmation?.description ?? ""}
+        details={pendingConfirmation?.details}
+        confirmLabel={pendingConfirmation?.confirmLabel ?? "Confirm"}
+        variant={pendingConfirmation?.variant ?? "danger"}
+        pending={isConfirming}
+        returnFocusTo={pendingConfirmation?.triggerEl ?? null}
+        onConfirm={handleConfirmPendingAction}
+        onCancel={handleCancelPendingAction}
+      />
     </main>
   );
 }
