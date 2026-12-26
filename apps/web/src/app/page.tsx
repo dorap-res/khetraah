@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ComplianceTabPanel,
   ComplianceTabs,
@@ -18,6 +18,16 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { TrustBanner } from "@/components/TrustBanner";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { LiveFeedbackRegion, useFeedbackAnnouncer } from "@/components/LiveFeedback";
+import { LanguageSelector } from "@/components/LanguageSelector";
+import { VoiceReadbackBar } from "@/components/VoiceReadbackBar";
+import {
+  HeaderLockButton,
+  PrivacyMaskedPanel,
+  SharedPhonePrivacyCard,
+  StepUpUnlockDialog,
+} from "@/components/SharedPhoneLock";
+import { useLocale } from "@/lib/i18n/LocaleProvider";
+import { MESSAGES, type SupportedLocale } from "@/lib/i18n/messages";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8080";
@@ -177,13 +187,6 @@ interface AuditEvent {
 
 type TabKey = "labour" | "finance" | "privacy" | "ops";
 
-const PILOT_TABS: readonly ComplianceTabItem<TabKey>[] = [
-  { id: "labour", label: "1. Farm Work (Mazdoor Pilot)" },
-  { id: "finance", label: "2. Storage & Finance (Fallback)" },
-  { id: "privacy", label: "3. Privacy & Data Rights" },
-  { id: "ops", label: "4. Ops Compliance Control Plane" },
-];
-
 interface PendingConfirmation {
   title: string;
   description: string;
@@ -195,7 +198,11 @@ interface PendingConfirmation {
 }
 
 export default function PilotHomePage() {
+  const { locale, setLocale, t } = useLocale();
   const [tab, setTab] = useState<TabKey>("labour");
+  const [isPrivacyLocked, setIsPrivacyLocked] = useState(false);
+  const [unlockDialogOpen, setUnlockDialogOpen] = useState(false);
+  const [unlockTriggerEl, setUnlockTriggerEl] = useState<HTMLElement | null>(null);
   const [snapshot, setSnapshot] = useState<ComplianceSnapshot | null>(null);
   const [crews, setCrews] = useState<CrewProfile[]>([]);
   const [consents, setConsents] = useState<ConsentRecord[]>([]);
@@ -205,6 +212,37 @@ export default function PilotHomePage() {
   const [pendingConfirmation, setPendingConfirmation] =
     useState<PendingConfirmation | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
+
+  const pilotTabs = useMemo<readonly ComplianceTabItem<TabKey>[]>(
+    () => [
+      { id: "labour", label: t.tabs.labour },
+      { id: "finance", label: t.tabs.finance },
+      { id: "privacy", label: t.tabs.privacy },
+      { id: "ops", label: t.tabs.ops },
+    ],
+    [t]
+  );
+
+  function handleLocaleChange(nextLocale: SupportedLocale) {
+    setLocale(nextLocale);
+    announceStatus(MESSAGES[nextLocale].languageSwitched);
+  }
+
+  function handleTogglePrivacyLock(triggerEl: HTMLElement | null) {
+    if (!isPrivacyLocked) {
+      setIsPrivacyLocked(true);
+      announceStatus(t.privacy.lockedAnnouncement);
+      return;
+    }
+    setUnlockTriggerEl(triggerEl);
+    setUnlockDialogOpen(true);
+  }
+
+  function handleStepUpUnlocked() {
+    setUnlockDialogOpen(false);
+    setIsPrivacyLocked(false);
+    announceStatus(t.privacy.unlockedAnnouncement);
+  }
 
   // Farmer booking & grievance state
   const [dpdpAck, setDpdpAck] = useState(false);
@@ -270,26 +308,21 @@ export default function PilotHomePage() {
     if (!dpdpAck || !labourAck) {
       const nextErrors: { dpdp?: string; labour?: string } = {};
       if (!dpdpAck) {
-        nextErrors.dpdp =
-          "Please acknowledge the DPDP privacy notice before booking a crew.";
+        nextErrors.dpdp = t.labour.dpdpError;
       }
       if (!labourAck) {
-        nextErrors.labour =
-          "Please acknowledge the Mazdoor labour platform terms before booking a crew.";
+        nextErrors.labour = t.labour.labourError;
       }
       setConsentErrors(nextErrors);
-      announceError(
-        "Please review and acknowledge both the DPDP privacy notice and Mazdoor labour terms before booking."
-      );
+      announceError(t.labour.bothConsentError);
       return;
     }
     setConsentErrors({});
     const perWorkerWage = formatInrFromPaise(crew.wage_paise);
     const totalDailyWage = formatInrFromPaise(crew.wage_paise * workersCount);
     setPendingConfirmation({
-      title: "Confirm Consent & Crew Booking",
-      description:
-        "Review the booking and consent details below. Confirming will record your DPDP consent and dispatch the verified Mazdoor crew.",
+      title: t.labour.confirmBookingTitle,
+      description: t.labour.confirmBookingDesc,
       details: [
         { label: "Crew", value: `${crew.crew_name} (${crew.region})` },
         {
@@ -301,9 +334,10 @@ export default function PilotHomePage() {
           value: `${perWorkerWage}/worker-day (Est. ${totalDailyWage}/day)`,
         },
         { label: "DPDP policy version", value: "COUNSEL-DPDP-2026-01" },
+        { label: "Locale", value: locale },
         { label: "Labour terms version", value: crew.labour_terms_version },
       ],
-      confirmLabel: "Confirm & Book Crew",
+      confirmLabel: t.labour.confirmBookingBtn,
       variant: "primary",
       triggerEl,
       execute: () => handleBookCrew(crew),
@@ -350,7 +384,7 @@ export default function PilotHomePage() {
           recipient: crew.crew_name,
           field_scope: ["coarse_village", "work_window"],
           policy_version: "COUNSEL-DPDP-2026-01",
-          locale: "mr-IN",
+          locale,
           ttl_days: 30,
         }
       );
@@ -405,7 +439,7 @@ export default function PilotHomePage() {
         ],
         rawPayload: dispatchRes.data,
       });
-      announceStatus("Crew booking dispatched under verified labour & DPDP controls.");
+      announceStatus(t.labour.bookingSuccess);
       await loadAll();
     } catch {
       reportApiFailure();
@@ -477,7 +511,7 @@ export default function PilotHomePage() {
         ],
         rawPayload: data,
       });
-      announceStatus("Non-retaliatory grievance logged with anti-retaliation shield.");
+      announceStatus(t.labour.grievanceSuccess);
       await loadAll();
     } catch {
       reportApiFailure();
@@ -1021,52 +1055,97 @@ export default function PilotHomePage() {
 
   return (
     <PilotShell
+      skipLinkText={t.skipToMain}
       header={
         <div className="topbar-row">
           <div>
             <h1 className="brand-title">
-              {tenant?.tenant_brand_name ?? "Khed FPO Pilot Desk"}
+              {locale === "en-IN"
+                ? (tenant?.tenant_brand_name ?? t.header.defaultBrand)
+                : t.header.defaultBrand}
             </h1>
             <div className="brand-meta">
-              Domain: {tenant?.allowed_domain ?? "pilot.khed-fpo.internal"} | Public Store Listing:{" "}
-              {tenant?.public_store_listing_enabled ? "Enabled" : "Disabled (Pending Trademark Clearance)"}
+              {t.header.domainLabel}: {tenant?.allowed_domain ?? "pilot.khed-fpo.internal"} |{" "}
+              {t.header.publicStoreLabel}:{" "}
+              {tenant?.public_store_listing_enabled
+                ? t.header.publicStoreEnabled
+                : t.header.publicStoreDisabled}
             </div>
           </div>
           <div className="btn-row">
-            <span className="pill pill-invite">INVITE-ONLY FPO PILOT</span>
-            <StatusBadge status="NO_OUTBOUND_REFERRAL" label="FINANCE GATE: NO_OUTBOUND_REFERRAL" />
+            <span className="pill pill-invite">{t.header.inviteOnlyPill}</span>
+            <StatusBadge
+              status="NO_OUTBOUND_REFERRAL"
+              label={t.header.financeGatePill}
+            />
+            <HeaderLockButton
+              locked={isPrivacyLocked}
+              lockedLabel={t.header.lockButtonLocked}
+              unlockedLabel={t.header.lockButtonUnlocked}
+              onToggle={handleTogglePrivacyLock}
+            />
           </div>
         </div>
       }
       aboveMain={
-        <ComplianceTabs
-          tabs={PILOT_TABS}
-          activeTab={tab}
-          onChange={setTab}
-          ariaLabel="Pilot Compliance Surfaces"
-        />
+        <>
+          <LanguageSelector
+            locale={locale}
+            ariaLabel={t.languageSelectorLabel}
+            onChange={handleLocaleChange}
+          />
+          <VoiceReadbackBar
+            locale={locale}
+            sectionLabel={t.voice.sectionLabel}
+            listenLabel={t.voice.listenLabel}
+            stopLabel={t.voice.stopLabel}
+            plotLine={t.voice.plotLine}
+            plotSubline={t.voice.plotSubline}
+            readbackText={t.voice.statusReadback}
+            transcriptLabel={t.voice.transcriptLabel}
+            fallbackNote={t.voice.fallbackNote}
+            speakingAnnouncement={t.voice.speakingAnnouncement}
+            stoppedAnnouncement={t.voice.stoppedAnnouncement}
+            fallbackAnnouncement={t.voice.fallbackAnnouncement}
+            onAnnounce={announceStatus}
+          />
+          <ComplianceTabs
+            tabs={pilotTabs}
+            activeTab={tab}
+            onChange={setTab}
+            ariaLabel={t.tabs.ariaLabel}
+          />
+        </>
       }
     >
       <LiveFeedbackRegion status={status} error={error} />
       {isOffline && (
         <div className="btn-row">
-          <TrustBanner tone="warning" message="Offline — submissions paused. Reconnect and retry before submitting." />
-          <button className="btn btn-secondary" onClick={() => void loadAll()}>Retry connection</button>
+          <TrustBanner tone="warning" message={t.offline.banner} />
+          <button className="btn btn-secondary" onClick={() => void loadAll()}>
+            {t.offline.retryBtn}
+          </button>
         </div>
       )}
 
       {tab === "labour" && (
         <ComplianceTabPanel id="labour" className="grid">
           <div className="card">
-            <h2>Book Verified Mazdoor Crew</h2>
+            <h2>{t.labour.bookHeading}</h2>
             <div className="banner banner-ok">
-              <strong>Active Pilot Signoffs:</strong> DPDP Notices (COUNSEL-DPDP-2026-01), Labour
-              Terms (COUNSEL-LAB-2026-01), Sarvam AI &amp; India Cloud DPAs archived.
+              <strong>{t.labour.signoffsStrong}</strong> {t.labour.signoffsBody}
             </div>
             <ConsentGate
               dpdpAck={dpdpAck}
               labourAck={labourAck}
               errors={consentErrors}
+              copy={{
+                legend: t.labour.dpdpLegend,
+                dpdpNotice: t.labour.dpdpNotice,
+                labourTerms: t.labour.labourTerms,
+                helperChecked: t.labour.consentHelperChecked,
+                helperUnchecked: t.labour.consentHelperUnchecked,
+              }}
               onDpdpChange={(checked) => {
                 setDpdpAck(checked);
                 if (checked) setConsentErrors((prev) => ({ ...prev, dpdp: undefined }));
@@ -1077,7 +1156,7 @@ export default function PilotHomePage() {
               }}
             />
             <div className="field">
-              <label htmlFor="workersCount">Workers Requested</label>
+              <label htmlFor="workersCount">{t.labour.workersLabel}</label>
               <input
                 id="workersCount"
                 className="num-tabular"
@@ -1089,7 +1168,9 @@ export default function PilotHomePage() {
               />
             </div>
             {crews.length === 0 && (
-              <p className="muted">{isOffline ? "Verified crews will load once connection returns." : "No verified crews available yet."}</p>
+              <p className="muted">
+                {isOffline ? t.offline.crewsPending : t.offline.noCrews}
+              </p>
             )}
             {crews.map((crew) => (
               <EntityActionCard
@@ -1110,7 +1191,7 @@ export default function PilotHomePage() {
                 }
                 actions={[
                   {
-                    label: "Grant Consent & Book Crew",
+                    label: t.labour.bookCrewBtn,
                     disabled: isOffline,
                     onClick: (e) => requestBookCrew(crew, e.currentTarget),
                   },
@@ -1120,30 +1201,43 @@ export default function PilotHomePage() {
           </div>
 
           <div className="card">
-            <h2>Non-Retaliatory Worker / Service Grievance</h2>
-            <p className="muted">
-              Farmers, workers, or FPO coordinators may submit safety, wage, or service complaints
-              without retaliation or dispatch penalty.
-            </p>
+            <h2>{t.labour.grievanceHeading}</h2>
+            <p className="muted">{t.labour.grievanceDesc}</p>
             <div className="field">
-              <label htmlFor="grievanceText">Grievance Details</label>
+              <label htmlFor="grievanceText">{t.labour.grievanceLabel}</label>
               <textarea
                 id="grievanceText"
                 rows={3}
-                placeholder="Describe any safety, wage, or service concern..."
+                placeholder={t.labour.grievancePlaceholder}
                 value={grievanceText}
                 onChange={(e) => setGrievanceText(e.target.value)}
               />
+              {grievanceText.trim().length > 0 && (
+                <span className="draft-preserved-note" id="grievance-draft-note">
+                  ✓ {t.labour.draftPreserved}
+                </span>
+              )}
             </div>
             <button className="btn btn-secondary" disabled={isOffline} onClick={handleSubmitGrievance}>
-              Submit Protected Grievance
+              {t.labour.submitGrievanceBtn}
             </button>
-            {bookingRecord && (
-              <div role="region" aria-labelledby="booking-result-heading">
-                <h3 id="booking-result-heading">Verified Rust Policy Response</h3>
-                <RecordSummaryCard {...bookingRecord} />
-              </div>
-            )}
+            {bookingRecord &&
+              (isPrivacyLocked ? (
+                <PrivacyMaskedPanel
+                  title={t.privacy.maskedTitle}
+                  description={t.privacy.maskedBookingDesc}
+                  unlockLabel={t.privacy.unlockCta}
+                  onRequestUnlock={(el) => {
+                    setUnlockTriggerEl(el);
+                    setUnlockDialogOpen(true);
+                  }}
+                />
+              ) : (
+                <div role="region" aria-labelledby="booking-result-heading">
+                  <h3 id="booking-result-heading">{t.labour.responseHeading}</h3>
+                  <RecordSummaryCard {...bookingRecord} />
+                </div>
+              ))}
           </div>
         </ComplianceTabPanel>
       )}
@@ -1151,13 +1245,11 @@ export default function PilotHomePage() {
       {tab === "finance" && (
         <ComplianceTabPanel id="finance" className="grid">
           <div className="card">
-            <h2>Credit Exploration — Truthful Fallback</h2>
+            <h2>{t.finance.fallbackHeading}</h2>
             <div className="banner banner-danger">
-              <strong>RBI Finance Gate Hard-Closed (NO_OUTBOUND_REFERRAL):</strong> Live lender
-              referrals (FIN-01 through FIN-07) are disabled until RBI counsel and regulated lender
-              contracts are signed. No financial credentials are collected.
+              <strong>{t.finance.rbiBannerStrong}</strong> {t.finance.rbiBannerBody}
             </div>
-            <h3>Educational Eligibility Checklist</h3>
+            <h3>{t.finance.checklistHeading}</h3>
             <ul>
               {(checklist?.educational_checklist ?? []).map((item, idx) => (
                 <li key={idx} className="muted">
@@ -1165,7 +1257,7 @@ export default function PilotHomePage() {
                 </li>
               ))}
             </ul>
-            <h3>Borrower Rights Notice</h3>
+            <h3>{t.finance.borrowerRightsHeading}</h3>
             <ul>
               {(checklist?.borrower_rights_notices ?? []).map((item, idx) => (
                 <li key={idx} className="muted">
@@ -1175,165 +1267,188 @@ export default function PilotHomePage() {
             </ul>
             <div className="btn-row">
               <button className="btn btn-danger" disabled={isOffline} onClick={handleTestBlockedLiveReferral}>
-                Verify FIN-04 Live Referral Blocked
+                {t.finance.verifyBlockedBtn}
               </button>
             </div>
           </div>
 
-          <div className="card">
-            <h2>Hypothetical Estimate &amp; Manual Handoff</h2>
-            <div className="banner banner-warning">
-              <strong>Hypothetical Only:</strong> Calculations below are educational illustrations,
-              not an underwriting decision, lender offer, or loan approval.
-            </div>
-            <div className="field">
-              <label htmlFor="commodity">Stored Commodity</label>
-              <input
-                id="commodity"
-                value={commodity}
-                onChange={(e) => setCommodity(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="declaredVal">
-                Declared Produce Value (INR) —{" "}
-                <span className="num-tabular">{formatInr(declaredValueInr)}</span>
-              </label>
-              <input
-                id="declaredVal"
-                className="num-tabular"
-                type="number"
-                value={declaredValueInr}
-                onChange={(e) => setDeclaredValueInr(Number(e.target.value))}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="ltv">Illustrative LTV (%)</label>
-              <input
-                id="ltv"
-                className="num-tabular"
-                type="number"
-                min={10}
-                max={80}
-                value={ltvPercent}
-                onChange={(e) => setLtvPercent(Number(e.target.value))}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="receiptRef">Warehouse Receipt Ref (Optional)</label>
-              <input
-                id="receiptRef"
-                value={receiptRef}
-                onChange={(e) => setReceiptRef(e.target.value)}
-              />
-            </div>
-            <div className="btn-row">
-              <button className="btn btn-secondary" disabled={isOffline} onClick={handleHypotheticalCalc}>
-                Calculate Hypothetical Estimate
-              </button>
-              <button className="btn" disabled={isOffline} onClick={handleManualHandoff}>
-                Generate NOT_SUBMITTED Handoff Receipt
-              </button>
-            </div>
-            {financeRecord && (
-              <div role="region" aria-labelledby="finance-output-heading">
-                <h3 id="finance-output-heading">Finance Gate Output</h3>
-                <RecordSummaryCard {...financeRecord} />
+          {isPrivacyLocked ? (
+            <PrivacyMaskedPanel
+              title={t.privacy.maskedTitle}
+              description={t.privacy.maskedFinanceDesc}
+              unlockLabel={t.privacy.unlockCta}
+              onRequestUnlock={(el) => {
+                setUnlockTriggerEl(el);
+                setUnlockDialogOpen(true);
+              }}
+            />
+          ) : (
+            <div className="card">
+              <h2>{t.finance.estimateHeading}</h2>
+              <div className="banner banner-warning">
+                <strong>{t.finance.hypotheticalStrong}</strong> {t.finance.hypotheticalBody}
               </div>
-            )}
-          </div>
+              <div className="field">
+                <label htmlFor="commodity">{t.finance.commodityLabel}</label>
+                <input
+                  id="commodity"
+                  value={commodity}
+                  onChange={(e) => setCommodity(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="declaredVal">
+                  {t.finance.declaredValueLabel} —{" "}
+                  <span className="num-tabular">{formatInr(declaredValueInr)}</span>
+                </label>
+                <input
+                  id="declaredVal"
+                  className="num-tabular"
+                  type="number"
+                  value={declaredValueInr}
+                  onChange={(e) => setDeclaredValueInr(Number(e.target.value))}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="ltv">{t.finance.ltvLabel}</label>
+                <input
+                  id="ltv"
+                  className="num-tabular"
+                  type="number"
+                  min={10}
+                  max={80}
+                  value={ltvPercent}
+                  onChange={(e) => setLtvPercent(Number(e.target.value))}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="receiptRef">{t.finance.receiptRefLabel}</label>
+                <input
+                  id="receiptRef"
+                  value={receiptRef}
+                  onChange={(e) => setReceiptRef(e.target.value)}
+                />
+              </div>
+              <div className="btn-row">
+                <button className="btn btn-secondary" disabled={isOffline} onClick={handleHypotheticalCalc}>
+                  {t.finance.calcEstimateBtn}
+                </button>
+                <button className="btn" disabled={isOffline} onClick={handleManualHandoff}>
+                  {t.finance.handoffBtn}
+                </button>
+              </div>
+              {financeRecord && (
+                <div role="region" aria-labelledby="finance-output-heading">
+                  <h3 id="finance-output-heading">{t.finance.outputHeading}</h3>
+                  <RecordSummaryCard {...financeRecord} />
+                </div>
+              )}
+            </div>
+          )}
         </ComplianceTabPanel>
       )}
 
       {tab === "privacy" && (
         <ComplianceTabPanel id="privacy" className="grid">
-          <div className="card">
-            <h2>Consent Withdrawal &amp; Data Rights (DPDP 2025)</h2>
-            <p className="muted">
-              Active Retention Policy v{snapshot?.retention_policy.policy_version ?? 1}: Raw media{" "}
-              <strong>{snapshot?.retention_policy.raw_media_days ?? 30}d</strong>, Unverified
-              drafts <strong>{snapshot?.retention_policy.unverified_drafts_days ?? 30}d</strong>,
-              Transcripts <strong>{snapshot?.retention_policy.transcripts_days ?? 180}d</strong>.
-            </p>
-            <div className="btn-row">
-              <button className="btn btn-secondary" disabled={isOffline} onClick={handleExportData}>
-                Export My Data
-              </button>
-              <button
-                className="btn btn-danger" disabled={isOffline}
-                onClick={(e) => requestDeletion(e.currentTarget)}
-              >
-                Request Deletion (Purge Eligible Media &amp; Drafts)
-              </button>
-            </div>
-            <h3>Recorded Consents ({PILOT_FARMER_ID})</h3>
-            {consents.length === 0 && (
-              <p className="muted">No consents recorded yet. Book a crew in Tab 1 to create one.</p>
-            )}
-            {consents.map((c) => {
-              const consentTitle = `${c.purpose} → ${c.recipient}`;
-              return (
-                <EntityActionCard
-                  key={c.consent_id}
-                  title={consentTitle}
-                  headingLevel="h4"
-                  disambiguator={
-                    (consentTitleCounts.get(consentTitle) ?? 0) > 1
-                      ? c.consent_id
-                      : undefined
-                  }
-                  metadata={
-                    <>
-                      Status:{" "}
-                      <StatusBadge status={c.status} />{" "}
-                      | Policy: {c.policy_version}
-                    </>
-                  }
-                  actions={
-                    c.status === "ACTIVE"
-                      ? [
-                          {
-                            label: "Withdraw Consent Immediately",
-                            variant: "danger",
-                            disabled: isOffline,
-                            onClick: (e) => requestWithdrawConsent(c, e.currentTarget),
-                          },
-                        ]
-                      : []
-                  }
-                />
-              );
-            })}
-          </div>
+          {isPrivacyLocked ? (
+            <PrivacyMaskedPanel
+              title={t.privacy.maskedTitle}
+              description={t.privacy.maskedConsentDesc}
+              unlockLabel={t.privacy.unlockCta}
+              onRequestUnlock={(el) => {
+                setUnlockTriggerEl(el);
+                setUnlockDialogOpen(true);
+              }}
+            />
+          ) : (
+            <>
+              <div className="card">
+                <h2>{t.dataRights.heading}</h2>
+                <p className="muted">
+                  Active Retention Policy v{snapshot?.retention_policy.policy_version ?? 1}: Raw media{" "}
+                  <strong>{snapshot?.retention_policy.raw_media_days ?? 30}d</strong>, Unverified
+                  drafts <strong>{snapshot?.retention_policy.unverified_drafts_days ?? 30}d</strong>,
+                  Transcripts <strong>{snapshot?.retention_policy.transcripts_days ?? 180}d</strong>.
+                </p>
+                <div className="btn-row">
+                  <button className="btn btn-secondary" disabled={isOffline} onClick={handleExportData}>
+                    {t.dataRights.exportBtn}
+                  </button>
+                  <button
+                    className="btn btn-danger" disabled={isOffline}
+                    onClick={(e) => requestDeletion(e.currentTarget)}
+                  >
+                    {t.dataRights.deleteBtn}
+                  </button>
+                </div>
+                <h3>
+                  {t.dataRights.recordedConsentsHeading} ({PILOT_FARMER_ID})
+                </h3>
+                {consents.length === 0 && (
+                  <p className="muted">{t.dataRights.noConsents}</p>
+                )}
+                {consents.map((c) => {
+                  const consentTitle = `${c.purpose} → ${c.recipient}`;
+                  return (
+                    <EntityActionCard
+                      key={c.consent_id}
+                      title={consentTitle}
+                      headingLevel="h4"
+                      disambiguator={
+                        (consentTitleCounts.get(consentTitle) ?? 0) > 1
+                          ? c.consent_id
+                          : undefined
+                      }
+                      metadata={
+                        <>
+                          Status:{" "}
+                          <StatusBadge status={c.status} />{" "}
+                          | Policy: {c.policy_version}
+                        </>
+                      }
+                      actions={
+                        c.status === "ACTIVE"
+                          ? [
+                              {
+                                label: t.dataRights.withdrawBtn,
+                                variant: "danger",
+                                disabled: isOffline,
+                                onClick: (e) => requestWithdrawConsent(c, e.currentTarget),
+                              },
+                            ]
+                          : []
+                      }
+                    />
+                  );
+                })}
+              </div>
 
-          <div className="card" role="region" aria-labelledby="privacy-output-heading">
-            <h2 id="privacy-output-heading">Deterministic Rights Execution Output</h2>
-            <p className="muted">
-              Deletion propagates across object storage, search indexes, and caches while preserving
-              disclosed statutory legal holds. External third-party erasure is never falsely
-              promised.
-            </p>
-            {privacyRecord ? (
-              <RecordSummaryCard {...privacyRecord} />
-            ) : (
-              <RecordSummaryCard
-                title="Rights Execution Status"
-                badgeStatus="PENDING"
-                badgeLabel="AWAITING ACTION"
-                rows={[]}
-                emptyMessage="Trigger a data export, consent withdrawal, or deletion request to inspect the audited report."
-              />
-            )}
-          </div>
+              <div className="card" role="region" aria-labelledby="privacy-output-heading">
+                <h2 id="privacy-output-heading">{t.dataRights.outputHeading}</h2>
+                <p className="muted">{t.dataRights.outputDesc}</p>
+                {privacyRecord ? (
+                  <RecordSummaryCard {...privacyRecord} />
+                ) : (
+                  <RecordSummaryCard
+                    title="Rights Execution Status"
+                    badgeStatus="PENDING"
+                    badgeLabel={t.dataRights.awaitingAction}
+                    rows={[]}
+                    emptyMessage={t.dataRights.emptyOutput}
+                  />
+                )}
+              </div>
+            </>
+          )}
         </ComplianceTabPanel>
       )}
 
       {tab === "ops" && (
         <ComplianceTabPanel id="ops" className="grid">
           <div className="card">
-            <h2>DPDP Retention Policy &amp; Legal Holds (No Redeploy)</h2>
+            <h2>{t.ops.retentionHeading}</h2>
             <div className="field">
-              <label htmlFor="rawMediaDays">Raw Media Retention (days)</label>
+              <label htmlFor="rawMediaDays">{t.ops.rawMediaLabel}</label>
               <input
                 id="rawMediaDays"
                 className="num-tabular"
@@ -1343,7 +1458,7 @@ export default function PilotHomePage() {
               />
             </div>
             <div className="field">
-              <label htmlFor="draftsDays">Unverified Drafts Retention (days)</label>
+              <label htmlFor="draftsDays">{t.ops.draftsLabel}</label>
               <input
                 id="draftsDays"
                 className="num-tabular"
@@ -1353,7 +1468,7 @@ export default function PilotHomePage() {
               />
             </div>
             <div className="field">
-              <label htmlFor="transcriptsDays">Transcripts Retention (days)</label>
+              <label htmlFor="transcriptsDays">{t.ops.transcriptsLabel}</label>
               <input
                 id="transcriptsDays"
                 className="num-tabular"
@@ -1364,14 +1479,14 @@ export default function PilotHomePage() {
             </div>
             <div className="btn-row">
               <button className="btn" disabled={isOffline} onClick={handleUpdateRetention}>
-                Save Retention Policy
+                {t.ops.saveRetentionBtn}
               </button>
               <button className="btn btn-secondary" disabled={isOffline} onClick={handlePlaceLegalHold}>
-                Place Dispute Legal Hold
+                {t.ops.legalHoldBtn}
               </button>
             </div>
 
-            <h3>Region / Category / Channel Feature Flags</h3>
+            <h3>{t.ops.featureFlagsHeading}</h3>
             {(snapshot?.feature_flags ?? []).map((flag, i) => (
               <div key={i} className="list-item">
                 <strong>
@@ -1384,7 +1499,7 @@ export default function PilotHomePage() {
           </div>
 
           <div className="card">
-            <h2>Counsel Signoffs &amp; Partner DPA Register</h2>
+            <h2>{t.ops.signoffsHeading}</h2>
             {(snapshot?.approvals ?? []).map((a) => (
               <div key={a.approval_id} className="list-item">
                 <strong>{a.gate_key}</strong>{" "}
@@ -1395,7 +1510,7 @@ export default function PilotHomePage() {
               </div>
             ))}
 
-            <h3>Vendor &amp; Partner DPAs</h3>
+            <h3>{t.ops.partnersHeading}</h3>
             {partners.map((p) => {
               const partnerTitle = `${p.partner_name} (${p.kind})`;
               return (
@@ -1420,7 +1535,7 @@ export default function PilotHomePage() {
                     p.status === "APPROVED"
                       ? [
                           {
-                            label: "Revoke Partner Immediately",
+                            label: t.ops.revokePartnerBtn,
                             variant: "danger",
                             disabled: isOffline,
                             onClick: (e) => requestRevokePartner(p, e.currentTarget),
@@ -1432,7 +1547,9 @@ export default function PilotHomePage() {
               );
             })}
 
-            <h3>Recent Compliance Audit Events ({audit.length})</h3>
+            <h3>
+              {t.ops.auditHeading} ({audit.length})
+            </h3>
             {audit.slice(0, 5).map((evt) => (
               <div key={evt.event_id} className="list-item">
                 <strong>{evt.action}</strong> — <StatusBadge status={evt.outcome} />
@@ -1444,12 +1561,37 @@ export default function PilotHomePage() {
           </div>
         </ComplianceTabPanel>
       )}
+
+      <SharedPhonePrivacyCard
+        locked={isPrivacyLocked}
+        title={t.privacy.cardTitle}
+        description={t.privacy.cardDesc}
+        toggleLabel={t.privacy.toggleLabel}
+        onToggle={handleTogglePrivacyLock}
+      />
+
+      <StepUpUnlockDialog
+        open={unlockDialogOpen}
+        title={t.privacy.stepUpTitle}
+        description={t.privacy.stepUpDesc}
+        pinLabel={t.privacy.pinLabel}
+        pinPlaceholder={t.privacy.pinPlaceholder}
+        pinHint={t.privacy.pinHint}
+        pinErrorText={t.privacy.pinError}
+        confirmLabel={t.privacy.unlockConfirm}
+        cancelLabel={t.privacy.cancel}
+        returnFocusTo={unlockTriggerEl}
+        onUnlock={handleStepUpUnlocked}
+        onCancel={() => setUnlockDialogOpen(false)}
+      />
+
       <ConfirmActionDialog
         open={pendingConfirmation !== null}
         title={pendingConfirmation?.title ?? ""}
         description={pendingConfirmation?.description ?? ""}
         details={pendingConfirmation?.details}
-        confirmLabel={pendingConfirmation?.confirmLabel ?? "Confirm"}
+        confirmLabel={pendingConfirmation?.confirmLabel ?? t.common.confirm}
+        cancelLabel={t.common.cancel}
         variant={pendingConfirmation?.variant ?? "danger"}
         pending={isConfirming}
         disabled={isOffline}

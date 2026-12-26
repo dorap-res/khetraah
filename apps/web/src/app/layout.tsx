@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { LocaleProvider } from "@/lib/i18n/LocaleProvider";
+import type { SupportedLocale } from "@/lib/i18n/messages";
 import "./globals.css";
 
 const editorialSerif = localFont({
@@ -23,7 +25,7 @@ const devanagariSans = localFont({
   variable: "--font-devanagari",
 });
 
-export type SupportedLocale = "en-IN" | "mr-IN" | "hi-IN";
+export type { SupportedLocale };
 
 const DEFAULT_LOCALE: SupportedLocale = "en-IN";
 
@@ -44,7 +46,11 @@ export default function RootLayout({
       lang={DEFAULT_LOCALE}
       className={`${editorialSerif.variable} ${uiSans.variable} ${devanagariSans.variable}`}
     >
-      <body>{children}</body>
+      <body>
+        <LocaleProvider initialLocale={DEFAULT_LOCALE}>
+          {children}
+        </LocaleProvider>
+      </body>
     </html>
   );
 }
