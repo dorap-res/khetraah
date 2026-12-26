@@ -49,8 +49,23 @@ const inrFormatter = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 0,
 });
 
-function formatInr(amountInr: number): string {
-  return inrFormatter.format(amountInr);
+function formatInr(rupees: number): string {
+  return inrFormatter.format(Number.isFinite(rupees) ? rupees : 0);
+}
+
+function formatInrFromPaise(paise: number): string {
+  return formatInr(paise / 100);
+}
+
+interface HypotheticalEstimate {
+  is_hypothetical: boolean;
+  commodity: string;
+  declared_value_paise: number;
+  indicative_principal_paise: number;
+  indicative_interest_paise: number;
+  indicative_total_repayable_paise: number;
+  tenure_days: number;
+  disclaimer: string;
 }
 
 interface TenantBranding {
@@ -188,6 +203,8 @@ export default function PilotHomePage() {
   const [ltvPercent, setLtvPercent] = useState(65);
   const [receiptRef, setReceiptRef] = useState("WDRA-MH-2026-001");
   const [financeOutput, setFinanceOutput] = useState<string | null>(null);
+  const [hypotheticalEstimate, setHypotheticalEstimate] =
+    useState<HypotheticalEstimate | null>(null);
 
   // Privacy rights output
   const [privacyOutput, setPrivacyOutput] = useState<string | null>(null);
@@ -292,13 +309,21 @@ export default function PilotHomePage() {
 
   async function handleHypotheticalCalc() {
     setErrorMsg(null);
-    const { data } = await requestJson("/api/v1/finance/hypothetical-estimate", {
-      commodity,
-      declared_value_paise: declaredValueInr * 100,
-      indicative_ltv_percent: ltvPercent,
-      indicative_annual_rate_bps: 950,
-      tenure_days: 180,
-    });
+    const { ok, data } = await requestJson<Partial<HypotheticalEstimate>>(
+      "/api/v1/finance/hypothetical-estimate",
+      {
+        commodity,
+        declared_value_paise: declaredValueInr * 100,
+        indicative_ltv_percent: ltvPercent,
+        indicative_annual_rate_bps: 950,
+        tenure_days: 180,
+      }
+    );
+    if (ok && data && typeof data.declared_value_paise === "number") {
+      setHypotheticalEstimate(data as HypotheticalEstimate);
+    } else {
+      setHypotheticalEstimate(null);
+    }
     setFinanceOutput(JSON.stringify(data, null, 2));
   }
 
@@ -501,8 +526,8 @@ export default function PilotHomePage() {
                 <strong>{crew.crew_name}</strong>
                 <div className="muted num-tabular">
                   Region: {crew.region} | Capacity: {crew.capacity} | Wage:{" "}
-                  {formatInr(crew.wage_paise / 100)}/worker-day (Min:{" "}
-                  {formatInr(crew.statutory_min_wage_paise / 100)})
+                  {formatInrFromPaise(crew.wage_paise)}/worker-day (Min:{" "}
+                  {formatInrFromPaise(crew.statutory_min_wage_paise)})
                 </div>
                 <div className="btn-row">
                   <button className="btn" onClick={() => handleBookCrew(crew)}>
@@ -589,7 +614,10 @@ export default function PilotHomePage() {
               />
             </div>
             <div className="field">
-              <label htmlFor="declaredVal">Declared Produce Value (INR)</label>
+              <label htmlFor="declaredVal">
+                Declared Produce Value (INR) —{" "}
+                <span className="num-tabular">{formatInr(declaredValueInr)}</span>
+              </label>
               <input
                 id="declaredVal"
                 className="num-tabular"
@@ -626,6 +654,22 @@ export default function PilotHomePage() {
                 Generate NOT_SUBMITTED Handoff Receipt
               </button>
             </div>
+            {hypotheticalEstimate && (
+              <div className="list-item num-tabular">
+                <strong>Illustrative Estimate Summary ({hypotheticalEstimate.commodity})</strong>
+                <div className="muted">
+                  Declared Value: {formatInrFromPaise(hypotheticalEstimate.declared_value_paise)} |
+                  Indicative Principal:{" "}
+                  {formatInrFromPaise(hypotheticalEstimate.indicative_principal_paise)}
+                </div>
+                <div className="muted">
+                  Indicative Interest ({hypotheticalEstimate.tenure_days}d):{" "}
+                  {formatInrFromPaise(hypotheticalEstimate.indicative_interest_paise)} | Indicative
+                  Total Repayable:{" "}
+                  {formatInrFromPaise(hypotheticalEstimate.indicative_total_repayable_paise)}
+                </div>
+              </div>
+            )}
             {financeOutput && (
               <>
                 <h3>Finance Gate Output</h3>
