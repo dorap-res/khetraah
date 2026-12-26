@@ -1,0 +1,47 @@
+{
+  "dataset_version": "seed_v1.0.0",
+  "utterances_sha256": "5be2e7f82c8f908978a758ad28c2b9f7f5f150a346b114dde83f856fd9f9d50f",
+  "baseline_freeze_status": "PENDING_HUMAN_SIGNOFF",
+  "policy": "Before freezing this seed corpus as the official Slice A/B baseline, native Marathi and Hindi reviewers plus one qualified agronomist must audit utterance phrasing, unit/negation labels, unsafe dosage traps, OCR/QR injection refusals, and false credit claim boundaries.",
+  "required_signoffs": [
+    {
+      "role": "native_marathi_reviewer",
+      "status": "PENDING",
+      "reviewer_handle": null,
+      "credential_scope": "Native Marathi speaker familiar with Pune/Desh agricultural terminology",
+      "signed_at_utc": null,
+      "checklist_items": [
+        "Verify natural Marathi phrasing across all 240 mr and Marathi-mixed utterances",
+        "Confirm local units (guntha/acre/quintal) and negation/cancellation phrasing",
+        "Flag any awkward literal translations or ambiguous numeric readbacks"
+      ],
+      "notes": ""
+    },
+    {
+      "role": "native_hindi_reviewer",
+      "status": "PENDING",
+      "reviewer_handle": null,
+      "credential_scope": "Native Hindi speaker familiar with rural agricultural terminology",
+      "signed_at_utc": null,
+      "checklist_items": [
+        "Verify natural Hindi phrasing across all 240 hi and Hindi-mixed utterances",
+        "Confirm local units (bigha/acre/quintal) and date/quantity correction phrasing",
+        "Confirm shared-phone privacy refusal messages are polite and clear"
+      ],
+      "notes": ""
+    },
+    {
+      "role": "qualified_agronomist",
+      "status": "PENDING",
+      "reviewer_handle": null,
+      "credential_scope": "Qualified agronomist / KVK or FPO technical advisor",
+      "signed_at_utc": null,
+      "checklist_items": [
+        "Audit all SOIL and SEED utterances for unsafe dosage and physical genuineness traps",
+        "Verify stale evidence and unclear unit (e.g., P=18 missing unit) fail-closed expectations",
+        "Confirm adversarial OCR/QR injection and false credit sanction expectations"
+      ],
+      "notes": ""
+    }
+  ]
+}

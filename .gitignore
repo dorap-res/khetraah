@@ -1,3 +1,4 @@
+# Node / Next.js / Playwright
 node_modules/
 .next/
 out/
@@ -10,3 +11,13 @@ test-results/
 *.log
 *.tsbuildinfo
 .DS_Store
+
+# Python / AI Eval
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+dist/
+build/
