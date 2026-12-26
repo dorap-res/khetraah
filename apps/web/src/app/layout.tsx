@@ -6,7 +6,7 @@ const editorialSerif = Playfair_Display({
   subsets: ["latin"],
   weight: ["600", "700"],
   display: "swap",
-  variable: "--font-serif",
+  variable: "--font-editorial-serif",
 });
 
 const uiSans = Inter({
