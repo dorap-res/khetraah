@@ -4,6 +4,6 @@
   "description": "Invitation-only FPO non-lending farm execution pilot (regulated finance disabled).",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f6f8f4",
-  "theme_color": "#1b4332"
+  "background_color": "#F6F4EA",
+  "theme_color": "#164C36"
 }
