@@ -13,6 +13,16 @@ apps/web/playwright-report/
 apps/web/test-results/
 coverage/
 
+# Python & AI Eval
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+dist/
+build/
+
 # Environment
 .env
 .env.local
