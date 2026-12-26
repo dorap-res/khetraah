@@ -1,0 +1,9 @@
+/target
+**/*.rs.bk
+.env
+.env.local
+node_modules/
+apps/web/node_modules/
+contracts/scripts/node_modules/
+.DS_Store
+*.log

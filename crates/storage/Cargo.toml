@@ -1,0 +1,25 @@
+[package]
+name = "khetraah-storage"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "khetraah-migrate"
+path = "src/bin/khetraah_migrate.rs"
+
+[[bin]]
+name = "khetraah-seed-test"
+path = "src/bin/khetraah_seed_test.rs"
+
+[dependencies]
+chrono.workspace = true
+khetraah-contracts.workspace = true
+khetraah-domain.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true

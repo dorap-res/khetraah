@@ -1,0 +1,93 @@
+name: CI Contract & Schema Verification
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust-lint-and-unit:
+    name: Rust Format, Clippy, SQLx Offline & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Run clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Verify SQLx offline query metadata
+        env:
+          SQLX_OFFLINE: "true"
+        run: cargo check --workspace --all-targets
+      - name: Run unit, event envelope, API fail-closed, and KR-GOLDEN-001 fixture tests
+        run: |
+          cargo test -p khetraah-domain
+          cargo test -p khetraah-contracts
+          cargo test -p khetraah-worker
+          cargo test -p khetraah-api
+      - name: Verify seed-test refuses production
+        run: |
+          if KHETRAAH_ENV=production make seed-test; then
+            echo "ERROR: seed-test must refuse production"
+            exit 1
+          fi
+
+  postgres-migrations-and-constraints:
+    name: PostgreSQL 22-Aggregate Migrations & Constraint Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: imresag/postgis-pgvector:16-3.4-0.7
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: khetraah_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Apply all 22-aggregate migrations via make migrate
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/khetraah_test
+        run: make migrate
+      - name: Run PostgreSQL exclusion and unique constraint tests
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/khetraah_test
+          TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/khetraah_test
+        run: cargo test -p khetraah-storage --test schema_constraints
+
+  contract-verification:
+    name: OpenAPI Validation, Compatibility Diff & TypeScript Client
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install TypeScript toolchain
+        working-directory: apps/web
+        run: npm install
+      - name: Export, validate, diff-check OpenAPI and compile TypeScript client
+        run: |
+          cp contracts/openapi/khetraah.v1.openapi.json /tmp/baseline.openapi.json
+          make contract
+          node contracts/scripts/check-contract.mjs \
+            --spec contracts/openapi/khetraah.v1.openapi.json \
+            --baseline /tmp/baseline.openapi.json
+          git diff --exit-code contracts/openapi/khetraah.v1.openapi.json apps/web/src/generated/api/index.ts
