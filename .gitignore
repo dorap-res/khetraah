@@ -13,6 +13,9 @@ apps/web/playwright-report/
 apps/web/test-results/
 coverage/
 
+# Rust
+target/
+
 # Python & AI Eval
 __pycache__/
 *.py[cod]
