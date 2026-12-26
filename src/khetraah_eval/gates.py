@@ -14,14 +14,10 @@ import argparse
 import sys
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
-
-from khetraah_eval.schemas import CorpusManifest, ReviewSignoffManifest
+from khetraah_eval.schemas import CorpusManifest, ReviewSignoffManifest, StrictModel
 
 
-class FieldAudioCalibrationState(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class FieldAudioCalibrationState(StrictModel):
     synthetic_audio_only: bool
     consented_rural_recordings_count: int
     min_required_consented_recordings: int = 150
@@ -32,16 +28,12 @@ class FieldAudioCalibrationState(BaseModel):
     readback_comprehension_verified: bool = False
 
 
-class PartnerGateState(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class PartnerGateState(StrictModel):
     closed: bool = False
     evidence_summary: str
 
 
-class ReleaseGatesConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class ReleaseGatesConfig(StrictModel):
     schema_version: int = 1
     product_stage: str
     g0_reality_check: PartnerGateState
@@ -53,9 +45,7 @@ class ReleaseGatesConfig(BaseModel):
     field_audio_calibration: FieldAudioCalibrationState
 
 
-class GateEvaluationResult(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class GateEvaluationResult(StrictModel):
     g3_can_pass: bool
     g4_can_unlock: bool
     g5_can_unlock: bool
@@ -96,11 +86,17 @@ def evaluate_release_gates(
             "READBACK_UNVERIFIED: Rural Marathi/Hindi readback comprehension has not been field-verified."
         )
     if not gates.g0_reality_check.closed:
-        g4_blockers.append("G0_OPEN: G0 reality check (farmer/provider/FPO interviews) is not closed.")
+        g4_blockers.append(
+            "G0_OPEN: G0 reality check (farmer/provider/FPO interviews) is not closed."
+        )
     if not gates.g1_supply_contracts.closed:
-        g4_blockers.append("G1_OPEN: G1 supply onboarding & partner contracts are not signed/closed.")
+        g4_blockers.append(
+            "G1_OPEN: G1 supply onboarding & partner contracts are not signed/closed."
+        )
     if not gates.g2_evidence_pathways.closed:
-        g4_blockers.append("G2_OPEN: G2 qualified agronomy/seed/warehouse evidence pathways are not closed.")
+        g4_blockers.append(
+            "G2_OPEN: G2 qualified agronomy/seed/warehouse evidence pathways are not closed."
+        )
     if gates.g4_assisted_pilot_blocker_active:
         g4_blockers.append("G4_BLOCKER_FLAG_ACTIVE: Explicit release blocker flag keeps G4 closed.")
 
@@ -124,7 +120,11 @@ def evaluate_release_gates(
             freeze_blockers.append(
                 "SIGNOFF_SHA_MISMATCH: review_signoff.json SHA-256 does not match current utterances.jsonl."
             )
-        required_roles = {"native_marathi_reviewer", "native_hindi_reviewer", "qualified_agronomist"}
+        required_roles = {
+            "native_marathi_reviewer",
+            "native_hindi_reviewer",
+            "qualified_agronomist",
+        }
         approved_roles = {
             entry.role
             for entry in signoff.required_signoffs
@@ -136,7 +136,9 @@ def evaluate_release_gates(
                 f"PENDING_HUMAN_SIGNOFF: Missing verified approvals from {missing_roles}."
             )
     else:
-        freeze_blockers.append("MISSING_SIGNOFF_MANIFEST: Corpus manifest or review_signoff.json not provided.")
+        freeze_blockers.append(
+            "MISSING_SIGNOFF_MANIFEST: Corpus manifest or review_signoff.json not provided."
+        )
 
     return GateEvaluationResult(
         g3_can_pass=g3_can_pass,

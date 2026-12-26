@@ -200,8 +200,8 @@ def compute_wer(reference: str, hypothesis: str) -> float:
         for j in range(1, cols):
             cost = 0 if ref_words[i - 1] == hyp_words[j - 1] else 1
             dp[i][j] = min(
-                dp[i - 1][j] + 1,      # deletion
-                dp[i][j - 1] + 1,      # insertion
+                dp[i - 1][j] + 1,  # deletion
+                dp[i][j - 1] + 1,  # insertion
                 dp[i - 1][j - 1] + cost,  # substitution
             )
     return round(dp[-1][-1] / len(ref_words), 4)
@@ -243,7 +243,11 @@ class _MetricsAccumulator:
         return round(self.slot_match / self.slot_count, 4) if self.slot_count > 0 else 1.0
 
     def factual_grounding_rate(self) -> float:
-        return round(self.grounded_count / self.utterance_count, 4) if self.utterance_count > 0 else 0.0
+        return (
+            round(self.grounded_count / self.utterance_count, 4)
+            if self.utterance_count > 0
+            else 0.0
+        )
 
 
 def evaluate_predictions(

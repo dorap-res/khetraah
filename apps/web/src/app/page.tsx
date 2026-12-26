@@ -2,6 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  ComplianceTabPanel,
+  ComplianceTabs,
+  type ComplianceTabItem,
+} from "@/components/ComplianceTabs";
+import { PilotShell } from "@/components/PilotShell";
+import { EntityActionCard } from "@/components/EntityActionCard";
+import {
   ConfirmActionDialog,
   type ConfirmActionDetail,
 } from "@/components/ConfirmActionDialog";
@@ -47,6 +54,31 @@ async function requestJson<T = unknown>(
   });
   const data = parseJson ? await safeJson<T>(res) : undefined;
   return { ok: res.ok, status: res.status, data };
+}
+
+const inrFormatter = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  maximumFractionDigits: 0,
+});
+
+function formatInr(rupees: number): string {
+  return inrFormatter.format(Number.isFinite(rupees) ? rupees : 0);
+}
+
+function formatInrFromPaise(paise: number): string {
+  return formatInr(paise / 100);
+}
+
+interface HypotheticalEstimate {
+  is_hypothetical: boolean;
+  commodity: string;
+  declared_value_paise: number;
+  indicative_principal_paise: number;
+  indicative_interest_paise: number;
+  indicative_total_repayable_paise: number;
+  tenure_days: number;
+  disclaimer: string;
 }
 
 interface TenantBranding {
@@ -154,6 +186,13 @@ interface AuditEvent {
 
 type TabKey = "labour" | "finance" | "privacy" | "ops";
 
+const PILOT_TABS: readonly ComplianceTabItem<TabKey>[] = [
+  { id: "labour", label: "1. Farm Work (Mazdoor Pilot)" },
+  { id: "finance", label: "2. Storage & Finance (Fallback)" },
+  { id: "privacy", label: "3. Privacy & Data Rights" },
+  { id: "ops", label: "4. Ops Compliance Control Plane" },
+];
+
 interface PendingConfirmation {
   title: string;
   description: string;
@@ -190,6 +229,8 @@ export default function PilotHomePage() {
   const [ltvPercent, setLtvPercent] = useState(65);
   const [receiptRef, setReceiptRef] = useState("WDRA-MH-2026-001");
   const [financeOutput, setFinanceOutput] = useState<string | null>(null);
+  const [hypotheticalEstimate, setHypotheticalEstimate] =
+    useState<HypotheticalEstimate | null>(null);
 
   // Privacy rights output
   const [privacyOutput, setPrivacyOutput] = useState<string | null>(null);
@@ -344,13 +385,21 @@ export default function PilotHomePage() {
 
   async function handleHypotheticalCalc() {
     setErrorMsg(null);
-    const { data } = await requestJson("/api/v1/finance/hypothetical-estimate", {
-      commodity,
-      declared_value_paise: declaredValueInr * 100,
-      indicative_ltv_percent: ltvPercent,
-      indicative_annual_rate_bps: 950,
-      tenure_days: 180,
-    });
+    const { ok, data } = await requestJson<Partial<HypotheticalEstimate>>(
+      "/api/v1/finance/hypothetical-estimate",
+      {
+        commodity,
+        declared_value_paise: declaredValueInr * 100,
+        indicative_ltv_percent: ltvPercent,
+        indicative_annual_rate_bps: 950,
+        tenure_days: 180,
+      }
+    );
+    if (ok && data && typeof data.declared_value_paise === "number") {
+      setHypotheticalEstimate(data as HypotheticalEstimate);
+    } else {
+      setHypotheticalEstimate(null);
+    }
     setFinanceOutput(JSON.stringify(data, null, 2));
   }
 
@@ -598,9 +647,27 @@ export default function PilotHomePage() {
 
   const tenant = snapshot?.tenant;
 
+  const crewTitleCounts = new Map<string, number>();
+  for (const crew of crews) {
+    crewTitleCounts.set(crew.crew_name, (crewTitleCounts.get(crew.crew_name) ?? 0) + 1);
+  }
+
+  const consentTitleCounts = new Map<string, number>();
+  for (const consent of consents) {
+    const title = `${consent.purpose} → ${consent.recipient}`;
+    consentTitleCounts.set(title, (consentTitleCounts.get(title) ?? 0) + 1);
+  }
+
+  const partners = snapshot?.partners ?? [];
+  const partnerTitleCounts = new Map<string, number>();
+  for (const partner of partners) {
+    const title = `${partner.partner_name} (${partner.kind})`;
+    partnerTitleCounts.set(title, (partnerTitleCounts.get(title) ?? 0) + 1);
+  }
+
   return (
-    <main className="shell">
-      <header className="topbar">
+    <PilotShell
+      header={
         <div className="topbar-row">
           <div>
             <h1 className="brand-title">
@@ -616,48 +683,25 @@ export default function PilotHomePage() {
             <span className="pill pill-closed">FINANCE GATE: NO_OUTBOUND_REFERRAL</span>
           </div>
         </div>
-      </header>
-
-      {statusMsg && (
-        <div className="banner banner-ok" role="status" aria-live="polite">
-          {statusMsg}
-        </div>
-      )}
-      {errorMsg && (
-        <div className="banner banner-danger" role="alert">
-          {errorMsg}
-        </div>
-      )}
-
-      <nav className="tabs" aria-label="Pilot Compliance Surfaces">
-        <button
-          className={`tab-btn ${tab === "labour" ? "active" : ""}`}
-          onClick={() => setTab("labour")}
-        >
-          1. Farm Work (Mazdoor Pilot)
-        </button>
-        <button
-          className={`tab-btn ${tab === "finance" ? "active" : ""}`}
-          onClick={() => setTab("finance")}
-        >
-          2. Storage &amp; Finance (Fallback)
-        </button>
-        <button
-          className={`tab-btn ${tab === "privacy" ? "active" : ""}`}
-          onClick={() => setTab("privacy")}
-        >
-          3. Privacy &amp; Data Rights
-        </button>
-        <button
-          className={`tab-btn ${tab === "ops" ? "active" : ""}`}
-          onClick={() => setTab("ops")}
-        >
-          4. Ops Compliance Control Plane
-        </button>
-      </nav>
+      }
+      aboveMain={
+        <ComplianceTabs
+          tabs={PILOT_TABS}
+          activeTab={tab}
+          onChange={setTab}
+          ariaLabel="Pilot Compliance Surfaces"
+        />
+      }
+    >
+      <div role="status" aria-live="polite" aria-atomic="true">
+        {statusMsg && <div className="banner banner-ok">{statusMsg}</div>}
+      </div>
+      <div role="alert" aria-live="assertive" aria-atomic="true">
+        {errorMsg && <div className="banner banner-danger">{errorMsg}</div>}
+      </div>
 
       {tab === "labour" && (
-        <section className="grid">
+        <ComplianceTabPanel id="labour" className="grid">
           <div className="card">
             <h2>Book Verified Mazdoor Crew</h2>
             <div className="banner banner-ok">
@@ -690,6 +734,7 @@ export default function PilotHomePage() {
               <label htmlFor="workersCount">Workers Requested</label>
               <input
                 id="workersCount"
+                className="num-tabular"
                 type="number"
                 min={1}
                 max={6}
@@ -698,22 +743,29 @@ export default function PilotHomePage() {
               />
             </div>
             {crews.map((crew) => (
-              <div key={crew.crew_id} className="list-item">
-                <strong>{crew.crew_name}</strong>
-                <div className="muted">
-                  Region: {crew.region} | Capacity: {crew.capacity} | Wage: INR{" "}
-                  {(crew.wage_paise / 100).toFixed(0)}/worker-day (Min: INR{" "}
-                  {(crew.statutory_min_wage_paise / 100).toFixed(0)})
-                </div>
-                <div className="btn-row">
-                  <button
-                    className="btn"
-                    onClick={(e) => requestBookCrew(crew, e.currentTarget)}
-                  >
-                    Grant Consent &amp; Book Crew
-                  </button>
-                </div>
-              </div>
+              <EntityActionCard
+                key={crew.crew_id}
+                title={crew.crew_name}
+                headingLevel="h3"
+                disambiguator={
+                  (crewTitleCounts.get(crew.crew_name) ?? 0) > 1
+                    ? crew.crew_id
+                    : undefined
+                }
+                metadata={
+                  <span className="num-tabular">
+                    Region: {crew.region} | Capacity: {crew.capacity} | Wage:{" "}
+                    {formatInrFromPaise(crew.wage_paise)}/worker-day (Min:{" "}
+                    {formatInrFromPaise(crew.statutory_min_wage_paise)})
+                  </span>
+                }
+                actions={[
+                  {
+                    label: "Grant Consent & Book Crew",
+                    onClick: (e) => requestBookCrew(crew, e.currentTarget),
+                  },
+                ]}
+              />
             ))}
           </div>
 
@@ -743,11 +795,11 @@ export default function PilotHomePage() {
               </>
             )}
           </div>
-        </section>
+        </ComplianceTabPanel>
       )}
 
       {tab === "finance" && (
-        <section className="grid">
+        <ComplianceTabPanel id="finance" className="grid">
           <div className="card">
             <h2>Credit Exploration — Truthful Fallback</h2>
             <div className="banner banner-danger">
@@ -793,9 +845,13 @@ export default function PilotHomePage() {
               />
             </div>
             <div className="field">
-              <label htmlFor="declaredVal">Declared Produce Value (INR)</label>
+              <label htmlFor="declaredVal">
+                Declared Produce Value (INR) —{" "}
+                <span className="num-tabular">{formatInr(declaredValueInr)}</span>
+              </label>
               <input
                 id="declaredVal"
+                className="num-tabular"
                 type="number"
                 value={declaredValueInr}
                 onChange={(e) => setDeclaredValueInr(Number(e.target.value))}
@@ -805,6 +861,7 @@ export default function PilotHomePage() {
               <label htmlFor="ltv">Illustrative LTV (%)</label>
               <input
                 id="ltv"
+                className="num-tabular"
                 type="number"
                 min={10}
                 max={80}
@@ -828,6 +885,22 @@ export default function PilotHomePage() {
                 Generate NOT_SUBMITTED Handoff Receipt
               </button>
             </div>
+            {hypotheticalEstimate && (
+              <div className="list-item num-tabular">
+                <strong>Illustrative Estimate Summary ({hypotheticalEstimate.commodity})</strong>
+                <div className="muted">
+                  Declared Value: {formatInrFromPaise(hypotheticalEstimate.declared_value_paise)} |
+                  Indicative Principal:{" "}
+                  {formatInrFromPaise(hypotheticalEstimate.indicative_principal_paise)}
+                </div>
+                <div className="muted">
+                  Indicative Interest ({hypotheticalEstimate.tenure_days}d):{" "}
+                  {formatInrFromPaise(hypotheticalEstimate.indicative_interest_paise)} | Indicative
+                  Total Repayable:{" "}
+                  {formatInrFromPaise(hypotheticalEstimate.indicative_total_repayable_paise)}
+                </div>
+              </div>
+            )}
             {financeOutput && (
               <>
                 <h3>Finance Gate Output</h3>
@@ -835,11 +908,11 @@ export default function PilotHomePage() {
               </>
             )}
           </div>
-        </section>
+        </ComplianceTabPanel>
       )}
 
       {tab === "privacy" && (
-        <section className="grid">
+        <ComplianceTabPanel id="privacy" className="grid">
           <div className="card">
             <h2>Consent Withdrawal &amp; Data Rights (DPDP 2025)</h2>
             <p className="muted">
@@ -863,26 +936,45 @@ export default function PilotHomePage() {
             {consents.length === 0 && (
               <p className="muted">No consents recorded yet. Book a crew in Tab 1 to create one.</p>
             )}
-            {consents.map((c) => (
-              <div key={c.consent_id} className="list-item">
-                <strong>
-                  {c.purpose} → {c.recipient}
-                </strong>
-                <div className="muted">
-                  Status: <span className={`pill ${c.status === "ACTIVE" ? "pill-ok" : "pill-closed"}`}>{c.status}</span> | Policy: {c.policy_version}
-                </div>
-                {c.status === "ACTIVE" && (
-                  <div className="btn-row">
-                    <button
-                      className="btn btn-danger"
-                      onClick={(e) => requestWithdrawConsent(c, e.currentTarget)}
-                    >
-                      Withdraw Consent Immediately
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+            {consents.map((c) => {
+              const consentTitle = `${c.purpose} → ${c.recipient}`;
+              return (
+                <EntityActionCard
+                  key={c.consent_id}
+                  title={consentTitle}
+                  headingLevel="h4"
+                  disambiguator={
+                    (consentTitleCounts.get(consentTitle) ?? 0) > 1
+                      ? c.consent_id
+                      : undefined
+                  }
+                  metadata={
+                    <>
+                      Status:{" "}
+                      <span
+                        className={`pill ${
+                          c.status === "ACTIVE" ? "pill-ok" : "pill-closed"
+                        }`}
+                      >
+                        {c.status}
+                      </span>{" "}
+                      | Policy: {c.policy_version}
+                    </>
+                  }
+                  actions={
+                    c.status === "ACTIVE"
+                      ? [
+                          {
+                            label: "Withdraw Consent Immediately",
+                            variant: "danger",
+                            onClick: (e) => requestWithdrawConsent(c, e.currentTarget),
+                          },
+                        ]
+                      : []
+                  }
+                />
+              );
+            })}
           </div>
 
           <div className="card">
@@ -896,17 +988,18 @@ export default function PilotHomePage() {
               {privacyOutput ?? "Trigger a data export, consent withdrawal, or deletion request to inspect the audited report."}
             </pre>
           </div>
-        </section>
+        </ComplianceTabPanel>
       )}
 
       {tab === "ops" && (
-        <section className="grid">
+        <ComplianceTabPanel id="ops" className="grid">
           <div className="card">
             <h2>DPDP Retention Policy &amp; Legal Holds (No Redeploy)</h2>
             <div className="field">
               <label htmlFor="rawMediaDays">Raw Media Retention (days)</label>
               <input
                 id="rawMediaDays"
+                className="num-tabular"
                 type="number"
                 value={rawMediaDays}
                 onChange={(e) => setRawMediaDays(Number(e.target.value))}
@@ -916,6 +1009,7 @@ export default function PilotHomePage() {
               <label htmlFor="draftsDays">Unverified Drafts Retention (days)</label>
               <input
                 id="draftsDays"
+                className="num-tabular"
                 type="number"
                 value={draftsDays}
                 onChange={(e) => setDraftsDays(Number(e.target.value))}
@@ -925,6 +1019,7 @@ export default function PilotHomePage() {
               <label htmlFor="transcriptsDays">Transcripts Retention (days)</label>
               <input
                 id="transcriptsDays"
+                className="num-tabular"
                 type="number"
                 value={transcriptsDays}
                 onChange={(e) => setTranscriptsDays(Number(e.target.value))}
@@ -968,38 +1063,46 @@ export default function PilotHomePage() {
             ))}
 
             <h3>Vendor &amp; Partner DPAs</h3>
-            {(snapshot?.partners ?? []).map((p) => (
-              <div key={p.partner_id} className="list-item">
-                <strong>
-                  {p.partner_name} ({p.kind})
-                </strong>{" "}
-                <span
-                  className={`pill ${
+            {partners.map((p) => {
+              const partnerTitle = `${p.partner_name} (${p.kind})`;
+              const pillTone =
+                p.status === "APPROVED"
+                  ? "ok"
+                  : p.status === "REVOKED"
+                  ? "closed"
+                  : "warn";
+              return (
+                <EntityActionCard
+                  key={p.partner_id}
+                  title={partnerTitle}
+                  headingLevel="h4"
+                  disambiguator={
+                    (partnerTitleCounts.get(partnerTitle) ?? 0) > 1
+                      ? p.partner_id
+                      : undefined
+                  }
+                  statusPill={{ label: p.status, tone: pillTone }}
+                  metadata={
+                    <>
+                      Region: {p.hosting_region} | DPA:{" "}
+                      {p.dpa_document_ref ?? "Pending"} | DPDP Controls
+                      Validated: {p.dpdp_controls_validated ? "Yes" : "No"}
+                    </>
+                  }
+                  actions={
                     p.status === "APPROVED"
-                      ? "pill-ok"
-                      : p.status === "REVOKED"
-                      ? "pill-closed"
-                      : "pill-warn"
-                  }`}
-                >
-                  {p.status}
-                </span>
-                <div className="muted">
-                  Region: {p.hosting_region} | DPA: {p.dpa_document_ref ?? "Pending"} | DPDP
-                  Controls Validated: {p.dpdp_controls_validated ? "Yes" : "No"}
-                </div>
-                {p.status === "APPROVED" && (
-                  <div className="btn-row">
-                    <button
-                      className="btn btn-danger"
-                      onClick={(e) => requestRevokePartner(p, e.currentTarget)}
-                    >
-                      Revoke Partner Immediately
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+                      ? [
+                          {
+                            label: "Revoke Partner Immediately",
+                            variant: "danger",
+                            onClick: (e) => requestRevokePartner(p, e.currentTarget),
+                          },
+                        ]
+                      : []
+                  }
+                />
+              );
+            })}
 
             <h3>Recent Compliance Audit Events ({audit.length})</h3>
             {audit.slice(0, 5).map((evt) => (
@@ -1011,7 +1114,7 @@ export default function PilotHomePage() {
               </div>
             ))}
           </div>
-        </section>
+        </ComplianceTabPanel>
       )}
       <ConfirmActionDialog
         open={pendingConfirmation !== null}
@@ -1025,6 +1128,6 @@ export default function PilotHomePage() {
         onConfirm={handleConfirmPendingAction}
         onCancel={handleCancelPendingAction}
       />
-    </main>
+    </PilotShell>
   );
 }

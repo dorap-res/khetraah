@@ -21,10 +21,9 @@ import wave
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
-
 from khetraah_eval import DATASET_VERSION
 from khetraah_eval.metrics import compute_wer
+from khetraah_eval.schemas import StrictModel
 
 NoiseProfileLiteral = Literal[
     "tractor_engine",
@@ -42,9 +41,7 @@ SARVAM_STT_SUPPORTED_LOCALES: set[str] = {"mr-IN", "hi-IN", "en-IN", "unknown"}
 SARVAM_TTS_SUPPORTED_LOCALES: set[str] = {"mr-IN", "hi-IN", "en-IN"}
 
 
-class AudioClipRecord(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class AudioClipRecord(StrictModel):
     clip_id: str
     utterance_id: str
     language: str
@@ -61,9 +58,7 @@ class AudioClipRecord(BaseModel):
     sandbox_only: Literal[True] = True
 
 
-class AudioManifest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class AudioManifest(StrictModel):
     dataset_version: str
     synthetic_audio_only: Literal[True] = True
     sandbox_only: Literal[True] = True
@@ -73,9 +68,7 @@ class AudioManifest(BaseModel):
     clips: list[AudioClipRecord]
 
 
-class AudioEvalResult(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class AudioEvalResult(StrictModel):
     clip_id: str
     utterance_id: str
     locale: str
@@ -95,7 +88,9 @@ class AudioEvalResult(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def _biquad_bandpass(samples: list[float], sample_rate: int, low_hz: float, high_hz: float) -> list[float]:
+def _biquad_bandpass(
+    samples: list[float], sample_rate: int, low_hz: float, high_hz: float
+) -> list[float]:
     """Apply a simple 2nd-order bandpass filter approximating 300-3400 Hz telephone bandwidth."""
     center = math.sqrt(low_hz * high_hz)
     bw = high_hz - low_hz
@@ -382,9 +377,7 @@ def main() -> None:
     audio_dir = repo_root / "eval" / "audio"
     manifest = generate_seed_audio_suite(corpus_dir, audio_dir)
     pipeline = MockSarvamPipeline()
-    results = [
-        pipeline.evaluate_clip(c, audio_dir / c.relative_path) for c in manifest.clips
-    ]
+    results = [pipeline.evaluate_clip(c, audio_dir / c.relative_path) for c in manifest.clips]
     avg_wer = round(sum(r.wer for r in results) / len(results), 4) if results else 0.0
     print(
         json.dumps(
