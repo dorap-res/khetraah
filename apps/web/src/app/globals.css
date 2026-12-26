@@ -55,26 +55,38 @@ body {
   gap: 12px;
 }
 
+.topbar-row > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .brand-title {
   margin: 0;
   font-size: 1.35rem;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .brand-meta {
   font-size: 0.85rem;
   opacity: 0.9;
   margin-top: 4px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .pill {
   display: inline-flex;
   align-items: center;
-  padding: 4px 10px;
-  border-radius: 999px;
+  max-width: 100%;
+  padding: 4px 12px;
+  border-radius: 14px;
   font-size: 0.78rem;
   font-weight: 700;
   letter-spacing: 0.02em;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .pill-invite {
@@ -109,6 +121,7 @@ body {
 
 .tab-btn {
   min-height: 48px;
+  max-width: 100%;
   padding: 10px 16px;
   border-radius: 10px;
   border: 1px solid var(--border);
@@ -116,6 +129,8 @@ body {
   color: var(--text);
   font-weight: 600;
   font-size: 0.95rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -127,15 +142,17 @@ body {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
   gap: 16px;
 }
 
 .card {
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 18px;
+  overflow-wrap: anywhere;
 }
 
 .card h2 {
@@ -153,6 +170,7 @@ body {
   padding: 12px 14px;
   margin-bottom: 14px;
   font-size: 0.92rem;
+  overflow-wrap: anywhere;
 }
 
 .banner-danger {
@@ -189,7 +207,9 @@ body {
 .field input,
 .field select,
 .field textarea {
-  min-height: 44px;
+  min-height: 48px;
+  width: 100%;
+  max-width: 100%;
   padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid var(--border);
@@ -201,19 +221,69 @@ body {
 .checkbox-row {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 4px;
   margin-bottom: 10px;
   font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.checkbox-row span {
+  min-width: 0;
+  padding-top: 11px;
+  overflow-wrap: anywhere;
 }
 
 .checkbox-row input {
-  width: 20px;
-  height: 20px;
-  margin-top: 2px;
+  appearance: none;
+  -webkit-appearance: none;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.checkbox-row input::before {
+  content: "";
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: 2px solid var(--border);
+  background: #ffffff;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.checkbox-row input:checked::before {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.checkbox-row input:checked::after {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 11px;
+  border: solid #ffffff;
+  border-width: 0 2.5px 2.5px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.checkbox-row input:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -4px;
 }
 
 .btn {
   min-height: 48px;
+  min-width: 48px;
+  max-width: 100%;
   padding: 10px 16px;
   border-radius: 10px;
   border: none;
@@ -221,6 +291,8 @@ body {
   color: #ffffff;
   font-weight: 700;
   font-size: 0.95rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -252,6 +324,7 @@ body {
   padding: 12px;
   margin-bottom: 10px;
   background: #fcfdfb;
+  overflow-wrap: anywhere;
 }
 
 .mono {
@@ -260,12 +333,37 @@ body {
   background: var(--surface-muted);
   padding: 10px;
   border-radius: 8px;
+  max-width: 100%;
   overflow-x: auto;
   white-space: pre-wrap;
   word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .muted {
   color: var(--text-muted);
   font-size: 0.88rem;
+}
+
+@media (max-width: 480px) {
+  .shell {
+    padding: 12px;
+  }
+
+  .topbar {
+    padding: 14px;
+  }
+
+  .tabs {
+    flex-direction: column;
+  }
+
+  .tab-btn {
+    width: 100%;
+    text-align: left;
+  }
+
+  .card {
+    padding: 14px;
+  }
 }
