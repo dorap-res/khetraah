@@ -7,5 +7,6 @@ edition.workspace = true
 chrono.workspace = true
 khetraah-contracts = { path = "../contracts" }
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 uuid.workspace = true

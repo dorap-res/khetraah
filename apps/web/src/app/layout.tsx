@@ -5,7 +5,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "KhetRaah · Harvest Ledger PWA",
   description:
-    "Deterministic form-first farm work intake, lean FPO-hosted ops desk, and dual-acknowledged cash settlement.",
+    "Deterministic form-first farm work intake, lean FPO-hosted ops desk, staged compliance gates, and dual-acknowledged cash settlement.",
   manifest: "/manifest.json",
 };
 
@@ -17,9 +17,9 @@ export const viewport: Viewport = {
 
 export default function RootLayout({
   children,
-}: {
+}: Readonly<{
   children: React.ReactNode;
-}) {
+}>) {
   return (
     <html lang="en">
       <body>

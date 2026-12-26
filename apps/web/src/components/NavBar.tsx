@@ -9,6 +9,7 @@ export function NavBar() {
     { href: "/", label: "Farmer Intake" },
     { href: "/ops", label: "FPO Ops Desk" },
     { href: "/telemetry", label: "Unit Economics" },
+    { href: "/compliance", label: "Compliance Gates" },
   ];
 
   return (

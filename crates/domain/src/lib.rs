@@ -1,27 +1,20 @@
+pub mod compliance;
+pub mod error;
+pub mod finance;
+pub mod labour;
+pub mod privacy;
+
+pub use crate::error::DomainError;
+
 use chrono::{DateTime, Utc};
 use khetraah_contracts::*;
+use serde_json::json;
 use std::collections::HashMap;
-use thiserror::Error;
 use uuid::Uuid;
 
-#[derive(Debug, Error, PartialEq, Eq)]
-pub enum DomainError {
-    #[error("validation error: {0}")]
-    Validation(String),
-    #[error("authorization / guardrail violation: {0}")]
-    GuardrailViolation(String),
-    #[error("AI invocation denied: {0}")]
-    AiGateDenied(String),
-    #[error("session AI cost cap exceeded: requested {requested_paise} paise, remaining {remaining_paise} paise")]
-    SessionBudgetExceeded {
-        requested_paise: Paise,
-        remaining_paise: Paise,
-    },
-    #[error("conflict: {0}")]
-    Conflict(String),
-    #[error("not found: {0}")]
-    NotFound(String),
-}
+use crate::compliance::{ComplianceRegistry, DEFAULT_PILOT_REGION};
+use crate::labour::LabourEngine;
+use crate::privacy::PrivacyEngine;
 
 // ---------------------------------------------------------------------------
 // Deterministic Form-First Intake (Requirement 1)
@@ -53,12 +46,18 @@ pub fn format_hectares_from_centi_acres(area_acres_centi: u32) -> String {
 }
 
 /// Deterministic quote calculation in integer paise (no floating-point arithmetic, zero AI).
-pub fn calculate_deterministic_quote(req: &StructuredIntakeRequest) -> Result<QuoteBreakdown, DomainError> {
+pub fn calculate_deterministic_quote(
+    req: &StructuredIntakeRequest,
+) -> Result<QuoteBreakdown, DomainError> {
     if req.quantity == 0 {
-        return Err(DomainError::Validation("quantity must be at least 1".into()));
+        return Err(DomainError::Validation(
+            "quantity must be at least 1".into(),
+        ));
     }
     if req.area_acres_centi == 0 {
-        return Err(DomainError::Validation("area must be greater than zero".into()));
+        return Err(DomainError::Validation(
+            "area must be greater than zero".into(),
+        ));
     }
     if req.latest_finish <= req.preferred_window_start {
         return Err(DomainError::Validation(
@@ -76,28 +75,40 @@ pub fn calculate_deterministic_quote(req: &StructuredIntakeRequest) -> Result<Qu
         Paise,
         PriceType,
     ) = match req.service_kind {
-            ServiceKind::Machinery => {
-                let op = req.operation.to_uppercase();
-                let rate = match op.as_str() {
-                    "ROTAVATOR" => 102_500,   // INR 1,025 / hour (matches KR-001 golden fixture)
-                    "CULTIVATOR" => 85_000,   // INR 850 / hour
-                    "SEED_DRILL" => 95_000,   // INR 950 / hour
-                    "HARVESTER" => 180_000,   // INR 1,800 / hour
-                    _ => 100_000,             // INR 1,000 / hour standard
-                };
-                ("Equipment + operator", rate, 30_000, 5_000, PriceType::Estimate)
-            }
-            ServiceKind::Labour => {
-                let op = req.operation.to_uppercase();
-                let rate = match op.as_str() {
-                    "MANUAL_CLEANUP" => 50_000, // INR 500 / worker-day (matches KR-001 golden fixture)
-                    "WEEDING" => 45_000,        // INR 450 / worker-day
-                    "HARVEST_CREW" => 55_000,   // INR 550 / worker-day
-                    _ => 50_000,
-                };
-                ("Crew wage (protected)", rate, 20_000, 4_000, PriceType::Fixed)
-            }
-        };
+        ServiceKind::Machinery => {
+            let op = req.operation.to_uppercase();
+            let rate = match op.as_str() {
+                "ROTAVATOR" => 102_500, // INR 1,025 / hour (matches KR-001 golden fixture)
+                "CULTIVATOR" => 85_000, // INR 850 / hour
+                "SEED_DRILL" => 95_000, // INR 950 / hour
+                "HARVESTER" => 180_000, // INR 1,800 / hour
+                _ => 100_000,           // INR 1,000 / hour standard
+            };
+            (
+                "Equipment + operator",
+                rate,
+                30_000,
+                5_000,
+                PriceType::Estimate,
+            )
+        }
+        ServiceKind::Labour => {
+            let op = req.operation.to_uppercase();
+            let rate = match op.as_str() {
+                "MANUAL_CLEANUP" => 50_000, // INR 500 / worker-day (matches KR-001 golden fixture)
+                "WEEDING" => 45_000,        // INR 450 / worker-day
+                "HARVEST_CREW" => 55_000,   // INR 550 / worker-day
+                _ => 50_000,
+            };
+            (
+                "Crew wage (protected)",
+                rate,
+                20_000,
+                4_000,
+                PriceType::Fixed,
+            )
+        }
+    };
 
     let subtotal_paise = rate_paise
         .checked_mul(req.quantity as i64)
@@ -149,14 +160,24 @@ pub fn build_structured_work_request(
     now: DateTime<Utc>,
 ) -> Result<WorkRequestRecord, DomainError> {
     if req.idempotency_key.trim().is_empty() {
-        return Err(DomainError::Validation("idempotency_key is required".into()));
+        return Err(DomainError::Validation(
+            "idempotency_key is required".into(),
+        ));
     }
     let quote = calculate_deterministic_quote(req)?;
     let (intake_channel, state, farmer_confirmed) = if req.assisted_by_fpo_id.is_some() {
         // ID-02: FPO-assisted drafts ALWAYS require explicit farmer confirmation.
-        (IntakeChannel::FpoAssisted, WorkOrderState::AwaitingFarmer, false)
+        (
+            IntakeChannel::FpoAssisted,
+            WorkOrderState::AwaitingFarmer,
+            false,
+        )
     } else {
-        (IntakeChannel::DeterministicForm, WorkOrderState::AwaitingProvider, true)
+        (
+            IntakeChannel::DeterministicForm,
+            WorkOrderState::AwaitingProvider,
+            true,
+        )
     };
 
     Ok(WorkRequestRecord {
@@ -203,7 +224,10 @@ impl SessionAiBudgetTracker {
         }
     }
 
-    pub fn evaluate_and_charge(&mut self, req: &AiGateRequest) -> Result<AiGateResponse, DomainError> {
+    pub fn evaluate_and_charge(
+        &mut self,
+        req: &AiGateRequest,
+    ) -> Result<AiGateResponse, DomainError> {
         let explicit_action = req.explicit_action.ok_or_else(|| {
             DomainError::AiGateDenied(
                 "AI/STT/TTS/OCR requires an explicit user action (TAP_SPEAK, UPLOAD_SOIL_CARD, or UPLOAD_SEED_PACK); structured forms must bypass AI".into(),
@@ -212,8 +236,14 @@ impl SessionAiBudgetTracker {
 
         // Enforce service-to-action alignment
         match (explicit_action, req.service_kind) {
-            (ExplicitAiAction::TapSpeak, AiServiceKind::SarvamStt | AiServiceKind::SarvamTts | AiServiceKind::SarvamLlm) => {}
-            (ExplicitAiAction::UploadSoilCard | ExplicitAiAction::UploadSeedPack, AiServiceKind::DocumentAiOcr | AiServiceKind::SarvamLlm) => {}
+            (
+                ExplicitAiAction::TapSpeak,
+                AiServiceKind::SarvamStt | AiServiceKind::SarvamTts | AiServiceKind::SarvamLlm,
+            ) => {}
+            (
+                ExplicitAiAction::UploadSoilCard | ExplicitAiAction::UploadSeedPack,
+                AiServiceKind::DocumentAiOcr | AiServiceKind::SarvamLlm,
+            ) => {}
             _ => {
                 return Err(DomainError::AiGateDenied(format!(
                     "service {:?} is not permitted for explicit action {:?}",
@@ -223,7 +253,9 @@ impl SessionAiBudgetTracker {
         }
 
         if req.estimated_cost_paise < 0 {
-            return Err(DomainError::Validation("estimated_cost_paise must be non-negative".into()));
+            return Err(DomainError::Validation(
+                "estimated_cost_paise must be non-negative".into(),
+            ));
         }
 
         let max_tools = if req.multi_intent {
@@ -259,7 +291,9 @@ impl SessionAiBudgetTracker {
 
         entry.spent_paise += req.estimated_cost_paise;
         entry.remaining_paise = entry.cap_paise - entry.spent_paise;
-        entry.tool_calls_used = entry.tool_calls_used.saturating_add(req.requested_tool_calls);
+        entry.tool_calls_used = entry
+            .tool_calls_used
+            .saturating_add(req.requested_tool_calls);
 
         let readback_summary = match explicit_action {
             ExplicitAiAction::TapSpeak => format!(
@@ -319,7 +353,8 @@ pub fn validate_fpo_assisted_draft(
     }
     if req.request_farmer_finance_history {
         return Err(DomainError::GuardrailViolation(
-            "ID-02 violation: FPO field associates cannot view unpermitted farmer financial data".into(),
+            "ID-02 violation: FPO field associates cannot view unpermitted farmer financial data"
+                .into(),
         ));
     }
     if req.includes_farmer_credential {
@@ -407,19 +442,25 @@ pub fn build_lean_fpo_cost_model(
 pub fn verify_journal_balanced(entry: &LedgerJournalEntry) -> Result<(), DomainError> {
     if entry.funds_held_by_platform {
         return Err(DomainError::GuardrailViolation(
-            "PRD L307 violation: platform cannot hold user funds or operate an unlicensed wallet".into(),
+            "PRD L307 violation: platform cannot hold user funds or operate an unlicensed wallet"
+                .into(),
         ));
     }
     let mut debit_sum: Paise = 0;
     let mut credit_sum: Paise = 0;
     for line in &entry.lines {
         if line.debit_paise < 0 || line.credit_paise < 0 {
-            return Err(DomainError::Validation("ledger amounts must be non-negative".into()));
+            return Err(DomainError::Validation(
+                "ledger amounts must be non-negative".into(),
+            ));
         }
         debit_sum += line.debit_paise;
         credit_sum += line.credit_paise;
     }
-    if debit_sum != credit_sum || debit_sum != entry.total_debit_paise || credit_sum != entry.total_credit_paise {
+    if debit_sum != credit_sum
+        || debit_sum != entry.total_debit_paise
+        || credit_sum != entry.total_credit_paise
+    {
         return Err(DomainError::Conflict(format!(
             "unbalanced ledger journal: debit={debit_sum}, credit={credit_sum}"
         )));
@@ -436,15 +477,20 @@ pub fn apply_cash_acknowledgement(
     now: DateTime<Utc>,
 ) -> Result<CashSettlementRecord, DomainError> {
     if req.paid_amount_paise <= 0 {
-        return Err(DomainError::Validation("paid_amount_paise must be positive".into()));
+        return Err(DomainError::Validation(
+            "paid_amount_paise must be positive".into(),
+        ));
     }
     if req.agreed_platform_fee_paise < 0 {
-        return Err(DomainError::Validation("agreed_platform_fee_paise must be non-negative".into()));
+        return Err(DomainError::Validation(
+            "agreed_platform_fee_paise must be non-negative".into(),
+        ));
     }
     // Guardrail: FPO field associate cannot impersonate farmer cash acknowledgement.
     if req.party == SettlementParty::Farmer && req.actor_role == ActorRole::FpoFieldAssociate {
         return Err(DomainError::GuardrailViolation(
-            "ID-02 violation: FPO field associate cannot impersonate farmer cash acknowledgement".into(),
+            "ID-02 violation: FPO field associate cannot impersonate farmer cash acknowledgement"
+                .into(),
         ));
     }
 
@@ -532,13 +578,17 @@ pub fn build_psp_checkout(
     now: DateTime<Utc>,
 ) -> Result<PspCheckoutResponse, DomainError> {
     if req.amount_paise <= 0 {
-        return Err(DomainError::Validation("amount_paise must be positive".into()));
+        return Err(DomainError::Validation(
+            "amount_paise must be positive".into(),
+        ));
     }
     if req.platform_fee_paise < 0 || req.psp_fee_paise < 0 {
         return Err(DomainError::Validation("fees must be non-negative".into()));
     }
     if req.platform_fee_paise > req.amount_paise {
-        return Err(DomainError::Validation("platform fee cannot exceed order amount".into()));
+        return Err(DomainError::Validation(
+            "platform fee cannot exceed order amount".into(),
+        ));
     }
     let provider_net = req.amount_paise - req.platform_fee_paise;
     let lines = vec![
@@ -585,7 +635,7 @@ pub fn build_psp_checkout(
 
     Ok(PspCheckoutResponse {
         work_request_id: req.work_request_id,
-        psp_reference: format!("psp_sandbox_{}", &req.idempotency_key),
+        psp_reference: format!("psp_sandbox_{}", req.idempotency_key),
         status: "SETTLEMENT_INITIATED_BY_PSP".to_string(),
         amount_paise: req.amount_paise,
         psp_fee_paise: req.psp_fee_paise,
@@ -606,7 +656,10 @@ pub fn generate_periodic_provider_invoices(
     let mut by_provider: HashMap<String, Vec<&CashSettlementRecord>> = HashMap::new();
     for s in settlements {
         if s.cluster_id == cluster_id && s.status == CashSettlementStatus::ReconciledCash {
-            by_provider.entry(s.provider_id.clone()).or_default().push(s);
+            by_provider
+                .entry(s.provider_id.clone())
+                .or_default()
+                .push(s);
         }
     }
 
@@ -735,35 +788,25 @@ pub fn compute_cluster_telemetry(
     };
 
     let settled_total = cash_settled_orders + psp_settled_orders;
-    let cash_share_percent_x100 = if settled_total > 0 {
-        (cash_settled_orders * 10_000) / settled_total
-    } else {
-        0
-    };
+    let cash_share_percent_x100 = (cash_settled_orders * 10_000)
+        .checked_div(settled_total)
+        .unwrap_or(0);
 
-    let voice_fallback_rate_percent_x100 = if completed_orders > 0 {
-        (voice_fallback_orders * 10_000) / completed_orders
-    } else {
-        0
-    };
+    let voice_fallback_rate_percent_x100 = (voice_fallback_orders * 10_000)
+        .checked_div(completed_orders)
+        .unwrap_or(0);
 
-    let avg_support_minutes_per_case_x100 = if support_cases > 0 {
-        (total_support_minutes * 100) / support_cases
-    } else {
-        0
-    };
+    let avg_support_minutes_per_case_x100 = (total_support_minutes * 100)
+        .checked_div(support_cases)
+        .unwrap_or(0);
 
-    let voice_critical_slot_accuracy_percent_x100 = if slots_total > 0 {
-        (slots_correct * 10_000) / slots_total
-    } else {
-        10_000 // no voice errors recorded yet
-    };
+    let voice_critical_slot_accuracy_percent_x100 = (slots_correct * 10_000)
+        .checked_div(slots_total)
+        .unwrap_or(10_000); // no voice errors recorded yet
 
-    let complaint_sla_ack_percent_x100 = if support_cases > 0 {
-        (support_cases_within_sla * 10_000) / support_cases
-    } else {
-        10_000
-    };
+    let complaint_sla_ack_percent_x100 = (support_cases_within_sla * 10_000)
+        .checked_div(support_cases)
+        .unwrap_or(10_000);
 
     let contribution_before_fixed_paise = total_revenue_paise - total_variable_cost_paise;
     let fixed_cluster_cost_paise = cost_model.total_fixed_cluster_cost_paise;
@@ -804,6 +847,188 @@ pub fn compute_cluster_telemetry(
         net_cluster_margin_paise,
         g5_economics_gate_passed,
         cost_model,
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct CompliancePlatform {
+    pub registry: ComplianceRegistry,
+    pub privacy: PrivacyEngine,
+    pub labour: LabourEngine,
+    pub audit_log: Vec<AuditEvent>,
+}
+
+impl CompliancePlatform {
+    pub fn new_pilot_staged(now: DateTime<Utc>) -> Self {
+        let registry = ComplianceRegistry::pilot_non_lending_staged(now);
+        let mut privacy = PrivacyEngine::new(PrivacyEngine::default_policy(now));
+        let mut labour = LabourEngine::default();
+
+        // Seed one synthetic verified pilot crew for Khed FPO pilot exploration.
+        let _ = labour.onboard_crew(
+            &registry,
+            khetraah_contracts::OnboardCrewRequest {
+                actor_id: "fpo_ops_khed".to_string(),
+                crew_name: "Khed Verified Harvest Crew A".to_string(),
+                region: DEFAULT_PILOT_REGION.to_string(),
+                capacity: 6,
+                wage_paise: 50_000,
+                statutory_min_wage_paise: 45_000,
+                all_workers_adult_verified: true,
+                continuous_location_surveillance: false,
+                accepted_labour_terms_version: "COUNSEL-LAB-2026-01".to_string(),
+            },
+            now,
+        );
+
+        // Seed synthetic pilot farmer artifacts so deletion & legal hold propagation can be exercised.
+        privacy.store_artifact(StoredArtifact {
+            artifact_id: "media_voice_001".to_string(),
+            subject_id: "farmer_pilot_001".to_string(),
+            kind: StoredArtifactKind::RawMedia,
+            resource_scope: "voice_recordings".to_string(),
+            created_at: now,
+        });
+        privacy.store_artifact(StoredArtifact {
+            artifact_id: "draft_plan_001".to_string(),
+            subject_id: "farmer_pilot_001".to_string(),
+            kind: StoredArtifactKind::UnverifiedDraft,
+            resource_scope: "unverified_drafts".to_string(),
+            created_at: now,
+        });
+        privacy.store_artifact(StoredArtifact {
+            artifact_id: "transcript_001".to_string(),
+            subject_id: "farmer_pilot_001".to_string(),
+            kind: StoredArtifactKind::Transcript,
+            resource_scope: "dispute_case_001".to_string(),
+            created_at: now,
+        });
+
+        Self {
+            registry,
+            privacy,
+            labour,
+            audit_log: Vec::new(),
+        }
+    }
+
+    pub fn new_empty_fail_closed(now: DateTime<Utc>) -> Self {
+        Self {
+            registry: ComplianceRegistry::empty_fail_closed(),
+            privacy: PrivacyEngine::new(PrivacyEngine::default_policy(now)),
+            labour: LabourEngine::default(),
+            audit_log: Vec::new(),
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_audit(
+        &mut self,
+        now: DateTime<Utc>,
+        actor_id: impl Into<String>,
+        action: impl Into<String>,
+        resource_type: impl Into<String>,
+        resource_id: impl Into<String>,
+        outcome: impl Into<String>,
+        reason: impl Into<String>,
+        metadata: serde_json::Value,
+    ) -> AuditEvent {
+        let evt = AuditEvent {
+            event_id: Uuid::new_v4(),
+            occurred_at: now,
+            actor_id: actor_id.into(),
+            action: action.into(),
+            resource_type: resource_type.into(),
+            resource_id: resource_id.into(),
+            outcome: outcome.into(),
+            reason: reason.into(),
+            metadata,
+        };
+        self.audit_log.push(evt.clone());
+        evt
+    }
+
+    pub fn onboard_pilot_farmer(
+        &mut self,
+        req: &OnboardPilotFarmerRequest,
+        now: DateTime<Utc>,
+    ) -> Result<OnboardPilotFarmerResponse, DomainError> {
+        if self.registry.tenant.invite_only && req.invite_code.trim().is_empty() {
+            return Err(DomainError::Validation(
+                "An FPO invitation code is required for invite-only pilot onboarding.".to_string(),
+            ));
+        }
+        if !req.dpdp_notice_acknowledged || !req.labour_terms_acknowledged {
+            return Err(DomainError::Validation(
+                "Farmer must acknowledge counsel-reviewed DPDP privacy notice and labour platform terms."
+                    .to_string(),
+            ));
+        }
+
+        let (dpdp_ref, labour_ref, sarvam_ref, cloud_ref) =
+            self.registry.check_pilot_onboarding_readiness(now)?;
+
+        self.record_audit(
+            now,
+            &req.farmer_id,
+            "pilot.farmer_onboarded",
+            "FARMER",
+            &req.farmer_id,
+            "ALLOWED",
+            "All pilot DPDP, labour, Sarvam AI DPA, and India Cloud DPA signoffs active",
+            json!({
+                "region": req.region,
+                "channel": req.channel,
+                "dpdp_ref": dpdp_ref,
+                "labour_ref": labour_ref,
+                "sarvam_dpa_ref": sarvam_ref,
+                "cloud_dpa_ref": cloud_ref
+            }),
+        );
+
+        Ok(OnboardPilotFarmerResponse {
+            farmer_id: req.farmer_id.clone(),
+            status: "ONBOARDED_PILOT".to_string(),
+            tenant_brand_name: self.registry.tenant.tenant_brand_name.clone(),
+            dpdp_approval_ref: dpdp_ref,
+            labour_approval_ref: labour_ref,
+            sarvam_dpa_ref: sarvam_ref,
+            cloud_dpa_ref: cloud_ref,
+            onboarded_at: now,
+        })
+    }
+
+    pub fn compliance_snapshot(&self) -> ComplianceSnapshot {
+        let mut approvals: Vec<_> = self.registry.approvals.values().cloned().collect();
+        approvals.sort_by_key(|a| format!("{:?}", a.gate_key));
+
+        let mut partners: Vec<_> = self.registry.partners.values().cloned().collect();
+        partners.sort_by(|a, b| a.partner_id.cmp(&b.partner_id));
+
+        let mut feature_flags: Vec<_> = self.registry.feature_flags.values().cloned().collect();
+        feature_flags.sort_by(|a, b| {
+            format!("{}:{:?}:{:?}", a.key.region, a.key.category, a.key.channel).cmp(&format!(
+                "{}:{:?}:{:?}",
+                b.key.region, b.key.category, b.key.channel
+            ))
+        });
+
+        let active_legal_holds = self
+            .privacy
+            .legal_holds
+            .values()
+            .filter(|h| h.active)
+            .cloned()
+            .collect();
+
+        ComplianceSnapshot {
+            tenant: self.registry.tenant.clone(),
+            retention_policy: self.privacy.retention_policy.clone(),
+            approvals,
+            partners,
+            feature_flags,
+            active_legal_holds,
+        }
     }
 }
 
@@ -961,7 +1186,8 @@ mod tests {
         assert_eq!(journal.total_debit_paise, journal.total_credit_paise);
 
         // Periodic provider invoice saves INR 9 (900 paise) PSP fee
-        let invoices = generate_periodic_provider_invoices("khed-pune-01", "2026-W52", &[state2], now);
+        let invoices =
+            generate_periodic_provider_invoices("khed-pune-01", "2026-W52", &[state2], now);
         assert_eq!(invoices.len(), 1);
         assert_eq!(invoices[0].total_platform_fee_paise, 8_800);
         assert_eq!(invoices[0].psp_fees_saved_paise, 900);
@@ -1084,5 +1310,342 @@ mod tests {
         assert!(summary.variable_cost_reduction_vs_baseline_percent_x100 >= 4_000);
         assert!(summary.net_cluster_margin_paise > 0);
         assert!(summary.g5_economics_gate_passed);
+    }
+
+    #[test]
+    fn empty_registry_fails_closed_for_pilot_and_finance() {
+        let now = Utc::now();
+        let mut platform = CompliancePlatform::new_empty_fail_closed(now);
+
+        let onboard = platform.onboard_pilot_farmer(
+            &OnboardPilotFarmerRequest {
+                farmer_id: "f1".to_string(),
+                region: DEFAULT_PILOT_REGION.to_string(),
+                channel: Channel::Pwa,
+                invite_code: "KHED-001".to_string(),
+                dpdp_notice_acknowledged: true,
+                labour_terms_acknowledged: true,
+            },
+            now,
+        );
+        assert!(matches!(
+            onboard,
+            Err(DomainError::ComplianceGateClosed { .. })
+        ));
+
+        let fin = finance::enforce_live_finance_gate(
+            &platform.registry,
+            &FinanceGateContext {
+                region: DEFAULT_PILOT_REGION.to_string(),
+                channel: Channel::Pwa,
+                partner_id: "demo_regulated_lender".to_string(),
+            },
+            "FIN-04",
+            now,
+        );
+        assert!(matches!(fin, Err(DomainError::FinanceGateClosed { .. })));
+    }
+
+    #[test]
+    fn india_region_alone_without_dpdp_controls_fails_closed() {
+        let now = Utc::now();
+        let mut platform = CompliancePlatform::new_pilot_staged(now);
+        platform
+            .registry
+            .partners
+            .get_mut(compliance::INDIA_CLOUD_PARTNER_ID)
+            .unwrap()
+            .dpdp_controls_validated = false;
+
+        let res = platform.registry.check_pilot_onboarding_readiness(now);
+        assert!(matches!(res, Err(DomainError::ComplianceGateClosed { .. })));
+    }
+
+    #[test]
+    fn cannot_enable_finance_flag_without_rbi_counsel_and_re_contract() {
+        let now = Utc::now();
+        let mut platform = CompliancePlatform::new_pilot_staged(now);
+        let res = platform.registry.set_feature_flag(
+            UpdateFeatureFlagRequest {
+                actor_id: "ops_admin".to_string(),
+                region: DEFAULT_PILOT_REGION.to_string(),
+                category: ServiceCategory::Finance,
+                channel: Channel::Pwa,
+                enabled: true,
+                reason: "Attempting premature launch".to_string(),
+            },
+            now,
+        );
+        assert!(matches!(res, Err(DomainError::FinanceGateClosed { .. })));
+    }
+
+    #[test]
+    fn truthful_finance_fallback_never_submits_and_rejects_credentials() {
+        let now = Utc::now();
+        let est = finance::calculate_hypothetical_estimate(&HypotheticalEstimateRequest {
+            commodity: "WHEAT".to_string(),
+            declared_value_paise: 10_000_000,
+            indicative_ltv_percent: 70,
+            indicative_annual_rate_bps: 1000,
+            tenure_days: 180,
+        })
+        .unwrap();
+        assert!(est.is_hypothetical);
+        assert!(!est.is_live_offer);
+        assert!(!est.outbound_referral_sent);
+        assert_eq!(est.indicative_principal_paise, 7_000_000);
+
+        let receipt = finance::create_manual_handoff_receipt(
+            &ManualHandoffRequest {
+                subject_id: "f1".to_string(),
+                warehouse_receipt_ref: Some("WDRA-2026-009".to_string()),
+                commodity: "WHEAT".to_string(),
+                notes: Some("Will visit district bank branch".to_string()),
+            },
+            now,
+        )
+        .unwrap();
+        assert_eq!(receipt.submission_status, "NOT_SUBMITTED");
+        assert!(!receipt.outbound_referral_sent);
+        assert!(!receipt.lender_approval_claimed);
+
+        let bad = finance::create_manual_handoff_receipt(
+            &ManualHandoffRequest {
+                subject_id: "f1".to_string(),
+                warehouse_receipt_ref: None,
+                commodity: "WHEAT".to_string(),
+                notes: Some("my otp:123456".to_string()),
+            },
+            now,
+        );
+        assert!(matches!(
+            bad,
+            Err(DomainError::ForbiddenCredentialField { .. })
+        ));
+    }
+
+    #[test]
+    fn consent_withdrawal_blocks_sharing_and_deletion_preserves_legal_holds() {
+        let now = Utc::now();
+        let mut platform = CompliancePlatform::new_pilot_staged(now);
+
+        // Update retention window at runtime without redeployment
+        let updated = platform
+            .privacy
+            .update_retention_policy(
+                UpdateRetentionPolicyRequest {
+                    actor_id: "ops_dpo".to_string(),
+                    reason: "Counsel tightened raw audio retention".to_string(),
+                    raw_media_days: 15,
+                    unverified_drafts_days: 30,
+                    transcripts_days: 180,
+                    ai_checkpoint_ttl_hours: 12,
+                    audit_and_financial_days: 2555,
+                },
+                now,
+            )
+            .unwrap();
+        assert_eq!(updated.raw_media_days, 15);
+        assert_eq!(updated.policy_version, 2);
+
+        // Grant then withdraw consent
+        let consent = platform
+            .privacy
+            .grant_consent(
+                GrantConsentRequest {
+                    subject_id: "farmer_pilot_001".to_string(),
+                    actor_id: "farmer_pilot_001".to_string(),
+                    purpose: "LABOUR_BOOKING".to_string(),
+                    recipient: "crew_a".to_string(),
+                    field_scope: vec!["coarse_village".to_string()],
+                    policy_version: "COUNSEL-DPDP-2026-01".to_string(),
+                    locale: "mr-IN".to_string(),
+                    ttl_days: 30,
+                },
+                now,
+            )
+            .unwrap();
+
+        let withdraw = platform
+            .privacy
+            .withdraw_consent(
+                consent.consent_id,
+                WithdrawConsentRequest {
+                    actor_id: "farmer_pilot_001".to_string(),
+                    reason: "No longer want partner sharing".to_string(),
+                },
+                now,
+            )
+            .unwrap();
+        assert!(withdraw.future_sharing_blocked);
+        assert!(!withdraw.external_erasure_promised);
+
+        // Sharing must now be blocked
+        let check = platform.privacy.verify_sharing_consent(
+            consent.consent_id,
+            "farmer_pilot_001",
+            "LABOUR_BOOKING",
+            now,
+        );
+        assert!(matches!(check, Err(DomainError::PrivacyViolation { .. })));
+
+        // Place legal hold on dispute transcript
+        platform
+            .privacy
+            .place_legal_hold(
+                CreateLegalHoldRequest {
+                    actor_id: "ops_legal".to_string(),
+                    subject_id: "farmer_pilot_001".to_string(),
+                    resource_scope: "dispute_case_001".to_string(),
+                    legal_basis: "Active wage dispute evidence".to_string(),
+                    plain_language_explanation:
+                        "Transcript is preserved until your open wage dispute is resolved."
+                            .to_string(),
+                },
+                now,
+            )
+            .unwrap();
+
+        // Execute deletion propagation across object storage, index, and cache
+        let report = platform.privacy.execute_deletion(&DataDeletionRequest {
+            subject_id: "farmer_pilot_001".to_string(),
+            actor_id: "farmer_pilot_001".to_string(),
+            reason: "Farmer requested erasure".to_string(),
+        });
+
+        assert!(report
+            .purged_object_storage_ids
+            .contains(&"media_voice_001".to_string()));
+        assert!(report
+            .purged_object_storage_ids
+            .contains(&"draft_plan_001".to_string()));
+        assert!(report
+            .purged_search_index_ids
+            .contains(&"draft_plan_001".to_string()));
+        assert!(report
+            .purged_cache_ids
+            .contains(&"media_voice_001".to_string()));
+        assert!(report
+            .preserved_under_legal_hold_ids
+            .contains(&"transcript_001".to_string()));
+        assert_eq!(report.active_legal_holds.len(), 1);
+        assert!(!report.external_erasure_promised);
+    }
+
+    #[test]
+    fn labour_gate_enforces_adult_wage_surveillance_and_expiry() {
+        let now = Utc::now();
+        let mut platform = CompliancePlatform::new_pilot_staged(now);
+
+        // Reject under-minimum wage
+        let low_wage = platform.labour.onboard_crew(
+            &platform.registry,
+            OnboardCrewRequest {
+                actor_id: "ops".to_string(),
+                crew_name: "Bad Wage Crew".to_string(),
+                region: DEFAULT_PILOT_REGION.to_string(),
+                capacity: 4,
+                wage_paise: 30_000,
+                statutory_min_wage_paise: 45_000,
+                all_workers_adult_verified: true,
+                continuous_location_surveillance: false,
+                accepted_labour_terms_version: "COUNSEL-LAB-2026-01".to_string(),
+            },
+            now,
+        );
+        assert!(matches!(
+            low_wage,
+            Err(DomainError::LabourComplianceViolation { .. })
+        ));
+
+        // Reject continuous worker location surveillance
+        let surveillance = platform.labour.onboard_crew(
+            &platform.registry,
+            OnboardCrewRequest {
+                actor_id: "ops".to_string(),
+                crew_name: "Tracked Crew".to_string(),
+                region: DEFAULT_PILOT_REGION.to_string(),
+                capacity: 4,
+                wage_paise: 50_000,
+                statutory_min_wage_paise: 45_000,
+                all_workers_adult_verified: true,
+                continuous_location_surveillance: true,
+                accepted_labour_terms_version: "COUNSEL-LAB-2026-01".to_string(),
+            },
+            now,
+        );
+        assert!(matches!(
+            surveillance,
+            Err(DomainError::LabourComplianceViolation { .. })
+        ));
+
+        // Expired counsel signoff blocks onboarding
+        let future = now + Duration::days(365);
+        let expired = platform.labour.onboard_crew(
+            &platform.registry,
+            OnboardCrewRequest {
+                actor_id: "ops".to_string(),
+                crew_name: "Late Crew".to_string(),
+                region: DEFAULT_PILOT_REGION.to_string(),
+                capacity: 4,
+                wage_paise: 50_000,
+                statutory_min_wage_paise: 45_000,
+                all_workers_adult_verified: true,
+                continuous_location_surveillance: false,
+                accepted_labour_terms_version: "COUNSEL-LAB-2026-01".to_string(),
+            },
+            future,
+        );
+        assert!(matches!(
+            expired,
+            Err(DomainError::ComplianceGateClosed { .. })
+        ));
+    }
+
+    #[test]
+    fn tenant_branding_blocks_public_khetraah_without_trademark_clearance() {
+        let now = Utc::now();
+        let mut platform = CompliancePlatform::new_pilot_staged(now);
+
+        let blocked = platform.registry.update_tenant_branding(
+            TenantBrandingConfig {
+                tenant_brand_name: "KhetRaah Official".to_string(),
+                allowed_domain: "khetraah.in".to_string(),
+                invite_only: false,
+                public_store_listing_enabled: true,
+                trademark_clearance_approved: false,
+                pilot_disclaimer: String::new(),
+            },
+            now,
+        );
+        assert!(matches!(
+            blocked,
+            Err(DomainError::ComplianceGateClosed { .. })
+        ));
+    }
+
+    #[test]
+    fn ai_policy_blocks_automated_wage_lending_access_and_external_erasure() {
+        for action in [
+            AiProposedActionKind::AutomatedWageDecision,
+            AiProposedActionKind::AutomatedLendingDecision,
+            AiProposedActionKind::AutomatedAccessDecision,
+            AiProposedActionKind::PromiseExternalErasure,
+        ] {
+            let res = ComplianceRegistry::evaluate_ai_action_policy(&AiActionCheckRequest {
+                actor_model_id: "sarvam-105b".to_string(),
+                action,
+                subject_id: "farmer_001".to_string(),
+            });
+            assert!(matches!(res, Err(DomainError::AiPolicyBlocked { .. })));
+        }
+
+        let allowed = ComplianceRegistry::evaluate_ai_action_policy(&AiActionCheckRequest {
+            actor_model_id: "sarvam-105b".to_string(),
+            action: AiProposedActionKind::CreateTaskDraft,
+            subject_id: "farmer_001".to_string(),
+        })
+        .unwrap();
+        assert!(allowed.allowed && allowed.proposal_only);
     }
 }

@@ -1,28 +1,25 @@
-use khetraah_api::{build_router, Store};
+use khetraah_api::{build_router, AppState};
 use std::net::SocketAddr;
-use std::sync::{Arc, RwLock};
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() {
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "khetraah_api=info,tower_http=info".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::from_default_env().add_directive("info".parse().unwrap()))
         .init();
 
-    let port: u16 = std::env::var("PORT")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(8080);
+    let bind_addr = std::env::var("API_BIND_ADDR").unwrap_or_else(|_| {
+        let port = std::env::var("PORT").unwrap_or_else(|_| "8080".to_string());
+        format!("127.0.0.1:{port}")
+    });
+    let addr: SocketAddr = bind_addr.parse().expect("Invalid API_BIND_ADDR");
 
-    let state = Arc::new(RwLock::new(Store::new_seeded_sandbox()));
+    let state = AppState::new_pilot_staged();
     let app = build_router(state);
 
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
     tracing::info!("KhetRaah Rust API listening on http://{addr}");
-    let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
-    axum::serve(listener, app).await.unwrap();
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .expect("Failed to bind TCP listener");
+    axum::serve(listener, app).await.expect("Server error");
 }
