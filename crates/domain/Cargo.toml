@@ -1,0 +1,12 @@
+[package]
+name = "khetraah-domain"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+khetraah-contracts = { path = "../contracts" }
+serde.workspace = true
+thiserror.workspace = true
+uuid.workspace = true

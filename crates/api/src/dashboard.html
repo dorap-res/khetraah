@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KhetRaah OPS-07 — FPO Cluster Subscriptions &amp; G5 Gate Readiness</title>
+  <style>
+    :root {
+      --paper: #F6F4EA;
+      --surface: #FFFFFF;
+      --field-green: #164C36;
+      --ink: #1B3026;
+      --sage: #E6EFE3;
+      --muted: #52675A;
+      --outline: #CBD8C9;
+      --amber-fg: #94520A;
+      --amber-bg: #FFF1D7;
+      --red-fg: #A52E23;
+      --red-bg: #FBE9E4;
+      --info-fg: #165C73;
+      --info-bg: #E4F3F4;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      line-height: 1.45;
+    }
+    header {
+      background: var(--field-green);
+      color: #FFFFFF;
+      padding: 18px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    header .sub {
+      font-size: 0.875rem;
+      opacity: 0.9;
+    }
+    .badge-id02 {
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    .cluster-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .tab-btn {
+      min-height: 44px;
+      padding: 8px 16px;
+      border-radius: 10px;
+      border: 1.5px solid var(--outline);
+      background: var(--surface);
+      color: var(--ink);
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--field-green);
+      color: #FFFFFF;
+      border-color: var(--field-green);
+    }
+    .banner {
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      border: 1.5px solid;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .banner.ready {
+      background: var(--sage);
+      border-color: var(--field-green);
+      color: var(--field-green);
+    }
+    .banner.blocked {
+      background: var(--red-bg);
+      border-color: var(--red-fg);
+      color: var(--red-fg);
+    }
+    .banner h2 {
+      margin: 0 0 4px;
+      font-size: 1.1rem;
+    }
+    .banner ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+      font-size: 0.88rem;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--outline);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .kpi-label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .kpi-value {
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin: 6px 0 4px;
+      color: var(--ink);
+    }
+    .kpi-value.positive { color: var(--field-green); }
+    .kpi-value.negative { color: var(--red-fg); }
+    .kpi-note {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    h3 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+      color: var(--ink);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 8px;
+      border-bottom: 1px solid var(--outline);
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.8rem;
+    }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .pill {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+    }
+    .pill.pass { background: var(--sage); color: var(--field-green); }
+    .pill.warn { background: var(--amber-bg); color: var(--amber-fg); }
+    .pill.fail { background: var(--red-bg); color: var(--red-fg); }
+    .pill.info { background: var(--info-bg); color: var(--info-fg); }
+    .guardrail-box {
+      background: var(--info-bg);
+      color: var(--info-fg);
+      border: 1px solid #B3DCE0;
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.85rem;
+      margin-top: 12px;
+    }
+    .footer-note {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 16px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>KhetRaah OPS-07 · FPO Cluster Economics &amp; G5 Gate</h1>
+      <div class="sub">Harvest Ledger · Integer-Paise Telemetry · Deterministic Pre-Qualification</div>
+    </div>
+    <div class="badge-id02">ID-02 Scoped Access · Aggregated Metrics Only · No PII Export</div>
+  </header>
+
+  <main>
+    <div class="toolbar">
+      <div class="cluster-tabs" id="clusterTabs"></div>
+      <div class="pill info" id="villageMeta">Loading cluster...</div>
+    </div>
+
+    <div id="gateBanner" class="banner ready">
+      <div>
+        <h2 id="gateHeadline">Loading G5 readiness...</h2>
+        <div id="gateSub"></div>
+        <ul id="blockingList"></ul>
+      </div>
+      <div id="gateStatusPill" class="pill pass">CHECKING</div>
+    </div>
+
+    <section class="kpi-grid" id="kpiGrid"></section>
+
+    <section class="two-col">
+      <div class="card">
+        <h3>FPO B2B Subscription Contracts (Separate from GMV &amp; Provider Fees)</h3>
+        <div id="subscriptionContent"></div>
+        <div class="guardrail-box">
+          <strong>Policy Guardrails:</strong> Written signed FPO contracts required before counting toward G5 break-even.
+          Marketplace GMV and disbursed lender credit are reported separately and <strong>never</strong> counted as platform revenue.
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Published G5 Denominators &amp; Pre-Qualification Savings</h3>
+        <div id="denominatorsContent"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h3>PRD Section 13.3 Contribution by Service Category (Integer Paise Ledger)</h3>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th class="num">Completed</th>
+              <th class="num">Failed (Eligible)</th>
+              <th class="num">Pre-Qual Rejected</th>
+              <th class="num">GMV (Non-Rev)</th>
+              <th class="num">Fee Revenue</th>
+              <th class="num">Variable Cost</th>
+              <th class="num">Contribution</th>
+            </tr>
+          </thead>
+          <tbody id="categoryTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="footer-note">
+      Synthetic sandbox telemetry for verification. Provider-paid fees are contractual and transparent (never hidden in worker wages or farmer prices). Core farmer conversation, account, soil explanation, and seed review remain free.
+    </div>
+  </main>
+
+  <script>
+    function fmtInr(paise) {
+      const sign = paise < 0 ? '-' : '';
+      const abs = Math.abs(paise);
+      const rupees = Math.floor(abs / 100);
+      const rem = abs % 100;
+      const formatted = rupees.toLocaleString('en-IN');
+      return rem === 0 ? `${sign}INR ${formatted}` : `${sign}INR ${formatted}.${String(rem).padStart(2, '0')}`;
+    }
+
+    function fmtBps(bps) {
+      return `${(bps / 100).toFixed(2)}%`;
+    }
+
+    let clusters = [];
+    let selectedClusterId = null;
+
+    async function loadClusters() {
+      const res = await fetch('/api/v1/clusters');
+      clusters = await res.json();
+      // Default to anchor cluster first if present
+      clusters.sort((a, b) => b.villages.length - a.villages.length);
+      const tabs = document.getElementById('clusterTabs');
+      tabs.innerHTML = '';
+      for (const c of clusters) {
+        const btn = document.createElement('button');
+        btn.className = 'tab-btn';
+        btn.textContent = `${c.cluster_code} (${c.villages.length} villages)`;
+        btn.dataset.id = c.zone_id;
+        btn.onclick = () => selectCluster(c.zone_id);
+        tabs.appendChild(btn);
+      }
+      if (clusters.length > 0) {
+        const urlParams = new URLSearchParams(window.location.search);
+        const requested = urlParams.get('cluster');
+        const initial = clusters.find(c => c.cluster_code === requested) || clusters[0];
+        await selectCluster(initial.zone_id);
+      }
+    }
+
+    async function selectCluster(zoneId) {
+      selectedClusterId = zoneId;
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.id === zoneId);
+      });
+
+      const res = await fetch(`/api/v1/ops/fpo/clusters/${zoneId}/dashboard?season_code=RABI-2026`);
+      const data = await res.json();
+      renderDashboard(data);
+    }
+
+    function renderDashboard(data) {
+      const { cluster, subscriptions, g5_readiness: r } = data;
+      document.getElementById('villageMeta').textContent =
+        `${cluster.roster.fpo_name} · ${cluster.villages.length} contiguous villages · ${r.season_code}`;
+
+      const banner = document.getElementById('gateBanner');
+      banner.className = `banner ${r.g5_expansion_allowed ? 'ready' : 'blocked'}`;
+      document.getElementById('gateHeadline').textContent = r.g5_expansion_allowed
+        ? `G5 Cohort Expansion READY — ${cluster.name}`
+        : `G5 Cohort Expansion BLOCKED by Policy — ${cluster.name}`;
+      document.getElementById('gateSub').textContent = r.g5_expansion_allowed
+        ? 'Positive seasonal net margin, <5% failed-request direct cost, and >=50% fixed overhead covered by signed FPO contract.'
+        : 'Expansion to 200–500 farmers is automatically blocked until all margin and contract thresholds pass.';
+      const pill = document.getElementById('gateStatusPill');
+      pill.className = `pill ${r.g5_expansion_allowed ? 'pass' : 'fail'}`;
+      pill.textContent = r.g5_expansion_allowed ? 'G5 APPROVED' : 'G5 BLOCKED';
+
+      const list = document.getElementById('blockingList');
+      list.innerHTML = '';
+      for (const reason of r.blocking_reasons) {
+        const li = document.createElement('li');
+        li.textContent = reason;
+        list.appendChild(li);
+      }
+
+      const kpis = [
+        {
+          label: 'Net Seasonal Margin',
+          val: fmtInr(r.net_seasonal_margin_paise),
+          cls: r.net_seasonal_margin_paise > 0 ? 'positive' : 'negative',
+          note: `Fixed overhead: ${fmtInr(r.fixed_cluster_overhead_paise)}`
+        },
+        {
+          label: 'Platform Revenue (Ex-GMV)',
+          val: fmtInr(r.total_platform_revenue_paise),
+          cls: '',
+          note: `Fees ${fmtInr(r.gross_fee_revenue_paise)} + Signed FPO ${fmtInr(r.signed_fpo_subscription_revenue_paise)}`
+        },
+        {
+          label: 'Failed-Request Cost Share',
+          val: fmtBps(r.failed_request_cost_share_bps),
+          cls: r.failed_request_cost_share_bps < 500 ? 'positive' : 'negative',
+          note: `Target < 5.00% · Direct cost ${fmtInr(r.failed_request_direct_cost_paise)}`
+        },
+        {
+          label: 'FPO Overhead Coverage',
+          val: fmtBps(r.fpo_subscription_overhead_coverage_bps),
+          cls: r.fpo_subscription_overhead_coverage_bps >= 5000 ? 'positive' : 'negative',
+          note: `Target >= 50.00% · Signed contracts only`
+        },
+        {
+          label: 'Completed GMV (Non-Rev)',
+          val: fmtInr(r.completed_gmv_paise),
+          cls: '',
+          note: `${r.denominators.completed_jobs} verified completed orders`
+        }
+      ];
+      document.getElementById('kpiGrid').innerHTML = kpis.map(k => `
+        <div class="card">
+          <div class="kpi-label">${k.label}</div>
+          <div class="kpi-value ${k.cls}">${k.val}</div>
+          <div class="kpi-note">${k.note}</div>
+        </div>
+      `).join('');
+
+      const subEl = document.getElementById('subscriptionContent');
+      if (subscriptions.length === 0) {
+        subEl.innerHTML = `<p style="color:var(--red-fg);font-weight:600;margin:0;">No signed FPO operational subscription contract on file for ${r.season_code}.</p>`;
+      } else {
+        subEl.innerHTML = `<table>
+          <thead><tr><th>FPO / Ref</th><th>Status</th><th>Billing</th><th class="num">Seasonal Fee</th></tr></thead>
+          <tbody>
+            ${subscriptions.map(s => `
+              <tr>
+                <td><strong>${s.fpo_name}</strong><br><span style="color:var(--muted);font-size:0.78rem;">${s.signed_contract_ref || 'Unsigned pilot'}</span></td>
+                <td><span class="pill ${s.written_contract_signed ? 'pass' : 'warn'}">${s.contract_status}</span></td>
+                <td>${s.billing_status}</td>
+                <td class="num"><strong>${fmtInr(s.contracted_seasonal_fee_paise)}</strong></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>`;
+      }
+
+      const d = r.denominators;
+      const savedPaise = d.ineligible_prequalified_out_requests * 1300;
+      const ineligibleReasons = Object.entries(d.ineligible_by_reason)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join(', ') || 'None';
+      document.getElementById('denominatorsContent').innerHTML = `
+        <table>
+          <tbody>
+            <tr><td>Total Requests</td><td class="num"><strong>${d.total_requests}</strong></td></tr>
+            <tr><td>Eligible Requests</td><td class="num">${d.eligible_requests}</td></tr>
+            <tr><td>Completed Jobs</td><td class="num">${d.completed_jobs}</td></tr>
+            <tr><td>Failed Eligible Requests</td><td class="num">${d.failed_eligible_requests}</td></tr>
+            <tr><td>Ineligible (Pre-Qualified Out at 0 Paise)</td><td class="num"><strong>${d.ineligible_prequalified_out_requests}</strong></td></tr>
+            <tr><td>Excluded Requests</td><td class="num">${d.excluded_requests}</td></tr>
+            <tr><td>Direct AI + Support Cost Avoided (INR 13/req)</td><td class="num" style="color:var(--field-green);font-weight:700;">${fmtInr(savedPaise)}</td></tr>
+          </tbody>
+        </table>
+        <div class="kpi-note" style="margin-top:8px;">Ineligible breakdown: ${ineligibleReasons}</div>
+      `;
+
+      const tbody = document.getElementById('categoryTableBody');
+      tbody.innerHTML = Object.entries(r.by_category).map(([cat, m]) => `
+        <tr>
+          <td><strong>${cat}</strong></td>
+          <td class="num">${m.completed_jobs}</td>
+          <td class="num">${m.failed_eligible_requests}</td>
+          <td class="num">${m.ineligible_requests}</td>
+          <td class="num">${fmtInr(m.completed_gmv_paise)}</td>
+          <td class="num">${fmtInr(m.gross_fee_revenue_paise)}</td>
+          <td class="num">${fmtInr(m.variable_cost_paise)}</td>
+          <td class="num" style="font-weight:700;color:${m.contribution_before_fixed_paise >= 0 ? 'var(--field-green)' : 'var(--red-fg)'};">${fmtInr(m.contribution_before_fixed_paise)}</td>
+        </tr>
+      `).join('');
+    }
+
+    loadClusters();
+  </script>
+</body>
+</html>
