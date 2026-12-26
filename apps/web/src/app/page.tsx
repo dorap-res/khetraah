@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ComplianceTabPanel,
   ComplianceTabs,
@@ -13,50 +13,18 @@ import {
   type ConfirmActionDetail,
 } from "@/components/ConfirmActionDialog";
 import { ConsentGate } from "@/components/ConsentGate";
+import { FieldError, getFieldErrorProps } from "@/components/FieldError";
 import { RecordSummaryCard, type RecordSummaryCardProps } from "@/components/RecordSummaryCard";
 import { StatusBadge } from "@/components/StatusBadge";
-import { TrustBanner } from "@/components/TrustBanner";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { LiveFeedbackRegion, useFeedbackAnnouncer } from "@/components/LiveFeedback";
+import {
+  apiGet,
+  apiMutate,
+  generateIdempotencyKey,
+} from "@/lib/apiClient";
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8080";
 const PILOT_FARMER_ID = "farmer_pilot_001";
-
-interface JsonResponse<T> {
-  ok: boolean;
-  status: number;
-  data: T | null;
-}
-
-async function readJsonSafe(res: Response): Promise<Record<string, unknown> | null> {
-  try {
-    return (await res.json()) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
-
-async function requestJson<T = Record<string, unknown>>(
-  path: string,
-  body: Record<string, unknown>,
-  options: { method?: "POST" | "PUT"; parseJson?: boolean } = {}
-): Promise<JsonResponse<T>> {
-  const { method = "POST", parseJson = true } = options;
-  const res = await fetch(`${API_BASE}${path}`, {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  const data = parseJson || !res.ok ? ((await readJsonSafe(res)) as T | null) : null;
-  return { ok: res.ok, status: res.status, data };
-}
-
-function getErrorDetail(data: { detail?: unknown } | null, fallback: string): string {
-  return typeof data?.detail === "string" && data.detail.trim().length > 0
-    ? data.detail
-    : fallback;
-}
 
 const inrFormatter = new Intl.NumberFormat("en-IN", {
   style: "currency",
@@ -201,10 +169,15 @@ export default function PilotHomePage() {
   const [consents, setConsents] = useState<ConsentRecord[]>([]);
   const [checklist, setChecklist] = useState<ChecklistResponse | null>(null);
   const [audit, setAudit] = useState<AuditEvent[]>([]);
-  const { status, error, announceStatus, announceError } = useFeedbackAnnouncer();
+  const { status, error, announceStatus, announceError, clearFeedback } =
+    useFeedbackAnnouncer();
   const [pendingConfirmation, setPendingConfirmation] =
     useState<PendingConfirmation | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
+  const [isLoadingData, setIsLoadingData] = useState(true);
+  const [pendingActions, setPendingActions] = useState<Record<string, boolean>>({});
+  const activeLocksRef = useRef<Set<string>>(new Set());
+  const retryKeysRef = useRef<Map<string, string>>(new Map());
 
   // Farmer booking & grievance state
   const [dpdpAck, setDpdpAck] = useState(false);
@@ -214,7 +187,9 @@ export default function PilotHomePage() {
     labour?: string;
   }>({});
   const [workersCount, setWorkersCount] = useState(4);
+  const [workersError, setWorkersError] = useState<string | null>(null);
   const [grievanceText, setGrievanceText] = useState("");
+  const [grievanceError, setGrievanceError] = useState<string | null>(null);
   const [bookingRecord, setBookingRecord] = useState<RecordSummaryCardProps | null>(null);
 
   // Finance fallback state
@@ -231,31 +206,86 @@ export default function PilotHomePage() {
   const [rawMediaDays, setRawMediaDays] = useState(30);
   const [draftsDays, setDraftsDays] = useState(30);
   const [transcriptsDays, setTranscriptsDays] = useState(180);
+  const [retentionErrors, setRetentionErrors] = useState<{
+    rawMedia?: string;
+    drafts?: string;
+    transcripts?: string;
+  }>({});
 
   const { isOffline, reportApiSuccess, reportApiFailure } = useOnlineStatus();
+
+  function isActionPending(actionKey: string): boolean {
+    return Boolean(pendingActions[actionKey]);
+  }
+
+  function getOrCreateIdempotencyKey(actionKey: string): string {
+    let existing = retryKeysRef.current.get(actionKey);
+    if (!existing) {
+      existing = generateIdempotencyKey();
+      retryKeysRef.current.set(actionKey, existing);
+    }
+    return existing;
+  }
+
+  function clearIdempotencyKey(actionKey: string) {
+    retryKeysRef.current.delete(actionKey);
+  }
+
+  async function runWithLock(actionKey: string, task: () => Promise<void>) {
+    if (activeLocksRef.current.has(actionKey)) {
+      return;
+    }
+    activeLocksRef.current.add(actionKey);
+    setPendingActions((prev) => ({ ...prev, [actionKey]: true }));
+    try {
+      await task();
+    } finally {
+      activeLocksRef.current.delete(actionKey);
+      setPendingActions((prev) => {
+        const next = { ...prev };
+        delete next[actionKey];
+        return next;
+      });
+    }
+  }
+
+  function handleTabChange(nextTab: TabKey) {
+    clearFeedback();
+    setTab(nextTab);
+  }
+
   const loadAll = useCallback(async () => {
+    setIsLoadingData(true);
     try {
       const [snapRes, crewRes, consentRes, checkRes, auditRes] = await Promise.all([
-        fetch(`${API_BASE}/api/v1/ops/compliance`),
-        fetch(`${API_BASE}/api/v1/labour/crews`),
-        fetch(`${API_BASE}/api/v1/consents?subject_id=${PILOT_FARMER_ID}`),
-        fetch(`${API_BASE}/api/v1/finance/checklist`),
-        fetch(`${API_BASE}/api/v1/ops/audit`),
+        apiGet<ComplianceSnapshot>("/api/v1/ops/compliance"),
+        apiGet<CrewProfile[]>("/api/v1/labour/crews"),
+        apiGet<ConsentRecord[]>(`/api/v1/consents?subject_id=${PILOT_FARMER_ID}`),
+        apiGet<ChecklistResponse>("/api/v1/finance/checklist"),
+        apiGet<AuditEvent[]>("/api/v1/ops/audit"),
       ]);
-      if (snapRes.ok) {
-        const snap: ComplianceSnapshot = await snapRes.json();
-        setSnapshot(snap);
-        setRawMediaDays(snap.retention_policy.raw_media_days);
-        setDraftsDays(snap.retention_policy.unverified_drafts_days);
-        setTranscriptsDays(snap.retention_policy.transcripts_days);
+
+      const anyNetworkFailure = [snapRes, crewRes, consentRes, checkRes, auditRes].some(
+        (res) => !res.ok && res.isNetworkError
+      );
+      if (anyNetworkFailure) {
+        reportApiFailure();
+      } else {
+        reportApiSuccess();
       }
-      if (crewRes.ok) setCrews(await crewRes.json());
-      if (consentRes.ok) setConsents(await consentRes.json());
-      if (checkRes.ok) setChecklist(await checkRes.json());
-      if (auditRes.ok) setAudit(await auditRes.json());
-      reportApiSuccess();
-    } catch {
-      reportApiFailure();
+
+      if (snapRes.ok && snapRes.data) {
+        setSnapshot(snapRes.data);
+        setRawMediaDays(snapRes.data.retention_policy.raw_media_days);
+        setDraftsDays(snapRes.data.retention_policy.unverified_drafts_days);
+        setTranscriptsDays(snapRes.data.retention_policy.transcripts_days);
+      }
+      if (crewRes.ok && Array.isArray(crewRes.data)) setCrews(crewRes.data);
+      if (consentRes.ok && Array.isArray(consentRes.data)) setConsents(consentRes.data);
+      if (checkRes.ok && checkRes.data) setChecklist(checkRes.data);
+      if (auditRes.ok && Array.isArray(auditRes.data)) setAudit(auditRes.data);
+    } finally {
+      setIsLoadingData(false);
     }
   }, [reportApiSuccess, reportApiFailure]);
 
@@ -265,6 +295,23 @@ export default function PilotHomePage() {
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
   }, [loadAll]);
+
+  function validateWorkersCount(crew: CrewProfile): boolean {
+    if (!Number.isInteger(workersCount) || workersCount < 1) {
+      const msg = "Please request at least 1 worker.";
+      setWorkersError(msg);
+      announceError(msg);
+      return false;
+    }
+    if (workersCount > crew.capacity) {
+      const msg = `Requested ${workersCount} workers, but ${crew.crew_name} has a maximum capacity of ${crew.capacity}.`;
+      setWorkersError(msg);
+      announceError(msg);
+      return false;
+    }
+    setWorkersError(null);
+    return true;
+  }
 
   function requestBookCrew(crew: CrewProfile, triggerEl: HTMLElement | null) {
     if (!dpdpAck || !labourAck) {
@@ -284,6 +331,9 @@ export default function PilotHomePage() {
       return;
     }
     setConsentErrors({});
+    if (!validateWorkersCount(crew)) {
+      return;
+    }
     const perWorkerWage = formatInrFromPaise(crew.wage_paise);
     const totalDailyWage = formatInrFromPaise(crew.wage_paise * workersCount);
     setPendingConfirmation({
@@ -311,37 +361,44 @@ export default function PilotHomePage() {
   }
 
   async function handleBookCrew(crew: CrewProfile) {
-    if (isOffline) {
-      setBookingRecord({
-        title: "Recent Response",
-        badgeStatus: "DRAFT_NOT_SENT",
-        badgeLabel: "PENDING — DRAFT NOT SENT",
-        badgeTone: "warn",
-        subtitle:
-          "Reconnect and review the booking again before submitting.",
-        rows: [
-          { label: "Record Type", value: "Crew Booking Request" },
-          { label: "Crew", value: crew.crew_name },
-          { label: "Workers", value: String(workersCount) },
-          { label: "Consent Policy", value: "COUNSEL-DPDP-2026-01" },
-          {
-            label: "Compliance Gate",
-            value: "Verified (Adult Crew & Min Wage)",
+    await runWithLock(`book-${crew.crew_id}`, async () => {
+      clearFeedback();
+      if (!validateWorkersCount(crew)) {
+        return;
+      }
+      if (isOffline) {
+        setBookingRecord({
+          title: "Recent Response",
+          badgeStatus: "DRAFT_NOT_SENT",
+          badgeLabel: "PENDING — DRAFT NOT SENT",
+          badgeTone: "warn",
+          subtitle:
+            "Reconnect and review the booking again before submitting.",
+          rows: [
+            { label: "Record Type", value: "Crew Booking Request" },
+            { label: "Crew", value: crew.crew_name },
+            { label: "Workers", value: String(workersCount) },
+            { label: "Consent Policy", value: "COUNSEL-DPDP-2026-01" },
+            {
+              label: "Compliance Gate",
+              value: "Verified (Adult Crew & Min Wage)",
+            },
+          ],
+          rawPayload: {
+            status: "DRAFT_NOT_SENT",
+            crew_id: crew.crew_id,
+            crew_name: crew.crew_name,
+            workers_requested: workersCount,
+            policy_version: "COUNSEL-DPDP-2026-01",
           },
-        ],
-        rawPayload: {
-          status: "DRAFT_NOT_SENT",
-          crew_id: crew.crew_id,
-          crew_name: crew.crew_name,
-          workers_requested: workersCount,
-          policy_version: "COUNSEL-DPDP-2026-01",
-        },
-      });
-      announceError("Offline — draft not sent. Reconnect before submitting.");
-      return;
-    }
-    try {
-      const consentRes = await requestJson<{ consent_id?: string; detail?: string }>(
+        });
+        announceError("Not sent while offline. Reconnect before submitting.");
+        return;
+      }
+
+      const consentKeyName = `book-consent-${crew.crew_id}`;
+      const dispatchKeyName = `book-dispatch-${crew.crew_id}`;
+      const consentRes = await apiMutate<{ consent_id?: string }>(
         "/api/v1/consents",
         {
           subject_id: PILOT_FARMER_ID,
@@ -352,33 +409,68 @@ export default function PilotHomePage() {
           policy_version: "COUNSEL-DPDP-2026-01",
           locale: "mr-IN",
           ttl_days: 30,
+        },
+        {
+          idempotencyKey: getOrCreateIdempotencyKey(consentKeyName),
+          fallbackError: "Consent capture failed.",
         }
       );
-      if (!consentRes.ok || !consentRes.data?.consent_id) {
-        announceError(getErrorDetail(consentRes.data, "Consent capture failed."));
+
+      if (!consentRes.ok) {
+        if (consentRes.isNetworkError) {
+          reportApiFailure();
+        } else {
+          reportApiSuccess();
+          clearIdempotencyKey(consentKeyName);
+        }
+        announceError(consentRes.message);
+        return;
+      }
+      reportApiSuccess();
+      if (!consentRes.data?.consent_id) {
+        clearIdempotencyKey(consentKeyName);
+        announceError("Consent capture returned an incomplete response.");
         return;
       }
 
-      const dispatchRes = await requestJson<{
-        detail?: string;
+      const dispatchRes = await apiMutate<{
         status?: string;
         workers_allocated?: number;
         total_wage_paise?: number;
         surveillance_policy?: string;
-      }>("/api/v1/labour/dispatch", {
-        farmer_id: PILOT_FARMER_ID,
-        crew_id: crew.crew_id,
-        region: crew.region,
-        channel: "PWA",
-        workers_requested: workersCount,
-        consent_id: consentRes.data.consent_id,
-        labour_disclaimer_acknowledged: labourAck,
-        continuous_location_surveillance: false,
-      });
-      if (!dispatchRes.ok || !dispatchRes.data) {
-        announceError(getErrorDetail(dispatchRes.data, "Dispatch blocked by compliance gate."));
+      }>(
+        "/api/v1/labour/dispatch",
+        {
+          farmer_id: PILOT_FARMER_ID,
+          crew_id: crew.crew_id,
+          region: crew.region,
+          channel: "PWA",
+          workers_requested: workersCount,
+          consent_id: consentRes.data.consent_id,
+          labour_disclaimer_acknowledged: labourAck,
+          continuous_location_surveillance: false,
+        },
+        {
+          idempotencyKey: getOrCreateIdempotencyKey(dispatchKeyName),
+          fallbackError: "Dispatch blocked by compliance gate.",
+        }
+      );
+
+      if (!dispatchRes.ok) {
+        if (dispatchRes.isNetworkError) {
+          reportApiFailure();
+        } else {
+          reportApiSuccess();
+          clearIdempotencyKey(consentKeyName);
+          clearIdempotencyKey(dispatchKeyName);
+        }
+        announceError(dispatchRes.message);
         return;
       }
+
+      clearIdempotencyKey(consentKeyName);
+      clearIdempotencyKey(dispatchKeyName);
+      reportApiSuccess();
       setBookingRecord({
         title: "Recent Response",
         badgeStatus: String(dispatchRes.data.status ?? "CONFIRMED"),
@@ -407,89 +499,110 @@ export default function PilotHomePage() {
       });
       announceStatus("Crew booking dispatched under verified labour & DPDP controls.");
       await loadAll();
-    } catch {
-      reportApiFailure();
-      announceError("Unable to reach Rust compliance API while booking crew.");
-    }
+    });
   }
 
   async function handleSubmitGrievance() {
-    if (isOffline) {
-      setBookingRecord({
-        title: "Recent Response",
-        badgeStatus: "DRAFT_NOT_SENT",
-        badgeLabel: "PENDING — DRAFT NOT SENT",
-        badgeTone: "warn",
-        subtitle:
-          "Offline — grievance draft stays on this device until connection returns.",
-        rows: [
-          { label: "Record Type", value: "Protected Worker / Service Grievance" },
-          {
-            label: "Summary",
-            value:
-              grievanceText ||
-              "Requesting safety shade and wage receipt verification",
-          },
-        ],
-      });
-      announceError("Offline — draft not sent. Reconnect before submitting.");
-      return;
-    }
-    try {
-      const { ok, data } = await requestJson<{
-        detail?: string;
+    await runWithLock("submit-grievance", async () => {
+      clearFeedback();
+      const trimmedGrievance = grievanceText.trim();
+      if (!trimmedGrievance) {
+        const msg = "Please enter grievance details before submitting.";
+        setGrievanceError(msg);
+        announceError(msg);
+        return;
+      }
+      setGrievanceError(null);
+
+      if (isOffline) {
+        setBookingRecord({
+          title: "Recent Response",
+          badgeStatus: "DRAFT_NOT_SENT",
+          badgeLabel: "PENDING — DRAFT NOT SENT",
+          badgeTone: "warn",
+          subtitle:
+            "Not sent while offline. Reconnect to submit your grievance.",
+          rows: [
+            { label: "Record Type", value: "Protected Worker / Service Grievance" },
+            { label: "Summary", value: trimmedGrievance },
+          ],
+        });
+        announceError("Not sent while offline. Reconnect to submit your grievance.");
+        return;
+      }
+
+      const res = await apiMutate<{
         status?: string;
         retaliation_shield_notice?: string;
         grievance_id?: string;
         reporter_role?: string;
         anti_retaliation_protected?: boolean;
         summary?: string;
-      }>("/api/v1/labour/grievances", {
-        reporter_id: PILOT_FARMER_ID,
-        reporter_role: "FARMER",
-        crew_id: crews[0]?.crew_id ?? null,
-        summary: grievanceText || "Requesting safety shade and wage receipt verification",
-      });
-      if (!ok || !data) {
-        announceError(getErrorDetail(data, "Failed to submit grievance."));
+      }>(
+        "/api/v1/labour/grievances",
+        {
+          reporter_id: PILOT_FARMER_ID,
+          reporter_role: "FARMER",
+          crew_id: crews[0]?.crew_id ?? null,
+          summary: trimmedGrievance,
+        },
+        {
+          idempotencyKey: getOrCreateIdempotencyKey("submit-grievance"),
+          fallbackError: "Failed to submit grievance.",
+        }
+      );
+
+      if (!res.ok) {
+        if (res.isNetworkError) {
+          reportApiFailure();
+        } else {
+          reportApiSuccess();
+          clearIdempotencyKey("submit-grievance");
+        }
+        announceError(res.message);
         return;
       }
+
+      clearIdempotencyKey("submit-grievance");
+      reportApiSuccess();
       setGrievanceText("");
       setBookingRecord({
         title: "Recent Response",
-        badgeStatus: String(data.status ?? "OPEN_ANTI_RETALIATION"),
-        badgeLabel: String(data.status ?? "OPEN_ANTI_RETALIATION"),
+        badgeStatus: String(res.data.status ?? "OPEN_ANTI_RETALIATION"),
+        badgeLabel: String(res.data.status ?? "OPEN_ANTI_RETALIATION"),
         subtitle:
-          data.retaliation_shield_notice ??
+          res.data.retaliation_shield_notice ??
           "Logged with non-retaliation protection.",
         rows: [
           { label: "Record Type", value: "Protected Worker / Service Grievance" },
-          { label: "Grievance ID", value: String(data.grievance_id ?? "—") },
+          { label: "Grievance ID", value: String(res.data.grievance_id ?? "—") },
           {
             label: "Reporter Role",
-            value: String(data.reporter_role ?? "FARMER"),
+            value: String(res.data.reporter_role ?? "FARMER"),
           },
           {
             label: "Anti-Retaliation Shield",
-            value: data.anti_retaliation_protected ? "Active" : "Standard",
+            value: res.data.anti_retaliation_protected ? "Active" : "Standard",
           },
-          { label: "Summary", value: String(data.summary ?? "") },
+          { label: "Summary", value: String(res.data.summary ?? trimmedGrievance) },
         ],
-        rawPayload: data,
+        rawPayload: res.data,
       });
       announceStatus("Non-retaliatory grievance logged with anti-retaliation shield.");
       await loadAll();
-    } catch {
-      reportApiFailure();
-      announceError("Unable to reach Rust compliance API while submitting grievance.");
-    }
+    });
   }
 
   async function handleHypotheticalCalc() {
-    setFinanceRecord(null);
-    try {
-      const { ok, data } = await requestJson<{
-        detail?: string;
+    await runWithLock("hypothetical-calc", async () => {
+      clearFeedback();
+      setFinanceRecord(null);
+      if (isOffline) {
+        announceError("Not sent while offline. Reconnect to calculate an estimate.");
+        return;
+      }
+
+      const res = await apiMutate<{
         disclaimer?: string;
         commodity?: string;
         declared_value_paise?: number;
@@ -498,64 +611,83 @@ export default function PilotHomePage() {
         indicative_total_repayable_paise?: number;
         tenure_days?: number;
         is_live_offer?: boolean;
-      }>("/api/v1/finance/hypothetical-estimate", {
-        commodity,
-        declared_value_paise: declaredValueInr * 100,
-        indicative_ltv_percent: ltvPercent,
-        indicative_annual_rate_bps: 950,
-        tenure_days: 180,
-      });
-      if (!ok || !data) {
-        announceError(getErrorDetail(data, "Failed to calculate hypothetical estimate."));
+      }>(
+        "/api/v1/finance/hypothetical-estimate",
+        {
+          commodity,
+          declared_value_paise: declaredValueInr * 100,
+          indicative_ltv_percent: ltvPercent,
+          indicative_annual_rate_bps: 950,
+          tenure_days: 180,
+        },
+        {
+          idempotencyKey: getOrCreateIdempotencyKey("hypothetical-calc"),
+          fallbackError: "Failed to calculate hypothetical estimate.",
+        }
+      );
+
+      if (!res.ok) {
+        if (res.isNetworkError) {
+          reportApiFailure();
+        } else {
+          reportApiSuccess();
+          clearIdempotencyKey("hypothetical-calc");
+        }
+        announceError(res.message);
         return;
       }
+
+      clearIdempotencyKey("hypothetical-calc");
+      reportApiSuccess();
       setFinanceRecord({
         title: "Hypothetical Credit Estimate",
         badgeStatus: "ESTIMATE",
         badgeLabel: "ESTIMATE — NOT A LENDER OFFER",
         badgeTone: "warn",
         subtitle:
-          data.disclaimer ??
+          res.data.disclaimer ??
           "Educational illustration only — not an underwriting decision or lender offer.",
         rows: [
-          { label: "Commodity", value: String(data.commodity ?? commodity) },
+          { label: "Commodity", value: String(res.data.commodity ?? commodity) },
           {
             label: "Declared Value",
-            value: formatInrFromPaise(data.declared_value_paise),
+            value: formatInrFromPaise(res.data.declared_value_paise),
           },
           {
             label: "Indicative Principal",
-            value: formatInrFromPaise(data.indicative_principal_paise),
+            value: formatInrFromPaise(res.data.indicative_principal_paise),
           },
           {
             label: "Indicative Interest",
-            value: formatInrFromPaise(data.indicative_interest_paise),
+            value: formatInrFromPaise(res.data.indicative_interest_paise),
           },
           {
             label: "Indicative Total Repayable",
-            value: formatInrFromPaise(data.indicative_total_repayable_paise),
+            value: formatInrFromPaise(res.data.indicative_total_repayable_paise),
           },
-          { label: "Tenure", value: `${data.tenure_days ?? 180} days` },
+          { label: "Tenure", value: `${res.data.tenure_days ?? 180} days` },
           {
             label: "Live Lender Offer",
-            value: data.is_live_offer ? "Yes" : "No (Educational Estimate)",
+            value: res.data.is_live_offer ? "Yes" : "No (Educational Estimate)",
           },
         ],
-        rawPayload: data,
+        rawPayload: res.data,
       });
       announceStatus(
         `Hypothetical finance estimate calculated for ${commodity} (educational illustration only).`
       );
-    } catch {
-      reportApiFailure();
-      announceError("Unable to reach Rust compliance API while calculating estimate.");
-    }
+    });
   }
 
   async function handleManualHandoff() {
-    try {
-      const { ok, data } = await requestJson<{
-        detail?: string;
+    await runWithLock("manual-handoff", async () => {
+      clearFeedback();
+      if (isOffline) {
+        announceError("Not sent while offline. Reconnect to generate a manual handoff receipt.");
+        return;
+      }
+
+      const res = await apiMutate<{
         submission_status?: string;
         disclaimer?: string;
         handoff_id?: string;
@@ -563,169 +695,239 @@ export default function PilotHomePage() {
         warehouse_receipt_ref?: string;
         outbound_referral_sent?: boolean;
         funds_handled_by_platform?: boolean;
-      }>("/api/v1/finance/manual-handoff", {
-        subject_id: PILOT_FARMER_ID,
-        warehouse_receipt_ref: receiptRef,
-        commodity,
-        notes: "Self-directed branch visit; no credentials shared.",
-      });
-      if (!ok || !data) {
-        announceError(getErrorDetail(data, "Failed to generate manual handoff receipt."));
+      }>(
+        "/api/v1/finance/manual-handoff",
+        {
+          subject_id: PILOT_FARMER_ID,
+          warehouse_receipt_ref: receiptRef,
+          commodity,
+          notes: "Self-directed branch visit; no credentials shared.",
+        },
+        {
+          idempotencyKey: getOrCreateIdempotencyKey("manual-handoff"),
+          fallbackError: "Failed to generate manual handoff receipt.",
+        }
+      );
+
+      if (!res.ok) {
+        if (res.isNetworkError) {
+          reportApiFailure();
+        } else {
+          reportApiSuccess();
+          clearIdempotencyKey("manual-handoff");
+        }
+        announceError(res.message);
         return;
       }
+
+      clearIdempotencyKey("manual-handoff");
+      reportApiSuccess();
       setFinanceRecord({
         title: "Manual Handoff Receipt",
-        badgeStatus: String(data.submission_status ?? "NOT_SUBMITTED"),
+        badgeStatus: String(res.data.submission_status ?? "NOT_SUBMITTED"),
         badgeLabel: "DRAFT — NOT SUBMITTED",
         badgeTone: "warn",
         subtitle:
-          data.disclaimer ??
+          res.data.disclaimer ??
           "Self-directed manual branch checklist — zero outbound lender referral sent.",
         rows: [
-          { label: "Handoff ID", value: String(data.handoff_id ?? "—") },
+          { label: "Handoff ID", value: String(res.data.handoff_id ?? "—") },
           {
             label: "Submission Status",
-            value: String(data.submission_status ?? "NOT_SUBMITTED"),
+            value: String(res.data.submission_status ?? "NOT_SUBMITTED"),
           },
-          { label: "Commodity", value: String(data.commodity ?? commodity) },
+          { label: "Commodity", value: String(res.data.commodity ?? commodity) },
           {
             label: "Warehouse Receipt Ref",
-            value: String(data.warehouse_receipt_ref ?? "Not provided"),
+            value: String(res.data.warehouse_receipt_ref ?? "Not provided"),
           },
           {
             label: "Outbound Referral Sent",
-            value: data.outbound_referral_sent ? "Yes" : "No",
+            value: res.data.outbound_referral_sent ? "Yes" : "No",
           },
           {
             label: "Platform Handles Funds",
-            value: data.funds_handled_by_platform ? "Yes" : "No",
+            value: res.data.funds_handled_by_platform ? "Yes" : "No",
           },
         ],
-        rawPayload: data,
+        rawPayload: res.data,
       });
       announceStatus("Manual handoff receipt generated (NOT_SUBMITTED — zero outbound referral).");
       await loadAll();
-    } catch {
-      reportApiFailure();
-      announceError("Unable to reach Rust compliance API while generating manual handoff receipt.");
-    }
+    });
   }
 
   async function handleTestBlockedLiveReferral() {
-    try {
-      const { ok, status, data } = await requestJson<{
-        detail?: string;
-        code?: string;
-        trace_id?: string;
-      }>("/api/v1/finance/referrals", {
-        context: {
-          region: "MH-PUNE-KHED",
-          channel: "PWA",
-          partner_id: "demo_regulated_lender",
+    await runWithLock("test-blocked-referral", async () => {
+      clearFeedback();
+      if (isOffline) {
+        announceError("Not sent while offline. Reconnect to verify the finance gate.");
+        return;
+      }
+
+      const res = await apiMutate<Record<string, unknown>>(
+        "/api/v1/finance/referrals",
+        {
+          context: {
+            region: "MH-PUNE-KHED",
+            channel: "PWA",
+            partner_id: "demo_regulated_lender",
+          },
+          subject_id: PILOT_FARMER_ID,
+          receipt_id: receiptRef,
+          offer_id: "offer_demo_1",
+          consent_id: "00000000-0000-0000-0000-000000000001",
+          acknowledge_offer_terms_hash: "demo_kfs_hash",
         },
-        subject_id: PILOT_FARMER_ID,
-        receipt_id: receiptRef,
-        offer_id: "offer_demo_1",
-        consent_id: "00000000-0000-0000-0000-000000000001",
-        acknowledge_offer_terms_hash: "demo_kfs_hash",
-      });
+        {
+          idempotencyKey: getOrCreateIdempotencyKey("test-blocked-referral"),
+          fallbackError: "Live lender referral blocked by RBI finance gate.",
+        }
+      );
+
+      if (!res.ok && res.isNetworkError) {
+        reportApiFailure();
+        announceError(res.message);
+        return;
+      }
+
+      clearIdempotencyKey("test-blocked-referral");
+      reportApiSuccess();
+      const httpStatus = res.status;
+      const problemOrData = res.ok ? res.data : res.problem;
       setFinanceRecord({
         title: "Live Referral Gate Check",
-        badgeStatus: status === 403 ? "BLOCKED_NO_OUTBOUND_REFERRAL" : "UNEXPECTED_RESPONSE",
-        badgeLabel: status === 403 ? "BLOCKED — NO OUTBOUND REFERRAL" : "CHECK RESPONSE",
+        badgeStatus:
+          httpStatus === 403 ? "BLOCKED_NO_OUTBOUND_REFERRAL" : "UNEXPECTED_RESPONSE",
+        badgeLabel:
+          httpStatus === 403 ? "BLOCKED — NO OUTBOUND REFERRAL" : "CHECK RESPONSE",
         badgeTone: "closed",
         subtitle:
-          data?.detail ??
-          `Referral check returned HTTP ${status}.`,
+          (!res.ok ? res.message : undefined) ??
+          `Referral check returned HTTP ${httpStatus}.`,
         rows: [
-          { label: "HTTP Status", value: String(status) },
+          { label: "HTTP Status", value: String(httpStatus) },
           {
             label: "Gate Code",
-            value: String(data?.code ?? "—"),
+            value: String(
+              problemOrData && typeof problemOrData === "object" && "code" in problemOrData
+                ? problemOrData.code ?? "—"
+                : "—"
+            ),
           },
-          { label: "Outcome", value: status === 403 ? "Blocked (No Outbound Referral)" : "Review required" },
-          { label: "Trace ID", value: String(data?.trace_id ?? "—") },
+          {
+            label: "Outcome",
+            value:
+              httpStatus === 403
+                ? "Blocked (No Outbound Referral)"
+                : "Review required",
+          },
+          {
+            label: "Trace ID",
+            value: String(
+              problemOrData && typeof problemOrData === "object" && "trace_id" in problemOrData
+                ? problemOrData.trace_id ?? "—"
+                : "—"
+            ),
+          },
         ],
-        rawPayload: { http_status: status, response: data },
+        rawPayload: { http_status: httpStatus, response: problemOrData },
       });
-      if (!ok) {
-        announceError(
-          getErrorDetail(
-            data,
-            `Live lender referral blocked by RBI finance gate (HTTP ${status}).`
-          )
-        );
+      if (!res.ok) {
+        announceError(res.message);
       } else {
-        announceStatus(`Live referral check completed (HTTP ${status}).`);
+        announceStatus(`Live referral check completed (HTTP ${httpStatus}).`);
       }
       await loadAll();
-    } catch {
-      reportApiFailure();
-      announceError("Unable to reach Rust compliance API while verifying blocked live referral.");
-    }
+    });
   }
 
   async function handleWithdrawConsent(consentId: string) {
-    try {
-      const { ok, data } = await requestJson<{
-        detail?: string;
+    await runWithLock(`withdraw-${consentId}`, async () => {
+      clearFeedback();
+      if (isOffline) {
+        announceError("Not sent while offline. Reconnect to withdraw consent.");
+        return;
+      }
+
+      const keyName = `withdraw-${consentId}`;
+      const res = await apiMutate<{
         plain_language_notice?: string;
         consent?: { consent_id?: string; recipient?: string };
         future_sharing_blocked?: boolean;
         external_erasure_promised?: boolean;
         active_legal_holds?: unknown[];
-      }>(`/api/v1/consents/${consentId}/withdraw`, {
-        actor_id: PILOT_FARMER_ID,
-        reason: "Farmer withdrew consent from PWA",
-      });
-      if (!ok || !data) {
-        announceError(getErrorDetail(data, "Failed to withdraw consent."));
+      }>(
+        `/api/v1/consents/${consentId}/withdraw`,
+        {
+          actor_id: PILOT_FARMER_ID,
+          reason: "Farmer withdrew consent from PWA",
+        },
+        {
+          idempotencyKey: getOrCreateIdempotencyKey(keyName),
+          fallbackError: "Failed to withdraw consent.",
+        }
+      );
+
+      if (!res.ok) {
+        if (res.isNetworkError) {
+          reportApiFailure();
+        } else {
+          reportApiSuccess();
+          clearIdempotencyKey(keyName);
+        }
+        announceError(res.message);
         return;
       }
+
+      clearIdempotencyKey(keyName);
+      reportApiSuccess();
       setPrivacyRecord({
         title: "Consent Withdrawal Report",
         badgeStatus: "WITHDRAWN",
         badgeLabel: "WITHDRAWN — SHARING BLOCKED",
         badgeTone: "closed",
         subtitle:
-          data.plain_language_notice ??
+          res.data.plain_language_notice ??
           "Consent withdrawn. Future partner sharing is immediately blocked.",
         rows: [
           {
             label: "Consent ID",
-            value: String(data.consent?.consent_id ?? consentId),
+            value: String(res.data.consent?.consent_id ?? consentId),
           },
           {
             label: "Recipient",
-            value: String(data.consent?.recipient ?? "—"),
+            value: String(res.data.consent?.recipient ?? "—"),
           },
           {
             label: "Future Sharing Blocked",
-            value: data.future_sharing_blocked ? "Yes" : "No",
+            value: res.data.future_sharing_blocked ? "Yes" : "No",
           },
           {
             label: "External Erasure Promised",
-            value: data.external_erasure_promised ? "Yes" : "No (Truthful)",
+            value: res.data.external_erasure_promised ? "Yes" : "No (Truthful)",
           },
           {
             label: "Active Legal Holds",
-            value: String(data.active_legal_holds?.length ?? 0),
+            value: String(res.data.active_legal_holds?.length ?? 0),
           },
         ],
-        rawPayload: data,
+        rawPayload: res.data,
       });
       announceStatus("Consent withdrawn — future partner sharing immediately blocked.");
       await loadAll();
-    } catch {
-      reportApiFailure();
-      announceError("Unable to reach Rust compliance API while withdrawing consent.");
-    }
+    });
   }
 
   async function handleRequestDeletion() {
-    try {
-      const { ok, data } = await requestJson<{
-        detail?: string;
+    await runWithLock("request-deletion", async () => {
+      clearFeedback();
+      if (isOffline) {
+        announceError("Not sent while offline. Reconnect to request data deletion.");
+        return;
+      }
+
+      const res = await apiMutate<{
         plain_language_summary?: string;
         rights_case_id?: string;
         purged_object_storage_ids?: unknown[];
@@ -733,57 +935,71 @@ export default function PilotHomePage() {
         purged_cache_ids?: unknown[];
         preserved_under_legal_hold_ids?: unknown[];
         external_erasure_promised?: boolean;
-      }>("/api/v1/privacy/deletions", {
-        subject_id: PILOT_FARMER_ID,
-        actor_id: PILOT_FARMER_ID,
-        reason: "Delete eligible voice recordings and drafts",
-      });
-      if (!ok || !data) {
-        announceError(getErrorDetail(data, "Failed to process data deletion request."));
+      }>(
+        "/api/v1/privacy/deletions",
+        {
+          subject_id: PILOT_FARMER_ID,
+          actor_id: PILOT_FARMER_ID,
+          reason: "Delete eligible voice recordings and drafts",
+        },
+        {
+          idempotencyKey: getOrCreateIdempotencyKey("request-deletion"),
+          fallbackError: "Failed to process data deletion request.",
+        }
+      );
+
+      if (!res.ok) {
+        if (res.isNetworkError) {
+          reportApiFailure();
+        } else {
+          reportApiSuccess();
+          clearIdempotencyKey("request-deletion");
+        }
+        announceError(res.message);
         return;
       }
+
+      clearIdempotencyKey("request-deletion");
+      reportApiSuccess();
       setPrivacyRecord({
         title: "Deletion Propagation Report",
         badgeStatus: "PROCESSED",
         badgeLabel: "CONFIRMED — PROCESSED",
         badgeTone: "ok",
         subtitle:
-          data.plain_language_summary ??
+          res.data.plain_language_summary ??
           "Eligible artifacts were purged while preserving disclosed statutory legal holds.",
         rows: [
           {
             label: "Rights Case ID",
-            value: String(data.rights_case_id ?? "—"),
+            value: String(res.data.rights_case_id ?? "—"),
           },
           {
             label: "Object Storage Purged",
-            value: String(data.purged_object_storage_ids?.length ?? 0),
+            value: String(res.data.purged_object_storage_ids?.length ?? 0),
           },
           {
             label: "Search Index Purged",
-            value: String(data.purged_search_index_ids?.length ?? 0),
+            value: String(res.data.purged_search_index_ids?.length ?? 0),
           },
           {
             label: "Cache Purged",
-            value: String(data.purged_cache_ids?.length ?? 0),
+            value: String(res.data.purged_cache_ids?.length ?? 0),
           },
           {
             label: "Preserved Under Legal Hold",
-            value: String(data.preserved_under_legal_hold_ids?.length ?? 0),
+            value: String(res.data.preserved_under_legal_hold_ids?.length ?? 0),
           },
           {
             label: "External Erasure Promised",
-            value: data.external_erasure_promised ? "Yes" : "No (Truthful)",
+            value: res.data.external_erasure_promised ? "Yes" : "No (Truthful)",
           },
         ],
-        rawPayload: data,
+        rawPayload: res.data,
       });
       announceStatus("Deletion propagated across object storage, search index, and cache.");
       await loadAll();
-    } catch {
-      reportApiFailure();
-      announceError("Unable to reach Rust compliance API while requesting data deletion.");
-    }
+    });
   }
 
   function requestWithdrawConsent(
@@ -829,64 +1045,112 @@ export default function PilotHomePage() {
   }
 
   async function handleExportData() {
-    try {
-      const { ok, data } = await requestJson<{
-        detail?: string;
+    await runWithLock("export-data", async () => {
+      clearFeedback();
+      if (isOffline) {
+        announceError("Not sent while offline. Reconnect to export personal data.");
+        return;
+      }
+
+      const res = await apiMutate<{
         export_id?: string;
         subject_id?: string;
         consents?: unknown[];
         artifacts?: unknown[];
         active_legal_holds?: unknown[];
         retention_policy?: { policy_version?: number };
-      }>("/api/v1/privacy/export", {
-        subject_id: PILOT_FARMER_ID,
-        actor_id: PILOT_FARMER_ID,
-      });
-      if (!ok || !data) {
-        announceError(getErrorDetail(data, "Failed to export personal data."));
+      }>(
+        "/api/v1/privacy/export",
+        {
+          subject_id: PILOT_FARMER_ID,
+          actor_id: PILOT_FARMER_ID,
+        },
+        {
+          idempotencyKey: getOrCreateIdempotencyKey("export-data"),
+          fallbackError: "Failed to export personal data.",
+        }
+      );
+
+      if (!res.ok) {
+        if (res.isNetworkError) {
+          reportApiFailure();
+        } else {
+          reportApiSuccess();
+          clearIdempotencyKey("export-data");
+        }
+        announceError(res.message);
         return;
       }
+
+      clearIdempotencyKey("export-data");
+      reportApiSuccess();
       setPrivacyRecord({
         title: "Personal Data Export Report",
         badgeStatus: "CONFIRMED",
         badgeLabel: "CONFIRMED — EXPORT READY",
         badgeTone: "ok",
         rows: [
-          { label: "Export ID", value: String(data.export_id ?? "—") },
+          { label: "Export ID", value: String(res.data.export_id ?? "—") },
           {
             label: "Subject",
-            value: String(data.subject_id ?? PILOT_FARMER_ID),
+            value: String(res.data.subject_id ?? PILOT_FARMER_ID),
           },
           {
             label: "Recorded Consents",
-            value: String(data.consents?.length ?? 0),
+            value: String(res.data.consents?.length ?? 0),
           },
           {
             label: "Stored Artifacts",
-            value: String(data.artifacts?.length ?? 0),
+            value: String(res.data.artifacts?.length ?? 0),
           },
           {
             label: "Active Legal Holds",
-            value: String(data.active_legal_holds?.length ?? 0),
+            value: String(res.data.active_legal_holds?.length ?? 0),
           },
           {
             label: "Retention Policy",
-            value: `v${data.retention_policy?.policy_version ?? 1}`,
+            value: `v${res.data.retention_policy?.policy_version ?? 1}`,
           },
         ],
-        rawPayload: data,
+        rawPayload: res.data,
       });
       announceStatus("Personal data export generated and displayed in the rights execution output.");
       await loadAll();
-    } catch {
-      reportApiFailure();
-      announceError("Unable to reach Rust compliance API while exporting personal data.");
-    }
+    });
   }
 
   async function handleUpdateRetention() {
-    try {
-      const { ok, data } = await requestJson(
+    await runWithLock("update-retention", async () => {
+      clearFeedback();
+      const nextErrors: {
+        rawMedia?: string;
+        drafts?: string;
+        transcripts?: string;
+      } = {};
+      if (!Number.isInteger(rawMediaDays) || rawMediaDays < 1) {
+        nextErrors.rawMedia = "Raw media retention must be at least 1 day.";
+      }
+      if (!Number.isInteger(draftsDays) || draftsDays < 1) {
+        nextErrors.drafts = "Unverified drafts retention must be at least 1 day.";
+      }
+      if (!Number.isInteger(transcriptsDays) || transcriptsDays < 1) {
+        nextErrors.transcripts = "Transcripts retention must be at least 1 day.";
+      }
+      if (nextErrors.rawMedia || nextErrors.drafts || nextErrors.transcripts) {
+        setRetentionErrors(nextErrors);
+        announceError(
+          "Invalid request: All DPDP retention durations must be greater than zero."
+        );
+        return;
+      }
+      setRetentionErrors({});
+
+      if (isOffline) {
+        announceError("Not sent while offline. Reconnect to save the retention policy.");
+        return;
+      }
+
+      const res = await apiMutate(
         "/api/v1/ops/retention-policy",
         {
           actor_id: "ops_dpo_khed",
@@ -897,40 +1161,68 @@ export default function PilotHomePage() {
           ai_checkpoint_ttl_hours: 24,
           audit_and_financial_days: 2555,
         },
-        { method: "PUT", parseJson: false }
+        {
+          method: "PUT",
+          idempotencyKey: getOrCreateIdempotencyKey("update-retention"),
+          fallbackError: "Failed to update DPDP retention schedule.",
+        }
       );
-      if (!ok) {
-        announceError(getErrorDetail(data, "Failed to update DPDP retention schedule."));
+
+      if (!res.ok) {
+        if (res.isNetworkError) {
+          reportApiFailure();
+        } else {
+          reportApiSuccess();
+          clearIdempotencyKey("update-retention");
+        }
+        announceError(res.message);
         return;
       }
+
+      clearIdempotencyKey("update-retention");
+      reportApiSuccess();
       announceStatus("DPDP retention schedule updated at runtime without code redeployment.");
       await loadAll();
-    } catch {
-      reportApiFailure();
-      announceError("Unable to reach Rust compliance API while updating retention policy.");
-    }
+    });
   }
 
   async function handleRevokePartner(partnerId: string) {
-    try {
-      const { ok, data } = await requestJson(
+    await runWithLock(`revoke-${partnerId}`, async () => {
+      clearFeedback();
+      if (isOffline) {
+        announceError("Not sent while offline. Reconnect to revoke partner access.");
+        return;
+      }
+
+      const keyName = `revoke-${partnerId}`;
+      const res = await apiMutate(
         `/api/v1/ops/partners/${partnerId}/revoke`,
         {
           actor_id: "ops_compliance_admin",
           reason: "Revoked via Ops compliance console",
         },
-        { parseJson: false }
+        {
+          idempotencyKey: getOrCreateIdempotencyKey(keyName),
+          fallbackError: `Failed to revoke partner '${partnerId}'.`,
+        }
       );
-      if (!ok) {
-        announceError(getErrorDetail(data, `Failed to revoke partner '${partnerId}'.`));
+
+      if (!res.ok) {
+        if (res.isNetworkError) {
+          reportApiFailure();
+        } else {
+          reportApiSuccess();
+          clearIdempotencyKey(keyName);
+        }
+        announceError(res.message);
         return;
       }
+
+      clearIdempotencyKey(keyName);
+      reportApiSuccess();
       announceStatus(`Partner '${partnerId}' revoked immediately.`);
       await loadAll();
-    } catch {
-      reportApiFailure();
-      announceError("Unable to reach Rust compliance API while revoking partner.");
-    }
+    });
   }
 
   function requestRevokePartner(
@@ -950,6 +1242,26 @@ export default function PilotHomePage() {
       variant: "danger",
       triggerEl,
       execute: () => handleRevokePartner(partner.partner_id),
+    });
+  }
+
+  function requestPlaceLegalHold(triggerEl: HTMLElement | null) {
+    setPendingConfirmation({
+      title: "Confirm Dispute Legal Hold",
+      description:
+        "Placing a legal hold preserves records in scope from automated deletion until the open wage dispute is resolved and the hold is released.",
+      details: [
+        { label: "Subject", value: PILOT_FARMER_ID },
+        { label: "Resource scope", value: "dispute_case_001" },
+        {
+          label: "Legal basis",
+          value: "Open wage dispute statutory preservation",
+        },
+      ],
+      confirmLabel: "Confirm Legal Hold",
+      variant: "danger",
+      triggerEl,
+      execute: handlePlaceLegalHold,
     });
   }
 
@@ -974,8 +1286,14 @@ export default function PilotHomePage() {
   }
 
   async function handlePlaceLegalHold() {
-    try {
-      const { ok, data } = await requestJson(
+    await runWithLock("place-legal-hold", async () => {
+      clearFeedback();
+      if (isOffline) {
+        announceError("Not sent while offline. Reconnect to place a legal hold.");
+        return;
+      }
+
+      const res = await apiMutate(
         "/api/v1/ops/legal-holds",
         {
           actor_id: "ops_legal_desk",
@@ -985,18 +1303,28 @@ export default function PilotHomePage() {
           plain_language_explanation:
             "Your case transcript is temporarily preserved until the open wage dispute is resolved.",
         },
-        { parseJson: false }
+        {
+          idempotencyKey: getOrCreateIdempotencyKey("place-legal-hold"),
+          fallbackError: "Failed to place dispute legal hold.",
+        }
       );
-      if (!ok) {
-        announceError(getErrorDetail(data, "Failed to place dispute legal hold."));
+
+      if (!res.ok) {
+        if (res.isNetworkError) {
+          reportApiFailure();
+        } else {
+          reportApiSuccess();
+          clearIdempotencyKey("place-legal-hold");
+        }
+        announceError(res.message);
         return;
       }
+
+      clearIdempotencyKey("place-legal-hold");
+      reportApiSuccess();
       announceStatus(`Legal hold placed on dispute_case_001 for ${PILOT_FARMER_ID}.`);
       await loadAll();
-    } catch {
-      reportApiFailure();
-      announceError("Unable to reach Rust compliance API while placing legal hold.");
-    }
+    });
   }
 
   const tenant = snapshot?.tenant;
@@ -1039,21 +1367,38 @@ export default function PilotHomePage() {
         </div>
       }
       aboveMain={
-        <ComplianceTabs
-          tabs={PILOT_TABS}
-          activeTab={tab}
-          onChange={setTab}
-          ariaLabel="Pilot Compliance Surfaces"
-        />
+        <>
+          {isOffline && (
+            <section
+              aria-live="polite"
+              className="offline-alert-banner"
+              data-testid="offline-alert-banner"
+            >
+              <p className="offline-alert-text">
+                You are offline or the pilot server is unreachable. Changes cannot be sent until
+                connection returns.
+              </p>
+              <button
+                type="button"
+                className="btn"
+                disabled={isLoadingData}
+                aria-busy={isLoadingData}
+                onClick={() => void loadAll()}
+              >
+                {isLoadingData ? "Retrying..." : "Retry Connection"}
+              </button>
+            </section>
+          )}
+          <ComplianceTabs
+            tabs={PILOT_TABS}
+            activeTab={tab}
+            onChange={handleTabChange}
+            ariaLabel="Pilot Compliance Surfaces"
+          />
+        </>
       }
     >
       <LiveFeedbackRegion status={status} error={error} />
-      {isOffline && (
-        <div className="btn-row">
-          <TrustBanner tone="warning" message="Offline — submissions paused. Reconnect and retry before submitting." />
-          <button className="btn btn-secondary" onClick={() => void loadAll()}>Retry connection</button>
-        </div>
-      )}
 
       {tab === "labour" && (
         <ComplianceTabPanel id="labour" className="grid">
@@ -1083,40 +1428,84 @@ export default function PilotHomePage() {
                 className="num-tabular"
                 type="number"
                 min={1}
-                max={6}
                 value={workersCount}
-                onChange={(e) => setWorkersCount(Number(e.target.value))}
+                onChange={(e) => {
+                  setWorkersCount(Number(e.target.value));
+                  if (workersError) setWorkersError(null);
+                }}
+                {...getFieldErrorProps("workersCount-error", workersError)}
               />
+              <FieldError id="workersCount-error" message={workersError} />
             </div>
-            {crews.length === 0 && (
-              <p className="muted">{isOffline ? "Verified crews will load once connection returns." : "No verified crews available yet."}</p>
+            {isLoadingData && crews.length === 0 && (
+              <div aria-busy="true" aria-label="Loading verified Mazdoor crews">
+                <div className="skeleton-card" aria-hidden="true">
+                  <div className="skeleton-line skeleton-line-title" />
+                  <div className="skeleton-line skeleton-line-meta" />
+                  <div className="skeleton-line skeleton-line-btn" />
+                </div>
+                <div className="skeleton-card" aria-hidden="true">
+                  <div className="skeleton-line skeleton-line-title" />
+                  <div className="skeleton-line skeleton-line-meta" />
+                  <div className="skeleton-line skeleton-line-btn" />
+                </div>
+              </div>
             )}
-            {crews.map((crew) => (
-              <EntityActionCard
-                key={crew.crew_id}
-                title={crew.crew_name}
-                headingLevel="h3"
-                disambiguator={
-                  (crewTitleCounts.get(crew.crew_name) ?? 0) > 1
-                    ? crew.crew_id
-                    : undefined
-                }
-                metadata={
-                  <span className="num-tabular">
-                    Region: {crew.region} | Capacity: {crew.capacity} | Wage:{" "}
-                    {formatInrFromPaise(crew.wage_paise)}/worker-day (Min:{" "}
-                    {formatInrFromPaise(crew.statutory_min_wage_paise)})
-                  </span>
-                }
-                actions={[
-                  {
-                    label: "Grant Consent & Book Crew",
-                    disabled: isOffline,
-                    onClick: (e) => requestBookCrew(crew, e.currentTarget),
-                  },
-                ]}
-              />
-            ))}
+            {!isLoadingData && crews.length === 0 && (
+              <div className="recovery-card" data-testid="crews-recovery-card">
+                <h3 className="recovery-card-title">
+                  {isOffline ? "Crews unavailable offline" : "No verified crews available"}
+                </h3>
+                <p className="recovery-card-desc">
+                  {isOffline
+                    ? "Reconnect to load verified Mazdoor crews and check capacity."
+                    : "No verified Mazdoor crews are currently listed for this pilot desk."}
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={isLoadingData}
+                  aria-busy={isLoadingData}
+                  onClick={() => void loadAll()}
+                >
+                  Reload Crews
+                </button>
+              </div>
+            )}
+            {crews.map((crew) => {
+              const isBooking = isActionPending(`book-${crew.crew_id}`);
+              return (
+                <EntityActionCard
+                  key={crew.crew_id}
+                  title={crew.crew_name}
+                  headingLevel="h3"
+                  disambiguator={
+                    (crewTitleCounts.get(crew.crew_name) ?? 0) > 1
+                      ? crew.crew_id
+                      : undefined
+                  }
+                  metadata={
+                    <span className="num-tabular">
+                      Region: {crew.region} | Capacity: {crew.capacity} | Wage:{" "}
+                      {formatInrFromPaise(crew.wage_paise)}/worker-day (Min:{" "}
+                      {formatInrFromPaise(crew.statutory_min_wage_paise)})
+                    </span>
+                  }
+                  actions={[
+                    {
+                      label: isBooking ? "Booking Crew..." : "Grant Consent & Book Crew",
+                      disabled: isOffline || isBooking,
+                      onClick: (e) => requestBookCrew(crew, e.currentTarget),
+                    },
+                  ]}
+                />
+              );
+            })}
+            {isOffline && crews.length > 0 && (
+              <p className="offline-inline-notice">
+                Not sent while offline. Reconnect to book a crew.
+              </p>
+            )}
           </div>
 
           <div className="card">
@@ -1132,12 +1521,37 @@ export default function PilotHomePage() {
                 rows={3}
                 placeholder="Describe any safety, wage, or service concern..."
                 value={grievanceText}
-                onChange={(e) => setGrievanceText(e.target.value)}
+                onChange={(e) => {
+                  setGrievanceText(e.target.value);
+                  if (grievanceError && e.target.value.trim().length > 0) {
+                    setGrievanceError(null);
+                  }
+                }}
+                {...getFieldErrorProps("grievanceText-error", grievanceError)}
               />
+              <FieldError id="grievanceText-error" message={grievanceError} />
             </div>
-            <button className="btn btn-secondary" disabled={isOffline} onClick={handleSubmitGrievance}>
-              Submit Protected Grievance
-            </button>
+            <div>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={isOffline}
+                aria-disabled={isOffline || isActionPending("submit-grievance")}
+                aria-busy={isActionPending("submit-grievance")}
+                onClick={handleSubmitGrievance}
+              >
+                {isActionPending("submit-grievance")
+                  ? "Submitting Grievance..."
+                  : "Submit Protected Grievance"}
+              </button>
+              {isOffline && (
+                <div>
+                  <p className="offline-inline-notice">
+                    Not sent while offline. Reconnect to submit your grievance.
+                  </p>
+                </div>
+              )}
+            </div>
             {bookingRecord && (
               <div role="region" aria-labelledby="booking-result-heading">
                 <h3 id="booking-result-heading">Verified Rust Policy Response</h3>
@@ -1174,10 +1588,24 @@ export default function PilotHomePage() {
               ))}
             </ul>
             <div className="btn-row">
-              <button className="btn btn-danger" disabled={isOffline} onClick={handleTestBlockedLiveReferral}>
-                Verify FIN-04 Live Referral Blocked
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={isOffline}
+                aria-disabled={isOffline || isActionPending("test-blocked-referral")}
+                aria-busy={isActionPending("test-blocked-referral")}
+                onClick={handleTestBlockedLiveReferral}
+              >
+                {isActionPending("test-blocked-referral")
+                  ? "Verifying..."
+                  : "Verify FIN-04 Live Referral Blocked"}
               </button>
             </div>
+            {isOffline && (
+              <p className="offline-inline-notice">
+                Not sent while offline. Reconnect to verify the finance gate.
+              </p>
+            )}
           </div>
 
           <div className="card">
@@ -1228,13 +1656,36 @@ export default function PilotHomePage() {
               />
             </div>
             <div className="btn-row">
-              <button className="btn btn-secondary" disabled={isOffline} onClick={handleHypotheticalCalc}>
-                Calculate Hypothetical Estimate
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={isOffline}
+                aria-disabled={isOffline || isActionPending("hypothetical-calc")}
+                aria-busy={isActionPending("hypothetical-calc")}
+                onClick={handleHypotheticalCalc}
+              >
+                {isActionPending("hypothetical-calc")
+                  ? "Calculating..."
+                  : "Calculate Hypothetical Estimate"}
               </button>
-              <button className="btn" disabled={isOffline} onClick={handleManualHandoff}>
-                Generate NOT_SUBMITTED Handoff Receipt
+              <button
+                type="button"
+                className="btn"
+                disabled={isOffline}
+                aria-disabled={isOffline || isActionPending("manual-handoff")}
+                aria-busy={isActionPending("manual-handoff")}
+                onClick={handleManualHandoff}
+              >
+                {isActionPending("manual-handoff")
+                  ? "Generating..."
+                  : "Generate NOT_SUBMITTED Handoff Receipt"}
               </button>
             </div>
+            {isOffline && (
+              <p className="offline-inline-notice">
+                Not sent while offline. Reconnect to run finance tools.
+              </p>
+            )}
             {financeRecord && (
               <div role="region" aria-labelledby="finance-output-heading">
                 <h3 id="finance-output-heading">Finance Gate Output</h3>
@@ -1256,22 +1707,41 @@ export default function PilotHomePage() {
               Transcripts <strong>{snapshot?.retention_policy.transcripts_days ?? 180}d</strong>.
             </p>
             <div className="btn-row">
-              <button className="btn btn-secondary" disabled={isOffline} onClick={handleExportData}>
-                Export My Data
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={isOffline}
+                aria-disabled={isOffline || isActionPending("export-data")}
+                aria-busy={isActionPending("export-data")}
+                onClick={handleExportData}
+              >
+                {isActionPending("export-data") ? "Exporting..." : "Export My Data"}
               </button>
               <button
-                className="btn btn-danger" disabled={isOffline}
+                type="button"
+                className="btn btn-danger"
+                disabled={isOffline}
+                aria-disabled={isOffline || isActionPending("request-deletion")}
+                aria-busy={isActionPending("request-deletion")}
                 onClick={(e) => requestDeletion(e.currentTarget)}
               >
-                Request Deletion (Purge Eligible Media &amp; Drafts)
+                {isActionPending("request-deletion")
+                  ? "Processing Deletion..."
+                  : "Request Deletion (Purge Eligible Media & Drafts)"}
               </button>
             </div>
+            {isOffline && (
+              <p className="offline-inline-notice">
+                Not sent while offline. Reconnect to manage data rights.
+              </p>
+            )}
             <h3>Recorded Consents ({PILOT_FARMER_ID})</h3>
             {consents.length === 0 && (
               <p className="muted">No consents recorded yet. Book a crew in Tab 1 to create one.</p>
             )}
             {consents.map((c) => {
               const consentTitle = `${c.purpose} → ${c.recipient}`;
+              const isWithdrawing = isActionPending(`withdraw-${c.consent_id}`);
               return (
                 <EntityActionCard
                   key={c.consent_id}
@@ -1293,9 +1763,11 @@ export default function PilotHomePage() {
                     c.status === "ACTIVE"
                       ? [
                           {
-                            label: "Withdraw Consent Immediately",
+                            label: isWithdrawing
+                              ? "Withdrawing..."
+                              : "Withdraw Consent Immediately",
                             variant: "danger",
-                            disabled: isOffline,
+                            disabled: isOffline || isWithdrawing,
                             onClick: (e) => requestWithdrawConsent(c, e.currentTarget),
                           },
                         ]
@@ -1338,9 +1810,17 @@ export default function PilotHomePage() {
                 id="rawMediaDays"
                 className="num-tabular"
                 type="number"
+                min={1}
                 value={rawMediaDays}
-                onChange={(e) => setRawMediaDays(Number(e.target.value))}
+                onChange={(e) => {
+                  setRawMediaDays(Number(e.target.value));
+                  if (retentionErrors.rawMedia) {
+                    setRetentionErrors((prev) => ({ ...prev, rawMedia: undefined }));
+                  }
+                }}
+                {...getFieldErrorProps("rawMediaDays-error", retentionErrors.rawMedia)}
               />
+              <FieldError id="rawMediaDays-error" message={retentionErrors.rawMedia} />
             </div>
             <div className="field">
               <label htmlFor="draftsDays">Unverified Drafts Retention (days)</label>
@@ -1348,9 +1828,17 @@ export default function PilotHomePage() {
                 id="draftsDays"
                 className="num-tabular"
                 type="number"
+                min={1}
                 value={draftsDays}
-                onChange={(e) => setDraftsDays(Number(e.target.value))}
+                onChange={(e) => {
+                  setDraftsDays(Number(e.target.value));
+                  if (retentionErrors.drafts) {
+                    setRetentionErrors((prev) => ({ ...prev, drafts: undefined }));
+                  }
+                }}
+                {...getFieldErrorProps("draftsDays-error", retentionErrors.drafts)}
               />
+              <FieldError id="draftsDays-error" message={retentionErrors.drafts} />
             </div>
             <div className="field">
               <label htmlFor="transcriptsDays">Transcripts Retention (days)</label>
@@ -1358,18 +1846,47 @@ export default function PilotHomePage() {
                 id="transcriptsDays"
                 className="num-tabular"
                 type="number"
+                min={1}
                 value={transcriptsDays}
-                onChange={(e) => setTranscriptsDays(Number(e.target.value))}
+                onChange={(e) => {
+                  setTranscriptsDays(Number(e.target.value));
+                  if (retentionErrors.transcripts) {
+                    setRetentionErrors((prev) => ({ ...prev, transcripts: undefined }));
+                  }
+                }}
+                {...getFieldErrorProps("transcriptsDays-error", retentionErrors.transcripts)}
               />
+              <FieldError id="transcriptsDays-error" message={retentionErrors.transcripts} />
             </div>
             <div className="btn-row">
-              <button className="btn" disabled={isOffline} onClick={handleUpdateRetention}>
-                Save Retention Policy
+              <button
+                type="button"
+                className="btn"
+                disabled={isOffline}
+                aria-disabled={isOffline || isActionPending("update-retention")}
+                aria-busy={isActionPending("update-retention")}
+                onClick={handleUpdateRetention}
+              >
+                {isActionPending("update-retention") ? "Saving..." : "Save Retention Policy"}
               </button>
-              <button className="btn btn-secondary" disabled={isOffline} onClick={handlePlaceLegalHold}>
-                Place Dispute Legal Hold
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={isOffline}
+                aria-disabled={isOffline || isActionPending("place-legal-hold")}
+                aria-busy={isActionPending("place-legal-hold")}
+                onClick={(e) => requestPlaceLegalHold(e.currentTarget)}
+              >
+                {isActionPending("place-legal-hold")
+                  ? "Placing Hold..."
+                  : "Place Dispute Legal Hold"}
               </button>
             </div>
+            {isOffline && (
+              <p className="offline-inline-notice">
+                Not sent while offline. Reconnect to update Ops controls.
+              </p>
+            )}
 
             <h3>Region / Category / Channel Feature Flags</h3>
             {(snapshot?.feature_flags ?? []).map((flag, i) => (
@@ -1398,6 +1915,7 @@ export default function PilotHomePage() {
             <h3>Vendor &amp; Partner DPAs</h3>
             {partners.map((p) => {
               const partnerTitle = `${p.partner_name} (${p.kind})`;
+              const isRevoking = isActionPending(`revoke-${p.partner_id}`);
               return (
                 <EntityActionCard
                   key={p.partner_id}
@@ -1420,9 +1938,11 @@ export default function PilotHomePage() {
                     p.status === "APPROVED"
                       ? [
                           {
-                            label: "Revoke Partner Immediately",
+                            label: isRevoking
+                              ? "Revoking..."
+                              : "Revoke Partner Immediately",
                             variant: "danger",
-                            disabled: isOffline,
+                            disabled: isOffline || isRevoking,
                             onClick: (e) => requestRevokePartner(p, e.currentTarget),
                           },
                         ]

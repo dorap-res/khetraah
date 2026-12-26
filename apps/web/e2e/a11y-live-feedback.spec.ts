@@ -270,7 +270,8 @@ test.describe("Live feedback announcer and field-level error binding", () => {
     await expect(bookingRegion).toBeVisible();
     await expect(bookingRegion.locator("pre.mono")).not.toHaveAttribute("aria-live", /.+/);
 
-    // Grievance submission announces politely
+    // Grievance submission requires non-empty text and announces politely
+    await page.locator("#grievanceText").fill("Shade and drinking water needed at plot 2");
     await page.getByRole("button", { name: "Submit Protected Grievance" }).click();
     await expect(statusRegion).toContainText(
       "Non-retaliatory grievance logged with anti-retaliation shield."
@@ -343,6 +344,7 @@ test.describe("Live feedback announcer and field-level error binding", () => {
     );
 
     await page.getByRole("button", { name: "Place Dispute Legal Hold" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Confirm Legal Hold" }).click();
     await expect(statusRegion).toContainText(
       "Legal hold placed on dispute_case_001 for farmer_pilot_001."
     );

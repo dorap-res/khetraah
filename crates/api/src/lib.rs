@@ -1,11 +1,15 @@
+pub mod idempotency;
+
 use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
+    middleware,
     response::{IntoResponse, Response},
     routing::{get, post, put},
     Json, Router,
 };
 use chrono::Utc;
+use idempotency::{idempotency_middleware, IdempotencyStore};
 use khetraah_contracts::{
     AiActionCheckRequest, Channel, CreateLegalHoldRequest, DataDeletionRequest, DataExportRequest,
     DispatchCrewRequest, FinanceConsentRequest, FinanceGateContext, FinanceOfferQuery,
@@ -27,6 +31,7 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct AppState {
     pub platform: Arc<RwLock<CompliancePlatform>>,
+    pub idempotency: IdempotencyStore,
 }
 
 impl AppState {
@@ -35,6 +40,7 @@ impl AppState {
             platform: Arc::new(RwLock::new(
                 CompliancePlatform::new_pilot_staged(Utc::now()),
             )),
+            idempotency: IdempotencyStore::default(),
         }
     }
 
@@ -43,6 +49,7 @@ impl AppState {
             platform: Arc::new(RwLock::new(CompliancePlatform::new_empty_fail_closed(
                 Utc::now(),
             ))),
+            idempotency: IdempotencyStore::default(),
         }
     }
 }
@@ -137,6 +144,10 @@ pub fn build_router(state: AppState) -> Router {
             post(release_legal_hold),
         )
         .route("/api/v1/ops/audit", get(list_audit_events))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            idempotency_middleware,
+        ))
         .layer(cors)
         .with_state(state)
 }
