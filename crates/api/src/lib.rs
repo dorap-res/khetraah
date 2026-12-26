@@ -1,21 +1,37 @@
 //! KhetRaah v2.0 Axum HTTP API router.
 //!
-//! Mounts the complete `/api/v1` and `/internal/*` endpoint inventory from Buildbook Section 4.
-//! All business route stubs fail closed with HTTP 501 (or HTTP 422 on invalid typed payloads)
-//! returning RFC 9457 `ProblemDetails` JSON — never fake success or synthetic production data.
+//! Mounts the staged compliance gates (DPDP, Mazdoor labour guardrails, RBI finance gates,
+//! tenant branding, and Ops control plane) alongside the complete `/api/v1` and `/internal/*`
+//! contract-first endpoint inventory from Buildbook Section 4. Unimplemented business stubs
+//! fail closed with HTTP 501 (or HTTP 422 on invalid typed payloads) returning RFC 9457
+//! `ProblemDetails` JSON — never fake success or synthetic production data.
 
 use axum::{
     extract::{rejection::JsonRejection, Path, Query, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
-    routing::{delete, get, patch, post},
+    routing::{delete, get, patch, post, put},
     Json, Router,
 };
-use khetraah_contracts::{http::*, ProblemDetails};
-use khetraah_domain::RuntimeEnvironment;
+use chrono::Utc;
+use khetraah_contracts::{
+    http::*, AiActionCheckRequest, Channel, CreateLegalHoldRequest, DataDeletionRequest,
+    DataExportRequest, DispatchCrewRequest, FinanceConsentRequest, FinanceGateContext,
+    FinanceOfferQuery, GrantConsentRequest, HypotheticalEstimateRequest, LiveReferralRequest,
+    ManualHandoffRequest, OnboardCrewRequest, OnboardPilotFarmerRequest, ProblemDetails,
+    RecordApprovalRequest, ReferralHandoffRequest, ReferralWithdrawRequest,
+    ReleaseLegalHoldRequest, RevokePartnerRequest, SubmitGrievanceRequest, TenantBrandingConfig,
+    UpdateFeatureFlagRequest, UpdateRetentionPolicyRequest,
+};
+use khetraah_domain::{
+    compliance::ComplianceRegistry, error::DomainError, finance, CompliancePlatform,
+    RuntimeEnvironment,
+};
 use serde::Deserialize;
+use serde_json::{json, Value};
 use sqlx::PgPool;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
+use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 use uuid::Uuid;
 
@@ -24,6 +40,7 @@ pub struct AppState {
     pub env: RuntimeEnvironment,
     pub db: Option<PgPool>,
     pub internal_token: Option<String>,
+    pub platform: Arc<RwLock<CompliancePlatform>>,
 }
 
 impl AppState {
@@ -37,6 +54,26 @@ impl AppState {
             env,
             db,
             internal_token,
+            platform: Arc::new(RwLock::new(
+                CompliancePlatform::new_pilot_staged(Utc::now()),
+            )),
+        }
+    }
+
+    #[must_use]
+    pub fn new_pilot_staged() -> Self {
+        Self::new(RuntimeEnvironment::Development, None, None)
+    }
+
+    #[must_use]
+    pub fn new_empty_fail_closed() -> Self {
+        Self {
+            env: RuntimeEnvironment::Development,
+            db: None,
+            internal_token: None,
+            platform: Arc::new(RwLock::new(CompliancePlatform::new_empty_fail_closed(
+                Utc::now(),
+            ))),
         }
     }
 }
@@ -83,10 +120,27 @@ async fn typed_stub<T>(
     }
 }
 
+pub struct ApiError(pub DomainError);
+
+impl From<DomainError> for ApiError {
+    fn from(value: DomainError) -> Self {
+        Self(value)
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let problem = self.0.to_problem_details();
+        let status =
+            StatusCode::from_u16(problem.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+        (status, Json(problem)).into_response()
+    }
+}
+
 // ============================================================================
 // Health & Protected Metrics
 // ============================================================================
-async fn health_live(State(state): State<Arc<AppState>>) -> Json<HealthResponse> {
+async fn health_live(State(state): State<AppState>) -> Json<HealthResponse> {
     Json(HealthResponse {
         status: "ok".to_string(),
         service: "khetraah-api".to_string(),
@@ -99,7 +153,7 @@ async fn health_live(State(state): State<Arc<AppState>>) -> Json<HealthResponse>
     })
 }
 
-async fn health_ready(State(state): State<Arc<AppState>>) -> Response {
+async fn health_ready(State(state): State<AppState>) -> Response {
     if let Some(pool) = &state.db {
         match sqlx::query_scalar::<_, i32>("SELECT 1")
             .fetch_one(pool)
@@ -147,7 +201,7 @@ async fn health_ready(State(state): State<Arc<AppState>>) -> Response {
     }
 }
 
-async fn get_metrics(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+async fn get_metrics(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let expected = state.internal_token.as_deref();
     let provided = headers
         .get("x-internal-token")
@@ -175,17 +229,13 @@ async fn get_metrics(State(state): State<Arc<AppState>>, headers: HeaderMap) -> 
     }
 }
 
-#[derive(Deserialize)]
-struct FinanceOffersQuery {
-    #[allow(dead_code)]
-    receipt_id: Option<String>,
-}
-
-// ============================================================================
-// Complete Buildbook Section 4 Router
-// ============================================================================
+/// Builds the complete KhetRaah v2.0 Axum router combining compliance-gated pilot endpoints
+/// and fail-closed contract stubs.
 pub fn build_router(state: AppState) -> Router {
-    let shared = Arc::new(state);
+    let cors = CorsLayer::new()
+        .allow_origin(Any)
+        .allow_methods(Any)
+        .allow_headers(Any);
 
     let v1 = Router::new()
         // Auth & Identity
@@ -220,7 +270,7 @@ pub fn build_router(state: AppState) -> Router {
             }),
         )
         .route(
-            "/identity-links/:id/verify",
+            "/identity-links/{id}/verify",
             post(
                 |Path(_id): Path<String>,
                  p: Result<Json<IdentityLinkVerifyRequest>, JsonRejection>| {
@@ -229,29 +279,12 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/identity-links/:id",
+            "/identity-links/{id}",
             delete(|Path(_id): Path<String>| async {
                 fail_closed_501("DELETE /api/v1/identity-links/:id")
             }),
         )
         // Consents & Privacy
-        .route(
-            "/consents",
-            get(|| async { fail_closed_501("GET /api/v1/consents") }).post(
-                |p: Result<Json<CreateConsentRequest>, JsonRejection>| {
-                    typed_stub("POST /api/v1/consents", p)
-                },
-            ),
-        )
-        .route(
-            "/consents/:id/withdraw",
-            post(
-                |Path(_id): Path<String>,
-                 p: Result<Json<WithdrawConsentRequest>, JsonRejection>| {
-                    typed_stub("POST /api/v1/consents/:id/withdraw", p)
-                },
-            ),
-        )
         .route(
             "/privacy/requests",
             post(|p: Result<Json<PrivacyRequestCreate>, JsonRejection>| {
@@ -276,7 +309,7 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/plots/:id",
+            "/plots/{id}",
             patch(
                 |Path(_id): Path<String>, p: Result<Json<UpdatePlotRequest>, JsonRejection>| {
                     typed_stub("PATCH /api/v1/plots/:id", p)
@@ -293,7 +326,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         // Conversations & Jobs
         .route(
-            "/conversations/:id/messages",
+            "/conversations/{id}/messages",
             post(
                 |Path(_id): Path<String>, p: Result<Json<SendMessageRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/conversations/:id/messages", p)
@@ -301,7 +334,7 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/jobs/:id",
+            "/jobs/{id}",
             get(|Path(_id): Path<String>| async { fail_closed_501("GET /api/v1/jobs/:id") }),
         )
         // Media
@@ -312,7 +345,7 @@ pub fn build_router(state: AppState) -> Router {
             }),
         )
         .route(
-            "/media/:id/complete",
+            "/media/{id}/complete",
             post(
                 |Path(_id): Path<String>, p: Result<Json<MediaCompleteRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/media/:id/complete", p)
@@ -320,7 +353,7 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/media/:id",
+            "/media/{id}",
             get(|Path(_id): Path<String>| async { fail_closed_501("GET /api/v1/media/:id") }),
         )
         // Plans, Tasks & Revisions
@@ -333,11 +366,11 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/plans/:id",
+            "/plans/{id}",
             get(|Path(_id): Path<String>| async { fail_closed_501("GET /api/v1/plans/:id") }),
         )
         .route(
-            "/plans/:id/tasks",
+            "/plans/{id}/tasks",
             post(
                 |Path(_id): Path<String>, p: Result<Json<CreateTaskRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/plans/:id/tasks", p)
@@ -345,7 +378,7 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/plans/:id/revisions/:rev/accept",
+            "/plans/{id}/revisions/{rev}/accept",
             post(
                 |Path((_id, _rev)): Path<(String, u32)>,
                  p: Result<Json<AcceptPlanRevisionRequest>, JsonRejection>| {
@@ -355,7 +388,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         // Options & Quotes
         .route(
-            "/tasks/:id/options",
+            "/tasks/{id}/options",
             get(|Path(_id): Path<String>| async {
                 fail_closed_501("GET /api/v1/tasks/:id/options")
             })
@@ -366,11 +399,11 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/quotes/:id",
+            "/quotes/{id}",
             get(|Path(_id): Path<String>| async { fail_closed_501("GET /api/v1/quotes/:id") }),
         )
         .route(
-            "/quotes/:id/confirm",
+            "/quotes/{id}/confirm",
             post(
                 |Path(_id): Path<String>, p: Result<Json<ConfirmQuoteRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/quotes/:id/confirm", p)
@@ -379,7 +412,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         // Bookings (explicit state actions only)
         .route(
-            "/bookings/:id/accept",
+            "/bookings/{id}/accept",
             post(
                 |Path(_id): Path<String>, p: Result<Json<BookingActionRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/bookings/:id/accept", p)
@@ -387,7 +420,7 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/bookings/:id/decline",
+            "/bookings/{id}/decline",
             post(
                 |Path(_id): Path<String>, p: Result<Json<BookingActionRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/bookings/:id/decline", p)
@@ -395,7 +428,7 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/bookings/:id/reschedule",
+            "/bookings/{id}/reschedule",
             post(
                 |Path(_id): Path<String>, p: Result<Json<BookingActionRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/bookings/:id/reschedule", p)
@@ -403,7 +436,7 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/bookings/:id/cancel",
+            "/bookings/{id}/cancel",
             post(
                 |Path(_id): Path<String>, p: Result<Json<BookingActionRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/bookings/:id/cancel", p)
@@ -411,7 +444,7 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/bookings/:id/arrive",
+            "/bookings/{id}/arrive",
             post(
                 |Path(_id): Path<String>, p: Result<Json<BookingActionRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/bookings/:id/arrive", p)
@@ -419,7 +452,7 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/bookings/:id/complete",
+            "/bookings/{id}/complete",
             post(
                 |Path(_id): Path<String>, p: Result<Json<BookingActionRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/bookings/:id/complete", p)
@@ -427,7 +460,7 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/bookings/:id/acknowledge",
+            "/bookings/{id}/acknowledge",
             post(
                 |Path(_id): Path<String>, p: Result<Json<BookingActionRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/bookings/:id/acknowledge", p)
@@ -435,7 +468,7 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/bookings/:id/dispute",
+            "/bookings/{id}/dispute",
             post(
                 |Path(_id): Path<String>, p: Result<Json<BookingActionRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/bookings/:id/dispute", p)
@@ -490,11 +523,11 @@ pub fn build_router(state: AppState) -> Router {
             }),
         )
         .route(
-            "/batches/:id",
+            "/batches/{id}",
             get(|Path(_id): Path<String>| async { fail_closed_501("GET /api/v1/batches/:id") }),
         )
         .route(
-            "/batches/:id/members/:task/propose",
+            "/batches/{id}/members/{task}/propose",
             post(
                 |Path((_id, _task)): Path<(String, String)>,
                  p: Result<Json<ProposeBatchMemberRequest>, JsonRejection>| {
@@ -510,11 +543,11 @@ pub fn build_router(state: AppState) -> Router {
             }),
         )
         .route(
-            "/soil/:id",
+            "/soil/{id}",
             get(|Path(_id): Path<String>| async { fail_closed_501("GET /api/v1/soil/:id") }),
         )
         .route(
-            "/soil/:id/correct",
+            "/soil/{id}/correct",
             post(
                 |Path(_id): Path<String>, p: Result<Json<SoilCorrectionRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/soil/:id/correct", p)
@@ -522,13 +555,13 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/soil/:id/submit-review",
+            "/soil/{id}/submit-review",
             post(|Path(_id): Path<String>| async {
                 fail_closed_501("POST /api/v1/soil/:id/submit-review")
             }),
         )
         .route(
-            "/soil/:id/decision",
+            "/soil/{id}/decision",
             post(
                 |Path(_id): Path<String>,
                  p: Result<Json<SoilReviewDecisionRequest>, JsonRejection>| {
@@ -543,17 +576,17 @@ pub fn build_router(state: AppState) -> Router {
             }),
         )
         .route(
-            "/seed/:id",
+            "/seed/{id}",
             get(|Path(_id): Path<String>| async { fail_closed_501("GET /api/v1/seed/:id") }),
         )
         .route(
-            "/seed/:id/recheck",
+            "/seed/{id}/recheck",
             post(|Path(_id): Path<String>| async {
                 fail_closed_501("POST /api/v1/seed/:id/recheck")
             }),
         )
         .route(
-            "/seed/:id/review",
+            "/seed/{id}/review",
             post(
                 |Path(_id): Path<String>, p: Result<Json<SeedReviewRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/seed/:id/review", p)
@@ -572,7 +605,7 @@ pub fn build_router(state: AppState) -> Router {
             }),
         )
         .route(
-            "/intakes/:id/accept",
+            "/intakes/{id}/accept",
             post(
                 |Path(_id): Path<String>, p: Result<Json<IntakeActionRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/intakes/:id/accept", p)
@@ -580,7 +613,7 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/intakes/:id/assay",
+            "/intakes/{id}/assay",
             post(
                 |Path(_id): Path<String>, p: Result<Json<IntakeActionRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/intakes/:id/assay", p)
@@ -588,7 +621,7 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/intakes/:id/decision",
+            "/intakes/{id}/decision",
             post(
                 |Path(_id): Path<String>, p: Result<Json<IntakeActionRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/intakes/:id/decision", p)
@@ -596,14 +629,8 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/receipts/:id",
+            "/receipts/{id}",
             get(|Path(_id): Path<String>| async { fail_closed_501("GET /api/v1/receipts/:id") }),
-        )
-        .route(
-            "/finance/offers",
-            get(|Query(_q): Query<FinanceOffersQuery>| async {
-                fail_closed_501("GET /api/v1/finance/offers")
-            }),
         )
         .route(
             "/referrals",
@@ -612,11 +639,11 @@ pub fn build_router(state: AppState) -> Router {
             }),
         )
         .route(
-            "/referrals/:id",
+            "/referrals/{id}",
             get(|Path(_id): Path<String>| async { fail_closed_501("GET /api/v1/referrals/:id") }),
         )
         .route(
-            "/referrals/:id/withdraw",
+            "/referrals/{id}/withdraw",
             post(
                 |Path(_id): Path<String>,
                  p: Result<Json<WithdrawReferralRequest>, JsonRejection>| {
@@ -632,11 +659,11 @@ pub fn build_router(state: AppState) -> Router {
             }),
         )
         .route(
-            "/payments/:id",
+            "/payments/{id}",
             get(|Path(_id): Path<String>| async { fail_closed_501("GET /api/v1/payments/:id") }),
         )
         .route(
-            "/payments/:id/refunds",
+            "/payments/{id}/refunds",
             post(
                 |Path(_id): Path<String>, p: Result<Json<RefundRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/payments/:id/refunds", p)
@@ -656,13 +683,13 @@ pub fn build_router(state: AppState) -> Router {
             }),
         )
         .route(
-            "/support/cases/:id",
+            "/support/cases/{id}",
             get(|Path(_id): Path<String>| async {
                 fail_closed_501("GET /api/v1/support/cases/:id")
             }),
         )
         .route(
-            "/support/:id/assign",
+            "/support/{id}/assign",
             post(
                 |Path(_id): Path<String>, p: Result<Json<SupportActionRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/support/:id/assign", p)
@@ -670,7 +697,7 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/support/:id/review",
+            "/support/{id}/review",
             post(
                 |Path(_id): Path<String>, p: Result<Json<SupportActionRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/support/:id/review", p)
@@ -678,7 +705,7 @@ pub fn build_router(state: AppState) -> Router {
             ),
         )
         .route(
-            "/support/:id/appeal",
+            "/support/{id}/appeal",
             post(
                 |Path(_id): Path<String>, p: Result<Json<SupportActionRequest>, JsonRejection>| {
                     typed_stub("POST /api/v1/support/:id/appeal", p)
@@ -688,10 +715,6 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/ops/queues",
             get(|| async { fail_closed_501("GET /api/v1/ops/queues") }),
-        )
-        .route(
-            "/ops/audit",
-            get(|| async { fail_closed_501("GET /api/v1/ops/audit") }),
         )
         .route(
             "/ops/source/decide",
@@ -712,7 +735,7 @@ pub fn build_router(state: AppState) -> Router {
             }),
         )
         .route(
-            "/webhooks/:provider",
+            "/webhooks/{provider}",
             post(|Path(_provider): Path<String>| async {
                 fail_closed_501("POST /api/v1/webhooks/:provider")
             }),
@@ -754,7 +777,7 @@ pub fn build_router(state: AppState) -> Router {
             }),
         )
         .route(
-            "/tools/:name",
+            "/tools/{name}",
             post(
                 |Path(_name): Path<String>, p: Result<Json<InternalToolRequest>, JsonRejection>| {
                     typed_stub("POST /internal/tools/:name", p)
@@ -762,9 +785,736 @@ pub fn build_router(state: AppState) -> Router {
             ),
         );
 
+    let compliance = Router::new()
+        .route("/health/live", get(root_health_live))
+        // Tenant branding & pilot onboarding
+        .route(
+            "/api/v1/config/tenant",
+            get(get_tenant_config).put(update_tenant_config),
+        )
+        .route("/api/v1/pilot/farmers/onboard", post(onboard_pilot_farmer))
+        // Finance endpoints (FIN-01 through FIN-07 + truthful fallback)
+        .route(
+            "/api/v1/finance/consents",
+            post(fin01_create_lender_consent),
+        )
+        .route("/api/v1/finance/checklist", get(fin02_get_checklist))
+        .route(
+            "/api/v1/finance/hypothetical-estimate",
+            post(fin02_hypothetical_estimate),
+        )
+        .route("/api/v1/finance/manual-handoff", post(fin02_manual_handoff))
+        .route("/api/v1/finance/offers", get(fin03_get_live_offers))
+        .route(
+            "/api/v1/finance/referrals",
+            post(fin04_create_live_referral),
+        )
+        .route(
+            "/api/v1/finance/referrals/{id}/handoff",
+            post(fin05_partner_handoff),
+        )
+        .route(
+            "/api/v1/finance/referrals/{id}/withdraw",
+            post(fin06_withdraw_referral),
+        )
+        .route(
+            "/api/v1/finance/reconciliation",
+            get(fin07_get_reconciliation),
+        )
+        .route(
+            "/api/v1/finance/reconciliation/sync",
+            post(fin07_sync_reconciliation),
+        )
+        // Privacy, consent, data export, deletion propagation, legal holds (ID-03, OPS-06, OPS-10)
+        .route("/api/v1/consents", get(list_consents).post(grant_consent))
+        .route("/api/v1/consents/{id}/withdraw", post(withdraw_consent))
+        .route("/api/v1/privacy/export", post(export_data))
+        .route("/api/v1/privacy/deletions", post(request_deletion))
+        // Labour (Mazdoor) onboarding, dispatch, and non-retaliatory grievances (LAB-01, LAB-06)
+        .route("/api/v1/labour/crews", get(list_crews).post(onboard_crew))
+        .route("/api/v1/labour/dispatch", post(dispatch_crew))
+        .route(
+            "/api/v1/labour/grievances",
+            get(list_grievances).post(submit_grievance),
+        )
+        // AI Policy Guard
+        .route("/api/v1/policy/ai-action/check", post(check_ai_action))
+        // Ops Compliance Control Plane (runtime updates without code redeployment)
+        .route("/api/v1/ops/compliance", get(get_compliance_snapshot))
+        .route("/api/v1/ops/feature-flags", put(update_feature_flag))
+        .route("/api/v1/ops/retention-policy", put(update_retention_policy))
+        .route("/api/v1/ops/approvals", post(record_approval))
+        .route("/api/v1/ops/partners/{id}/revoke", post(revoke_partner))
+        .route("/api/v1/ops/sources/{id}/revoke", post(revoke_partner))
+        .route("/api/v1/ops/legal-holds", post(create_legal_hold))
+        .route(
+            "/api/v1/ops/legal-holds/{id}/release",
+            post(release_legal_hold),
+        )
+        .route("/api/v1/ops/audit", get(list_audit_events));
+
     Router::new()
+        .merge(compliance)
         .nest("/api/v1", v1)
         .nest("/internal", internal)
-        .with_state(shared)
+        .layer(cors)
         .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}
+
+async fn root_health_live() -> impl IntoResponse {
+    Json(json!({ "status": "ok" }))
+}
+
+async fn get_tenant_config(State(state): State<AppState>) -> impl IntoResponse {
+    let guard = state.platform.read().unwrap();
+    Json(guard.registry.tenant.clone())
+}
+
+async fn update_tenant_config(
+    State(state): State<AppState>,
+    Json(req): Json<TenantBrandingConfig>,
+) -> Result<Json<TenantBrandingConfig>, ApiError> {
+    let now = Utc::now();
+    let mut guard = state.platform.write().unwrap();
+    let updated = guard.registry.update_tenant_branding(req, now)?;
+    guard.record_audit(
+        now,
+        "ops_admin",
+        "tenant.branding_updated",
+        "TENANT",
+        &updated.tenant_brand_name,
+        "ALLOWED",
+        "Tenant branding updated within trademark compliance policy",
+        json!({ "invite_only": updated.invite_only, "public_store_listing_enabled": updated.public_store_listing_enabled }),
+    );
+    Ok(Json(updated))
+}
+
+async fn onboard_pilot_farmer(
+    State(state): State<AppState>,
+    Json(req): Json<OnboardPilotFarmerRequest>,
+) -> Result<
+    (
+        StatusCode,
+        Json<khetraah_contracts::OnboardPilotFarmerResponse>,
+    ),
+    ApiError,
+> {
+    let now = Utc::now();
+    let mut guard = state.platform.write().unwrap();
+    let res = guard.onboard_pilot_farmer(&req, now)?;
+    Ok((StatusCode::CREATED, Json(res)))
+}
+
+// --- Finance endpoints (FIN-01..FIN-07) ---
+
+async fn fin01_create_lender_consent(
+    State(state): State<AppState>,
+    Json(req): Json<FinanceConsentRequest>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    let now = Utc::now();
+    let mut guard = state.platform.write().unwrap();
+    if let Err(err) =
+        finance::enforce_live_finance_gate(&guard.registry, &req.context, "FIN-01", now)
+    {
+        guard.record_audit(
+            now,
+            &req.subject_id,
+            "finance.fin01_consent_blocked",
+            "FINANCE",
+            &req.receipt_id,
+            "BLOCKED_NO_OUTBOUND_REFERRAL",
+            err.to_string(),
+            json!({ "region": req.context.region, "channel": req.context.channel }),
+        );
+        return Err(ApiError(err));
+    }
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({ "status": "FINANCE_CONSENT_RECORDED", "receipt_id": req.receipt_id })),
+    ))
+}
+
+#[derive(Debug, Deserialize)]
+struct ChecklistQuery {
+    #[serde(default = "default_region")]
+    region: String,
+    #[serde(default = "default_channel")]
+    channel: Channel,
+}
+
+fn default_region() -> String {
+    khetraah_domain::compliance::DEFAULT_PILOT_REGION.to_string()
+}
+
+fn default_channel() -> Channel {
+    Channel::Pwa
+}
+
+async fn fin02_get_checklist(
+    State(state): State<AppState>,
+    Query(q): Query<ChecklistQuery>,
+) -> impl IntoResponse {
+    let now = Utc::now();
+    let guard = state.platform.read().unwrap();
+    let res = finance::build_educational_checklist(&guard.registry, &q.region, q.channel, now);
+    Json(res)
+}
+
+async fn fin02_hypothetical_estimate(
+    Json(req): Json<HypotheticalEstimateRequest>,
+) -> Result<Json<khetraah_contracts::HypotheticalEstimateResponse>, ApiError> {
+    let res = finance::calculate_hypothetical_estimate(&req)?;
+    Ok(Json(res))
+}
+
+async fn fin02_manual_handoff(
+    State(state): State<AppState>,
+    Json(req): Json<ManualHandoffRequest>,
+) -> Result<(StatusCode, Json<khetraah_contracts::ManualHandoffReceipt>), ApiError> {
+    let now = Utc::now();
+    let receipt = finance::create_manual_handoff_receipt(&req, now)?;
+    let mut guard = state.platform.write().unwrap();
+    guard.record_audit(
+        now,
+        &req.subject_id,
+        "finance.manual_handoff_generated",
+        "FINANCE_FALLBACK",
+        receipt.handoff_id.to_string(),
+        "NOT_SUBMITTED",
+        "Manual handoff receipt generated with zero outbound lender transmission",
+        json!({ "commodity": receipt.commodity, "outbound_referral_sent": false }),
+    );
+    Ok((StatusCode::CREATED, Json(receipt)))
+}
+
+async fn fin03_get_live_offers(
+    State(state): State<AppState>,
+    Query(q): Query<FinanceOfferQuery>,
+) -> Result<Json<Value>, ApiError> {
+    let now = Utc::now();
+    let ctx = FinanceGateContext {
+        region: q.region,
+        channel: q.channel,
+        partner_id: q.partner_id,
+    };
+    let mut guard = state.platform.write().unwrap();
+    if let Err(err) = finance::enforce_live_finance_gate(&guard.registry, &ctx, "FIN-03", now) {
+        guard.record_audit(
+            now,
+            "system",
+            "finance.fin03_offers_blocked",
+            "FINANCE",
+            &q.receipt_id,
+            "BLOCKED_NO_OUTBOUND_REFERRAL",
+            err.to_string(),
+            json!({ "region": ctx.region, "channel": ctx.channel }),
+        );
+        return Err(ApiError(err));
+    }
+    Ok(Json(json!({ "receipt_id": q.receipt_id, "offers": [] })))
+}
+
+async fn fin04_create_live_referral(
+    State(state): State<AppState>,
+    Json(req): Json<LiveReferralRequest>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    let now = Utc::now();
+    finance::reject_financial_credentials(&req.extra_fields)?;
+    let mut guard = state.platform.write().unwrap();
+    if let Err(err) =
+        finance::enforce_live_finance_gate(&guard.registry, &req.context, "FIN-04", now)
+    {
+        guard.record_audit(
+            now,
+            &req.subject_id,
+            "finance.fin04_referral_blocked",
+            "FINANCE",
+            &req.receipt_id,
+            "BLOCKED_NO_OUTBOUND_REFERRAL",
+            err.to_string(),
+            json!({ "partner_id": req.context.partner_id, "outbound_referrals": 0 }),
+        );
+        return Err(ApiError(err));
+    }
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(json!({
+            "referral_id": Uuid::new_v4(),
+            "status": "SUBMISSION_PENDING",
+            "partner_confirmed": false,
+            "funds_handled_by_platform": false
+        })),
+    ))
+}
+
+async fn fin05_partner_handoff(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<ReferralHandoffRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let now = Utc::now();
+    finance::reject_financial_credentials(&req.payload)?;
+    let mut guard = state.platform.write().unwrap();
+    if let Err(err) =
+        finance::enforce_live_finance_gate(&guard.registry, &req.context, "FIN-05", now)
+    {
+        guard.record_audit(
+            now,
+            &req.subject_id,
+            "finance.fin05_handoff_blocked",
+            "FINANCE",
+            &id,
+            "BLOCKED_NO_OUTBOUND_REFERRAL",
+            err.to_string(),
+            json!({ "partner_id": req.context.partner_id }),
+        );
+        return Err(ApiError(err));
+    }
+    Ok(Json(
+        json!({ "referral_id": id, "status": "PARTNER_HANDOFF_READY" }),
+    ))
+}
+
+async fn fin06_withdraw_referral(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<ReferralWithdrawRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let now = Utc::now();
+    let mut guard = state.platform.write().unwrap();
+    if let Err(err) =
+        finance::enforce_live_finance_gate(&guard.registry, &req.context, "FIN-06", now)
+    {
+        guard.record_audit(
+            now,
+            &req.actor_id,
+            "finance.fin06_withdraw_blocked",
+            "FINANCE",
+            &id,
+            "BLOCKED_NO_OUTBOUND_REFERRAL",
+            err.to_string(),
+            json!({ "reason": req.reason }),
+        );
+        return Err(ApiError(err));
+    }
+    Ok(Json(
+        json!({ "referral_id": id, "status": "WITHDRAWAL_REQUESTED" }),
+    ))
+}
+
+async fn fin07_get_reconciliation(
+    State(state): State<AppState>,
+    Query(q): Query<FinanceOfferQuery>,
+) -> Result<Json<Value>, ApiError> {
+    let now = Utc::now();
+    let ctx = FinanceGateContext {
+        region: q.region,
+        channel: q.channel,
+        partner_id: q.partner_id,
+    };
+    let mut guard = state.platform.write().unwrap();
+    if let Err(err) = finance::enforce_live_finance_gate(&guard.registry, &ctx, "FIN-07", now) {
+        guard.record_audit(
+            now,
+            "ops_finance",
+            "finance.fin07_reconciliation_blocked",
+            "FINANCE",
+            &ctx.partner_id,
+            "BLOCKED_NO_OUTBOUND_REFERRAL",
+            err.to_string(),
+            json!({}),
+        );
+        return Err(ApiError(err));
+    }
+    Ok(Json(json!({ "partner_id": ctx.partner_id, "records": [] })))
+}
+
+async fn fin07_sync_reconciliation(
+    State(state): State<AppState>,
+    Json(ctx): Json<FinanceGateContext>,
+) -> Result<Json<Value>, ApiError> {
+    let now = Utc::now();
+    let mut guard = state.platform.write().unwrap();
+    if let Err(err) = finance::enforce_live_finance_gate(&guard.registry, &ctx, "FIN-07", now) {
+        guard.record_audit(
+            now,
+            "ops_finance",
+            "finance.fin07_sync_blocked",
+            "FINANCE",
+            &ctx.partner_id,
+            "BLOCKED_NO_OUTBOUND_REFERRAL",
+            err.to_string(),
+            json!({}),
+        );
+        return Err(ApiError(err));
+    }
+    Ok(Json(
+        json!({ "partner_id": ctx.partner_id, "synced": true }),
+    ))
+}
+
+// --- Privacy & Data Rights endpoints ---
+
+#[derive(Debug, Deserialize)]
+struct SubjectFilter {
+    subject_id: Option<String>,
+}
+
+async fn list_consents(
+    State(state): State<AppState>,
+    Query(filter): Query<SubjectFilter>,
+) -> impl IntoResponse {
+    let guard = state.platform.read().unwrap();
+    let list: Vec<_> = guard
+        .privacy
+        .consents
+        .values()
+        .filter(|c| {
+            filter
+                .subject_id
+                .as_ref()
+                .map(|s| &c.subject_id == s)
+                .unwrap_or(true)
+        })
+        .cloned()
+        .collect();
+    Json(list)
+}
+
+async fn grant_consent(
+    State(state): State<AppState>,
+    Json(req): Json<GrantConsentRequest>,
+) -> Result<(StatusCode, Json<khetraah_contracts::ConsentRecord>), ApiError> {
+    let now = Utc::now();
+    let mut guard = state.platform.write().unwrap();
+    let consent = guard.privacy.grant_consent(req, now)?;
+    guard.record_audit(
+        now,
+        &consent.actor_id,
+        "consent.granted",
+        "CONSENT",
+        consent.consent_id.to_string(),
+        "ALLOWED",
+        format!(
+            "Consent granted for purpose '{}' to '{}'",
+            consent.purpose, consent.recipient
+        ),
+        json!({ "subject_id": consent.subject_id, "policy_version": consent.policy_version }),
+    );
+    Ok((StatusCode::CREATED, Json(consent)))
+}
+
+async fn withdraw_consent(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<khetraah_contracts::WithdrawConsentRequest>,
+) -> Result<Json<khetraah_contracts::WithdrawConsentResponse>, ApiError> {
+    let now = Utc::now();
+    let actor = req.actor_id.clone();
+    let reason = req.reason.clone();
+    let mut guard = state.platform.write().unwrap();
+    let resp = guard.privacy.withdraw_consent(id, req, now)?;
+    guard.record_audit(
+        now,
+        actor,
+        "consent.withdrawn",
+        "CONSENT",
+        id.to_string(),
+        "SHARING_BLOCKED",
+        reason,
+        json!({
+            "rights_event_id": resp.rights_event_id,
+            "future_sharing_blocked": resp.future_sharing_blocked,
+            "external_erasure_promised": resp.external_erasure_promised,
+            "active_legal_holds_count": resp.active_legal_holds.len()
+        }),
+    );
+    Ok(Json(resp))
+}
+
+async fn export_data(
+    State(state): State<AppState>,
+    Json(req): Json<DataExportRequest>,
+) -> impl IntoResponse {
+    let now = Utc::now();
+    let mut guard = state.platform.write().unwrap();
+    let bundle = guard.privacy.export_subject_data(&req, now);
+    guard.record_audit(
+        now,
+        &req.actor_id,
+        "data_rights.export_generated",
+        "SUBJECT",
+        &req.subject_id,
+        "ALLOWED",
+        "Scoped time-limited DPDP data export generated",
+        json!({ "export_id": bundle.export_id, "expires_at": bundle.expires_at }),
+    );
+    Json(bundle)
+}
+
+async fn request_deletion(
+    State(state): State<AppState>,
+    Json(req): Json<DataDeletionRequest>,
+) -> impl IntoResponse {
+    let now = Utc::now();
+    let mut guard = state.platform.write().unwrap();
+    let report = guard.privacy.execute_deletion(&req);
+    guard.record_audit(
+        now,
+        &req.actor_id,
+        "data_rights.deletion_processed",
+        "SUBJECT",
+        &req.subject_id,
+        "PROCESSED",
+        &req.reason,
+        json!({
+            "rights_case_id": report.rights_case_id,
+            "purged_object_storage": report.purged_object_storage_ids.len(),
+            "purged_search_index": report.purged_search_index_ids.len(),
+            "purged_cache": report.purged_cache_ids.len(),
+            "preserved_under_legal_hold": report.preserved_under_legal_hold_ids.len()
+        }),
+    );
+    Json(report)
+}
+
+// --- Labour (Mazdoor) endpoints ---
+
+async fn list_crews(State(state): State<AppState>) -> impl IntoResponse {
+    let guard = state.platform.read().unwrap();
+    let crews: Vec<_> = guard.labour.crews.values().cloned().collect();
+    Json(crews)
+}
+
+async fn onboard_crew(
+    State(state): State<AppState>,
+    Json(req): Json<OnboardCrewRequest>,
+) -> Result<(StatusCode, Json<khetraah_contracts::CrewProfile>), ApiError> {
+    let now = Utc::now();
+    let actor = req.actor_id.clone();
+    let mut guard = state.platform.write().unwrap();
+    let registry_snapshot = guard.registry.clone();
+    let profile = guard.labour.onboard_crew(&registry_snapshot, req, now)?;
+    guard.record_audit(
+        now,
+        actor,
+        "labour.crew_onboarded",
+        "CREW",
+        profile.crew_id.to_string(),
+        "ALLOWED",
+        "Crew passed counsel labour terms, adult verification, lawful wage, and no-surveillance checks",
+        json!({ "wage_paise": profile.wage_paise, "region": profile.region }),
+    );
+    Ok((StatusCode::CREATED, Json(profile)))
+}
+
+async fn dispatch_crew(
+    State(state): State<AppState>,
+    Json(req): Json<DispatchCrewRequest>,
+) -> Result<(StatusCode, Json<khetraah_contracts::DispatchConfirmation>), ApiError> {
+    let now = Utc::now();
+    let mut guard = state.platform.write().unwrap();
+    let confirmation = guard
+        .labour
+        .dispatch_crew(&guard.registry, &guard.privacy, &req, now)?;
+    guard.record_audit(
+        now,
+        &req.farmer_id,
+        "labour.crew_dispatched",
+        "DISPATCH",
+        confirmation.dispatch_id.to_string(),
+        "ALLOWED",
+        "Dispatch authorized with active DPDP consent, labour disclaimer, and zero worker surveillance",
+        json!({ "crew_id": confirmation.crew_id, "total_wage_paise": confirmation.total_wage_paise }),
+    );
+    Ok((StatusCode::CREATED, Json(confirmation)))
+}
+
+async fn list_grievances(State(state): State<AppState>) -> impl IntoResponse {
+    let guard = state.platform.read().unwrap();
+    Json(guard.labour.grievances.clone())
+}
+
+async fn submit_grievance(
+    State(state): State<AppState>,
+    Json(req): Json<SubmitGrievanceRequest>,
+) -> Result<(StatusCode, Json<khetraah_contracts::GrievanceRecord>), ApiError> {
+    let now = Utc::now();
+    let mut guard = state.platform.write().unwrap();
+    let record = guard.labour.submit_grievance(req, now)?;
+    guard.record_audit(
+        now,
+        &record.reporter_id,
+        "labour.grievance_submitted",
+        "GRIEVANCE",
+        record.grievance_id.to_string(),
+        "OPEN_ANTI_RETALIATION",
+        "Non-retaliatory worker/service grievance logged",
+        json!({ "reporter_role": record.reporter_role, "anti_retaliation_protected": true }),
+    );
+    Ok((StatusCode::CREATED, Json(record)))
+}
+
+// --- AI Policy Guard endpoint ---
+
+async fn check_ai_action(
+    Json(req): Json<AiActionCheckRequest>,
+) -> Result<Json<khetraah_contracts::AiActionCheckResponse>, ApiError> {
+    let res = ComplianceRegistry::evaluate_ai_action_policy(&req)?;
+    Ok(Json(res))
+}
+
+// --- Ops Compliance Control Plane endpoints ---
+
+async fn get_compliance_snapshot(State(state): State<AppState>) -> impl IntoResponse {
+    let guard = state.platform.read().unwrap();
+    Json(guard.compliance_snapshot())
+}
+
+async fn update_feature_flag(
+    State(state): State<AppState>,
+    Json(req): Json<UpdateFeatureFlagRequest>,
+) -> Result<Json<khetraah_contracts::FeatureFlagEntry>, ApiError> {
+    let now = Utc::now();
+    let actor = req.actor_id.clone();
+    let reason = req.reason.clone();
+    let mut guard = state.platform.write().unwrap();
+    let entry = guard.registry.set_feature_flag(req, now)?;
+    guard.record_audit(
+        now,
+        actor,
+        "ops.feature_flag_updated",
+        "FEATURE_FLAG",
+        format!(
+            "{}:{:?}:{:?}",
+            entry.key.region, entry.key.category, entry.key.channel
+        ),
+        if entry.enabled { "ENABLED" } else { "DISABLED" },
+        reason,
+        json!({ "enabled": entry.enabled }),
+    );
+    Ok(Json(entry))
+}
+
+async fn update_retention_policy(
+    State(state): State<AppState>,
+    Json(req): Json<UpdateRetentionPolicyRequest>,
+) -> Result<Json<khetraah_contracts::DpdpRetentionPolicy>, ApiError> {
+    let now = Utc::now();
+    let actor = req.actor_id.clone();
+    let reason = req.reason.clone();
+    let mut guard = state.platform.write().unwrap();
+    let policy = guard.privacy.update_retention_policy(req, now)?;
+    guard.record_audit(
+        now,
+        actor,
+        "ops.retention_policy_updated",
+        "DPDP_RETENTION",
+        format!("v{}", policy.policy_version),
+        "UPDATED",
+        reason,
+        json!({
+            "raw_media_days": policy.raw_media_days,
+            "unverified_drafts_days": policy.unverified_drafts_days,
+            "transcripts_days": policy.transcripts_days
+        }),
+    );
+    Ok(Json(policy))
+}
+
+async fn record_approval(
+    State(state): State<AppState>,
+    Json(req): Json<RecordApprovalRequest>,
+) -> impl IntoResponse {
+    let now = Utc::now();
+    let actor = req.actor_id.clone();
+    let doc_ref = req.document_ref.clone();
+    let mut guard = state.platform.write().unwrap();
+    let rec = guard.registry.record_approval(req, now);
+    guard.record_audit(
+        now,
+        actor,
+        "ops.approval_recorded",
+        "COMPLIANCE_APPROVAL",
+        format!("{:?}", rec.gate_key),
+        format!("{:?}", rec.status),
+        format!("Recorded approval reference {}", doc_ref),
+        json!({ "approver": rec.approver_name, "expires_at": rec.expires_at }),
+    );
+    (StatusCode::CREATED, Json(rec))
+}
+
+async fn revoke_partner(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<RevokePartnerRequest>,
+) -> Result<Json<khetraah_contracts::PartnerApprovalRecord>, ApiError> {
+    let now = Utc::now();
+    let mut guard = state.platform.write().unwrap();
+    let partner = guard.registry.revoke_partner(&id, req.reason.clone())?;
+    guard.record_audit(
+        now,
+        &req.actor_id,
+        "ops.partner_or_source_revoked",
+        "PARTNER",
+        &partner.partner_id,
+        "REVOKED",
+        req.reason,
+        json!({ "kind": partner.kind }),
+    );
+    Ok(Json(partner))
+}
+
+async fn create_legal_hold(
+    State(state): State<AppState>,
+    Json(req): Json<CreateLegalHoldRequest>,
+) -> Result<(StatusCode, Json<khetraah_contracts::LegalHoldRecord>), ApiError> {
+    let now = Utc::now();
+    let actor = req.actor_id.clone();
+    let basis = req.legal_basis.clone();
+    let mut guard = state.platform.write().unwrap();
+    let hold = guard.privacy.place_legal_hold(req, now)?;
+    guard.record_audit(
+        now,
+        actor,
+        "ops.legal_hold_placed",
+        "LEGAL_HOLD",
+        hold.hold_id.to_string(),
+        "ACTIVE",
+        basis,
+        json!({ "subject_id": hold.subject_id, "resource_scope": hold.resource_scope }),
+    );
+    Ok((StatusCode::CREATED, Json(hold)))
+}
+
+async fn release_legal_hold(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<ReleaseLegalHoldRequest>,
+) -> Result<Json<khetraah_contracts::LegalHoldRecord>, ApiError> {
+    let now = Utc::now();
+    let actor = req.actor_id.clone();
+    let reason = req.reason.clone();
+    let mut guard = state.platform.write().unwrap();
+    let hold = guard.privacy.release_legal_hold(id, req, now)?;
+    guard.record_audit(
+        now,
+        actor,
+        "ops.legal_hold_released",
+        "LEGAL_HOLD",
+        hold.hold_id.to_string(),
+        "RELEASED",
+        reason,
+        json!({ "subject_id": hold.subject_id }),
+    );
+    Ok(Json(hold))
+}
+
+async fn list_audit_events(State(state): State<AppState>) -> impl IntoResponse {
+    let guard = state.platform.read().unwrap();
+    let mut events = guard.audit_log.clone();
+    events.reverse();
+    Json(events)
 }

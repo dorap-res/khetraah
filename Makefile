@@ -6,12 +6,14 @@ TEST_DATABASE_URL ?= postgres://postgres:postgres@127.0.0.1:5432/khetraah_test
 KHETRAAH_ENV ?= development
 OPENAPI_SPEC := contracts/openapi/khetraah.v1.openapi.json
 
-.PHONY: help dev migrate seed-test format lint test eval build contract smoke deploy-staging
+.PHONY: help dev dev-api dev-web migrate seed-test format lint test eval build contract smoke deploy-staging
 
 help:
 	@echo "KhetRaah v2.0 Task Runner"
 	@echo "  make dev            - Run API server in local development mode"
-	@echo "  make migrate        - Apply all 22-aggregate SQLx migrations to DATABASE_URL"
+	@echo "  make dev-api        - Run API server"
+	@echo "  make dev-web        - Run Next.js pilot PWA dev server"
+	@echo "  make migrate        - Apply all 22-aggregate + compliance SQLx migrations to DATABASE_URL"
 	@echo "  make seed-test      - Validate and load sandbox-only KR-GOLDEN-001 fixture (refuses prod)"
 	@echo "  make format         - Format Rust workspace"
 	@echo "  make lint           - Run rustfmt check, clippy (-D warnings), and SQLx offline check"
@@ -24,6 +26,12 @@ help:
 
 dev:
 	KHETRAAH_ENV=$(KHETRAAH_ENV) DATABASE_URL=$(DATABASE_URL) cargo run -p khetraah-api
+
+dev-api:
+	KHETRAAH_ENV=$(KHETRAAH_ENV) DATABASE_URL=$(DATABASE_URL) cargo run -p khetraah-api
+
+dev-web:
+	cd apps/web && npm run dev
 
 migrate:
 	DATABASE_URL=$(DATABASE_URL) cargo run -p khetraah-storage --bin khetraah-migrate

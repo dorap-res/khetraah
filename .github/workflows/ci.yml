@@ -1,4 +1,4 @@
-name: CI Contract & Schema Verification
+name: CI Contract, Compliance & Schema Verification
 
 on:
   pull_request:
@@ -26,7 +26,7 @@ jobs:
         env:
           SQLX_OFFLINE: "true"
         run: cargo check --workspace --all-targets
-      - name: Run unit, event envelope, API fail-closed, and KR-GOLDEN-001 fixture tests
+      - name: Run unit, compliance gate, event envelope, API fail-closed, and KR-GOLDEN-001 fixture tests
         run: |
           cargo test -p khetraah-domain
           cargo test -p khetraah-contracts
@@ -52,7 +52,7 @@ jobs:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: khetraah_test
         run: docker compose -f infra/compose/docker-compose.yml up -d --build --wait
-      - name: Apply all 22-aggregate migrations via make migrate
+      - name: Apply all 22-aggregate + compliance migrations via make migrate
         env:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/khetraah_test
         run: make migrate
@@ -77,7 +77,7 @@ jobs:
           node-version: "22"
       - name: Install TypeScript toolchain
         working-directory: apps/web
-        run: npm install
+        run: npm ci
       - name: Export, validate, diff-check OpenAPI and compile TypeScript client
         run: |
           cp contracts/openapi/khetraah.v1.openapi.json /tmp/baseline.openapi.json
@@ -86,3 +86,19 @@ jobs:
             --spec contracts/openapi/khetraah.v1.openapi.json \
             --baseline /tmp/baseline.openapi.json
           git diff --exit-code contracts/openapi/khetraah.v1.openapi.json apps/web/src/generated/api/index.ts
+
+  web:
+    name: Next.js Pilot Web Lint, Typecheck & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build

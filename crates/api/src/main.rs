@@ -8,7 +8,10 @@ use tracing_subscriber::EnvFilter;
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::from_default_env())
+        .with_env_filter(
+            EnvFilter::from_default_env()
+                .add_directive("info".parse().expect("valid tracing directive")),
+        )
         .json()
         .init();
 
@@ -29,9 +32,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = build_router(AppState::new(runtime_env, db, internal_token));
 
     let addr: SocketAddr = env::var("BIND_ADDR")
+        .or_else(|_| env::var("API_BIND_ADDR"))
         .unwrap_or_else(|_| "127.0.0.1:8080".to_string())
         .parse()?;
-    tracing::info!(%addr, ?runtime_env, "Starting KhetRaah v2.0 contract API server");
+    tracing::info!(%addr, ?runtime_env, "Starting KhetRaah v2.0 API server");
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app).await?;
     Ok(())
