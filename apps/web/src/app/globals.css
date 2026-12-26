@@ -2,14 +2,16 @@
   --bg: #f5f7f2;
   --surface: #ffffff;
   --surface-muted: #edf2eb;
-  --border: #d0dccb;
+  --border-subtle: #d0dccb;
+  --border-control: #667a6a;
+  --focus-ring: #14789a;
   --text: #162419;
   --text-muted: #4a5d4e;
   --primary: #1b4332;
   --primary-hover: #143326;
   --accent: #2d6a4f;
   --warning-bg: #fff6e5;
-  --warning-border: #e09f3e;
+  --warning-border: #a6680c;
   --warning-text: #7a4b00;
   --danger-bg: #fdecec;
   --danger-border: #c1121f;
@@ -111,7 +113,7 @@ body {
   min-height: 48px;
   padding: 10px 16px;
   border-radius: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   background: var(--surface);
   color: var(--text);
   font-weight: 600;
@@ -133,7 +135,7 @@ body {
 
 .card {
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   padding: 18px;
 }
@@ -192,7 +194,7 @@ body {
   min-height: 44px;
   padding: 8px 10px;
   border-radius: 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
   font-size: 0.95rem;
   background: #ffffff;
   color: var(--text);
@@ -210,6 +212,7 @@ body {
   width: 20px;
   height: 20px;
   margin-top: 2px;
+  accent-color: var(--primary);
 }
 
 .btn {
@@ -231,7 +234,7 @@ body {
 .btn-secondary {
   background: var(--surface-muted);
   color: var(--text);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-control);
 }
 
 .btn-danger {
@@ -247,7 +250,7 @@ body {
 }
 
 .list-item {
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
   padding: 12px;
   margin-bottom: 10px;
@@ -268,4 +271,35 @@ body {
 .muted {
   color: var(--text-muted);
   font-size: 0.88rem;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+@media (forced-colors: active) {
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 3px;
+  }
+
+  .tab-btn,
+  .field input,
+  .field select,
+  .field textarea,
+  .btn,
+  .btn-secondary {
+    border: 1px solid ButtonText;
+  }
 }
