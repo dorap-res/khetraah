@@ -1,7 +1,11 @@
-# KhetRaah
+# KhetRaah v2.0
 
 > **From farm need to work done.**  
 > Capability-flagged agricultural service orchestration with truthful, FPO-verified manual fallback workflows on day one.
+
+## Baseline Package
+
+Read the Product PRD PDF (`KhetRaah_Product_PRD_v2.0.pdf`) first, then the Engineering Buildbook (`KhetRaah_Engineering_Buildbook_v2.0.pdf`). The Markdown files are editable input for coding agents. The CSV (`KhetRaah_Implementation_Traceability_v2.0.csv`) maps requirements to test groups; the JSON (`KhetRaah_Golden_Scenario_KR-001.json`) is a sandbox-only golden fixture. Open the HTML (`KhetRaah_Harvest_Ledger_Prototype.html`) in a browser, simulate Provider A breakdown, review Provider B quote, request the replacement and switch to Provider to accept. Switch FPO / Operations to review soil evidence. All records are synthetic; no live transactions. Proposed brand and all external permissions require approval.
 
 ## Architecture
 
