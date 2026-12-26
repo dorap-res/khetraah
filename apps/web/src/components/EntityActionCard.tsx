@@ -1,13 +1,13 @@
 "use client";
 
-import { type ReactNode, useId } from "react";
+import { type MouseEventHandler, type ReactNode, useId } from "react";
 
 export type EntityActionVariant = "primary" | "secondary" | "danger";
 
 export interface EntityAction {
   id?: string;
   label: string;
-  onClick: () => void;
+  onClick: MouseEventHandler<HTMLButtonElement>;
   variant?: EntityActionVariant;
   disabled?: boolean;
 }
