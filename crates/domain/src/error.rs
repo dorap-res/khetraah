@@ -1,9 +1,33 @@
+use khetraah_contracts::ProblemDetails;
 use thiserror::Error;
 
 pub type DomainResult<T> = Result<T, DomainError>;
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum DomainError {
+    // Compliance gate & finance errors
+    #[error("Finance gate closed ({reason}): NO_OUTBOUND_REFERRAL")]
+    FinanceGateClosed { reason: String },
+
+    #[error("Compliance gate closed ({gate}): {reason}")]
+    ComplianceGateClosed { gate: String, reason: String },
+
+    #[error("Forbidden financial credential field detected: {field}")]
+    ForbiddenCredentialField { field: String },
+
+    #[error("AI policy violation: {reason}")]
+    AiPolicyBlocked { reason: String },
+
+    #[error("Labour compliance violation ({code}): {reason}")]
+    LabourComplianceViolation { code: String, reason: String },
+
+    #[error("Privacy or consent violation ({code}): {reason}")]
+    PrivacyViolation { code: String, reason: String },
+
+    #[error("Validation error: {0}")]
+    Validation(String),
+
+    // MAC-08 route batching & rollout errors
     #[error("route batching is disabled for cluster '{cluster_id}'")]
     BatchingDisabledForCluster { cluster_id: String },
 
@@ -64,7 +88,7 @@ pub enum DomainError {
         expected_paise: i64,
     },
 
-    #[error("resource not found: {0}")]
+    #[error("Not found: {0}")]
     NotFound(String),
 
     #[error("forbidden: {0}")]
@@ -77,6 +101,13 @@ pub enum DomainError {
 impl DomainError {
     pub fn code(&self) -> &'static str {
         match self {
+            Self::FinanceGateClosed { .. } => "NO_OUTBOUND_REFERRAL",
+            Self::ComplianceGateClosed { .. } => "COMPLIANCE_GATE_CLOSED",
+            Self::ForbiddenCredentialField { .. } => "FORBIDDEN_CREDENTIAL_COLLECTION",
+            Self::AiPolicyBlocked { .. } => "AI_DECISION_BLOCKED",
+            Self::LabourComplianceViolation { .. } => "LABOUR_COMPLIANCE_VIOLATION",
+            Self::PrivacyViolation { .. } => "PRIVACY_VIOLATION",
+            Self::Validation(_) => "VALIDATION_ERROR",
             Self::BatchingDisabledForCluster { .. } => "BATCHING_DISABLED_FOR_CLUSTER",
             Self::CategoryGated { .. } => "CATEGORY_GATED",
             Self::InvalidBatchSize { .. } => "INVALID_BATCH_SIZE",
@@ -100,13 +131,80 @@ impl DomainError {
 
     pub fn http_status(&self) -> u16 {
         match self {
+            Self::FinanceGateClosed { .. }
+            | Self::ComplianceGateClosed { .. }
+            | Self::AiPolicyBlocked { .. }
+            | Self::PrivacyViolation { .. }
+            | Self::Forbidden(_) => 403,
             Self::SlotConflict { .. }
             | Self::StaleRevision { .. }
             | Self::InvalidStateTransition { .. } => 409,
             Self::NotFound(_) => 404,
-            Self::Forbidden(_) => 403,
             Self::Storage(_) => 500,
             _ => 422,
+        }
+    }
+
+    pub fn to_problem_details(&self) -> ProblemDetails {
+        match self {
+            DomainError::FinanceGateClosed { reason } => ProblemDetails::new(
+                403,
+                "NO_OUTBOUND_REFERRAL",
+                "Regulated finance gate is closed",
+                reason.clone(),
+                Some("USE_MANUAL_HANDOFF_OR_CHECKLIST".to_string()),
+            ),
+            DomainError::ComplianceGateClosed { gate, reason } => ProblemDetails::new(
+                403,
+                format!("GATE_CLOSED_{}", gate),
+                "Compliance gate is closed",
+                reason.clone(),
+                Some("RECORD_REQUIRED_SIGNOFF_IN_REGISTER".to_string()),
+            ),
+            DomainError::ForbiddenCredentialField { field } => ProblemDetails::new(
+                422,
+                "FORBIDDEN_CREDENTIAL_COLLECTION",
+                "Sensitive financial credentials cannot be collected",
+                format!(
+                    "Field '{}' is prohibited. Never submit OTP, PIN, Aadhaar, CVV, or banking credentials.",
+                    field
+                ),
+                Some("REMOVE_SENSITIVE_CREDENTIALS".to_string()),
+            ),
+            DomainError::AiPolicyBlocked { reason } => ProblemDetails::new(
+                403,
+                "AI_DECISION_BLOCKED",
+                "AI automated high-impact decision is prohibited",
+                reason.clone(),
+                Some("REQUIRE_HUMAN_AUTHORIZATION".to_string()),
+            ),
+            DomainError::LabourComplianceViolation { code, reason } => ProblemDetails::new(
+                422,
+                code.clone(),
+                "Mazdoor labour compliance check failed",
+                reason.clone(),
+                Some("REVIEW_LABOUR_TERMS_AND_WAGE_SAFETY".to_string()),
+            ),
+            DomainError::PrivacyViolation { code, reason } => ProblemDetails::new(
+                403,
+                code.clone(),
+                "DPDP consent or privacy check failed",
+                reason.clone(),
+                Some("CAPTURE_VALID_CONSENT".to_string()),
+            ),
+            DomainError::Validation(msg) => {
+                ProblemDetails::new(422, "VALIDATION_ERROR", "Invalid request", msg.clone(), None)
+            }
+            DomainError::NotFound(msg) => {
+                ProblemDetails::new(404, "NOT_FOUND", "Resource not found", msg.clone(), None)
+            }
+            other => ProblemDetails::new(
+                other.http_status(),
+                other.code(),
+                other.code(),
+                other.to_string(),
+                None,
+            ),
         }
     }
 }
