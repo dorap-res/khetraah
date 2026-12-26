@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KhetRaah · Day-One Capability-Flagged Pilot</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">K</div>
+      <div>
+        <strong>KhetRaah</strong>
+        <div class="tiny">Khed taluka pilot · PWA + Telegram active</div>
+      </div>
+    </div>
+    <nav class="tabs" aria-label="Workspace views">
+      <button id="tab-farmer" class="active" onclick="switchView('farmer')">Farmer (5 Verticals)</button>
+      <button id="tab-fpo" onclick="switchView('fpo')">FPO Operations Desk</button>
+      <button id="tab-caps" onclick="switchView('caps')">Capability Registry</button>
+    </nav>
+    <span id="audit-pill" class="pill warn">0 unapproved external calls</span>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div>
+        <h1>From farm need to work done — truthfully on day one.</h1>
+        <p>Every unapproved external connector stays fail-closed in MANUAL_FALLBACK with explicit source provenance, freshness timestamps, and FPO-verified manual workflows.</p>
+      </div>
+      <div class="hero-stats">
+        <div class="stat">
+          <strong id="stat-channels">PWA + Telegram</strong>
+          <span>Active channels</span>
+        </div>
+        <div class="stat">
+          <strong id="stat-tickets">0</strong>
+          <span>FPO fallback tickets</span>
+        </div>
+        <div class="stat">
+          <strong id="stat-outbound">0</strong>
+          <span>Unauthorized outbound</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- FARMER VIEW -->
+    <section id="view-farmer" class="grid">
+      <article class="card">
+        <div class="card-head">
+          <h3>Yantra · Machinery Rental</h3>
+          <span class="pill warn">MANUAL_FALLBACK</span>
+        </div>
+        <p class="muted">FARMS portal has no public booking API. Routes to local contracted CHC or FPO-verified manual referral.</p>
+        <div class="field">
+          <label for="mach-op">Operation & Plot</label>
+          <input id="mach-op" value="ROTAVATOR · East field (2 acre)">
+        </div>
+        <div class="field">
+          <label for="mach-provider">Local Contracted Provider (optional)</label>
+          <input id="mach-provider" value="Khed CHC Provider A">
+        </div>
+        <button class="primary" onclick="runMachinery()">Request Tractor Slot</button>
+        <div id="out-machinery"></div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h3>Mazdoor · Farm Labour</h3>
+          <span class="pill warn">MANUAL_FALLBACK</span>
+        </div>
+        <p class="muted">Finite adult crew capacity with transparent wage breakdown; cash acknowledgement while PSP is unapproved.</p>
+        <div class="field">
+          <label for="lab-task">Task & Shift</label>
+          <input id="lab-task" value="MANUAL_CLEANUP · Saturday 08:00-16:00 IST">
+        </div>
+        <div class="field">
+          <label for="lab-count">Workers (₹500/day)</label>
+          <input id="lab-count" type="number" value="4" min="1">
+        </div>
+        <button class="primary" onclick="runLabour()">Request Crew Confirmation</button>
+        <div id="out-labour"></div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h3>Mitti · Soil Health Card</h3>
+          <span class="pill warn">MANUAL_FALLBACK</span>
+        </div>
+        <p class="muted">Preserves original literal/unit; flags unclear units and routes to qualified agronomist review with zero auto-dosage.</p>
+        <div class="field">
+          <label for="soil-p">Phosphorus literal (unit unclear)</label>
+          <input id="soil-p" value="18">
+        </div>
+        <button class="primary" onclick="runSoil()">Submit for Qualified Review</button>
+        <div id="out-soil"></div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h3>Beej · Seed Lot Trace</h3>
+          <span class="pill warn">SOURCE_UNAVAILABLE</span>
+        </div>
+        <p class="muted">Reads QR/tag strictly as plain data; never shows a green verification badge when SATHI is unavailable.</p>
+        <div class="field">
+          <label for="seed-lot">Lot Label</label>
+          <input id="seed-lot" value="SB-4421">
+        </div>
+        <div class="field">
+          <label for="seed-qr">Raw QR Payload (untrusted data)</label>
+          <input id="seed-qr" value="https://untrusted.example/seed?lot=SB-4421">
+        </div>
+        <button class="primary" onclick="runSeed()">Check Seed Tag</button>
+        <div id="out-seed"></div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h3>Bhandar · Warehouse & Finance</h3>
+          <span class="pill warn">INQUIRY_ONLY</span>
+        </div>
+        <p class="muted">Unverified capacity stays INQUIRY_ONLY; never issues local receipts or sends unapproved lender referrals.</p>
+        <div class="field">
+          <label for="wh-qty">Declared Wheat Quantity (quintals)</label>
+          <input id="wh-qty" type="number" value="20" min="1">
+        </div>
+        <button class="primary" onclick="runWarehouse()">Request Storage Intake Inquiry</button>
+        <div id="out-warehouse"></div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h3>Channel Outbound Gate Check</h3>
+          <span class="pill info">ChannelAdapter</span>
+        </div>
+        <p class="muted">PWA and Telegram deliver on day one. WhatsApp and Arattai block unapproved outbound messages and fall back to PWA.</p>
+        <div class="field">
+          <label for="notify-channel">Target Channel</label>
+          <select id="notify-channel">
+            <option value="whatsapp">WhatsApp (Gated · Unapproved)</option>
+            <option value="arattai">Arattai (Gated · 48h Window)</option>
+            <option value="telegram">Telegram (Active Day One)</option>
+            <option value="pwa">PWA (Active Day One)</option>
+          </select>
+        </div>
+        <button class="secondary" onclick="testChannelNotify()">Test Outbound Routing</button>
+        <div id="out-notify"></div>
+      </article>
+    </section>
+
+    <!-- FPO DESK VIEW -->
+    <section id="view-fpo" class="hidden">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <h2>FPO Operations Desk · Manual Fallback Queue</h2>
+            <p class="muted">Receive, assign, and resolve manual fallback tickets with explicit status labels and append-only audit trails.</p>
+          </div>
+          <button class="secondary" onclick="loadTickets()">Refresh Queue</button>
+        </div>
+        <div id="fpo-tickets-list"></div>
+      </div>
+    </section>
+
+    <!-- CAPABILITY REGISTRY VIEW -->
+    <section id="view-caps" class="hidden">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-head">
+          <div>
+            <h2>Cluster Capability Registry (khed-pune-mh)</h2>
+            <p class="muted">All 8 external connectors and 4 channels with explicit mode and dual sign-off governance.</p>
+          </div>
+          <button class="secondary" onclick="loadCapabilities()">Refresh Registry</button>
+        </div>
+        <div class="table-wrap" id="caps-connectors-table"></div>
+        <div class="table-wrap" id="caps-channels-table" style="margin-top:14px;"></div>
+      </div>
+
+      <div class="card">
+        <h3>Test Fail-Closed Promotion Gate</h3>
+        <p class="muted">Attempting to promote FARMS, SATHI, WDRA, WhatsApp, or Arattai to PRODUCTION without a recorded approval reference and distinct compliance + engineering sign-off fails closed.</p>
+        <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));">
+          <div class="field">
+            <label for="promo-target">Target</label>
+            <select id="promo-target">
+              <option value="connector:sathi_seed">Connector: SATHI Seed</option>
+              <option value="connector:farms_chc">Connector: FARMS / CHC</option>
+              <option value="connector:wdra_warehouse">Connector: WDRA Warehouse</option>
+              <option value="channel:whatsapp">Channel: WhatsApp</option>
+              <option value="channel:arattai">Channel: Arattai</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="promo-ref">Approval Reference (leave blank to test fail-closed)</label>
+            <input id="promo-ref" placeholder="e.g. SATHI-SIGNED-2026-01">
+          </div>
+        </div>
+        <button class="primary" onclick="attemptPromotion()">Attempt PRODUCTION Promotion</button>
+        <div id="out-promo"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,117 @@
+{
+  "cluster_id": "khed-pune-mh",
+  "region": "IN-MH-PUNE-KHED",
+  "updated_at": "2026-12-26T00:00:00Z",
+  "connectors": {
+    "farms_chc": {
+      "mode": "MANUAL_FALLBACK",
+      "approval": null,
+      "fallback_reason": "No written FARMS booking API permission; route to local contracted providers or FPO manual referral."
+    },
+    "soil_card": {
+      "mode": "MANUAL_FALLBACK",
+      "approval": null,
+      "fallback_reason": "User-provided Soil Health Card requires qualified agronomist/FPO manual review; no automated dosage."
+    },
+    "sathi_seed": {
+      "mode": "MANUAL_FALLBACK",
+      "approval": null,
+      "fallback_reason": "SATHI public tag trace grants no automated API access; return SOURCE_UNAVAILABLE with manual referral."
+    },
+    "wdra_warehouse": {
+      "mode": "MANUAL_FALLBACK",
+      "approval": null,
+      "fallback_reason": "No live WDRA/repository API contract; treat unverified capacity as INQUIRY_ONLY and never issue local receipts."
+    },
+    "regulated_lender": {
+      "mode": "MANUAL_FALLBACK",
+      "approval": null,
+      "fallback_reason": "Regulated lender contracts and RBI Digital Lending Directions counsel sign-off pending; block live referrals."
+    },
+    "psp": {
+      "mode": "MANUAL_FALLBACK",
+      "approval": null,
+      "fallback_reason": "No contracted PSP merchant agreement yet; use two-party cash acknowledgement and FPO manual reconciliation."
+    },
+    "otp": {
+      "mode": "MANUAL_FALLBACK",
+      "approval": null,
+      "fallback_reason": "No contracted OTP provider yet; allow guest or FPO-assisted onboarding for non-sensitive actions only."
+    },
+    "weather_routing": {
+      "mode": "MANUAL_FALLBACK",
+      "approval": null,
+      "fallback_reason": "No approved weather/routing API; rely on provider-confirmed distance and explicit stale/unknown labels."
+    }
+  },
+  "channels": {
+    "pwa": {
+      "mode": "PRODUCTION",
+      "allowed_regions": ["IN-MH-PUNE-KHED"],
+      "allowed_accounts": ["*"],
+      "service_window_hours": null,
+      "ai_primary_use_eligibility_approved": true,
+      "templates_approved": true,
+      "service_window_policy_verified": true,
+      "approval": {
+        "approval_reference": "FIRST-PARTY-PWA-DAY1",
+        "compliance_signoff": {
+          "approver_id": "compliance-lead",
+          "signed_at": "2026-12-26T00:00:00Z",
+          "reason": "First-party owned canonical PWA surface approved for pilot cluster."
+        },
+        "engineering_signoff": {
+          "approver_id": "eng-lead",
+          "signed_at": "2026-12-26T00:00:00Z",
+          "reason": "Canonical PWA adapter and contract suite verified."
+        },
+        "contract_tests_passed": true,
+        "contract_test_run_id": "pwa-baseline-001"
+      }
+    },
+    "telegram": {
+      "mode": "PRODUCTION",
+      "allowed_regions": ["IN-MH-PUNE-KHED"],
+      "allowed_accounts": ["*"],
+      "service_window_hours": null,
+      "ai_primary_use_eligibility_approved": true,
+      "templates_approved": true,
+      "service_window_policy_verified": true,
+      "approval": {
+        "approval_reference": "TELEGRAM-BOT-API-PILOT-001",
+        "compliance_signoff": {
+          "approver_id": "compliance-lead",
+          "signed_at": "2026-12-26T00:00:00Z",
+          "reason": "Telegram Bot API approved for day-one pilot with explicit account link and no inferred phone merge."
+        },
+        "engineering_signoff": {
+          "approver_id": "eng-lead",
+          "signed_at": "2026-12-26T00:00:00Z",
+          "reason": "TelegramChannelAdapter webhook secret and contract tests verified."
+        },
+        "contract_tests_passed": true,
+        "contract_test_run_id": "telegram-baseline-001"
+      }
+    },
+    "whatsapp": {
+      "mode": "MANUAL_FALLBACK",
+      "allowed_regions": [],
+      "allowed_accounts": [],
+      "service_window_hours": 24,
+      "ai_primary_use_eligibility_approved": false,
+      "templates_approved": false,
+      "service_window_policy_verified": false,
+      "approval": null
+    },
+    "arattai": {
+      "mode": "MANUAL_FALLBACK",
+      "allowed_regions": [],
+      "allowed_accounts": [],
+      "service_window_hours": 48,
+      "ai_primary_use_eligibility_approved": false,
+      "templates_approved": false,
+      "service_window_policy_verified": false,
+      "approval": null
+    }
+  }
+}

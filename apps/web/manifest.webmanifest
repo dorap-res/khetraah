@@ -1,0 +1,9 @@
+{
+  "name": "KhetRaah — Farm Work Network",
+  "short_name": "KhetRaah",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f4ea",
+  "theme_color": "#164c36",
+  "description": "Capability-flagged agricultural service orchestration with FPO-verified manual fallback workflows."
+}
