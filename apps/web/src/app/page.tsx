@@ -18,6 +18,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { TrustBanner } from "@/components/TrustBanner";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { LiveFeedbackRegion, useFeedbackAnnouncer } from "@/components/LiveFeedback";
+import { EmptyListState, ListSkeleton } from "@/components/AsyncListState";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8080";
@@ -178,10 +179,10 @@ interface AuditEvent {
 type TabKey = "labour" | "finance" | "privacy" | "ops";
 
 const PILOT_TABS: readonly ComplianceTabItem<TabKey>[] = [
-  { id: "labour", label: "1. Farm Work (Mazdoor Pilot)" },
-  { id: "finance", label: "2. Storage & Finance (Fallback)" },
-  { id: "privacy", label: "3. Privacy & Data Rights" },
-  { id: "ops", label: "4. Ops Compliance Control Plane" },
+  { id: "labour", label: "1. Farm Work (Mazdoor Pilot)", shortLabel: "Farm Work" },
+  { id: "finance", label: "2. Storage & Finance (Fallback)", shortLabel: "Finance" },
+  { id: "privacy", label: "3. Privacy & Data Rights", shortLabel: "Privacy" },
+  { id: "ops", label: "4. Ops Compliance Control Plane", shortLabel: "Ops" },
 ];
 
 interface PendingConfirmation {
@@ -196,12 +197,15 @@ interface PendingConfirmation {
 
 export default function PilotHomePage() {
   const [tab, setTab] = useState<TabKey>("labour");
+  const [pilotDetailsOpen, setPilotDetailsOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [snapshot, setSnapshot] = useState<ComplianceSnapshot | null>(null);
   const [crews, setCrews] = useState<CrewProfile[]>([]);
   const [consents, setConsents] = useState<ConsentRecord[]>([]);
   const [checklist, setChecklist] = useState<ChecklistResponse | null>(null);
   const [audit, setAudit] = useState<AuditEvent[]>([]);
-  const { status, error, announceStatus, announceError } = useFeedbackAnnouncer();
+  const { status, error, announceStatus, announceError, clearFeedback } =
+    useFeedbackAnnouncer();
   const [pendingConfirmation, setPendingConfirmation] =
     useState<PendingConfirmation | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
@@ -234,6 +238,7 @@ export default function PilotHomePage() {
 
   const { isOffline, reportApiSuccess, reportApiFailure } = useOnlineStatus();
   const loadAll = useCallback(async () => {
+    setIsLoading(true);
     try {
       const [snapRes, crewRes, consentRes, checkRes, auditRes] = await Promise.all([
         fetch(`${API_BASE}/api/v1/ops/compliance`),
@@ -256,8 +261,18 @@ export default function PilotHomePage() {
       reportApiSuccess();
     } catch {
       reportApiFailure();
+    } finally {
+      setIsLoading(false);
     }
   }, [reportApiSuccess, reportApiFailure]);
+
+  const handleTabChange = useCallback(
+    (nextTab: TabKey) => {
+      clearFeedback();
+      setTab(nextTab);
+    },
+    [clearFeedback]
+  );
 
   useEffect(() => {
     void loadAll();
@@ -1019,22 +1034,47 @@ export default function PilotHomePage() {
     partnerTitleCounts.set(title, (partnerTitleCounts.get(title) ?? 0) + 1);
   }
 
+  const educationalChecklist = checklist?.educational_checklist ?? [];
+  const borrowerRightsNotices = checklist?.borrower_rights_notices ?? [];
+  const featureFlags = snapshot?.feature_flags ?? [];
+  const approvals = snapshot?.approvals ?? [];
+
   return (
     <PilotShell
       header={
-        <div className="topbar-row">
-          <div>
+        <div className="topbar-layout">
+          <div className="topbar-header-row">
             <h1 className="brand-title">
               {tenant?.tenant_brand_name ?? "Khed FPO Pilot Desk"}
             </h1>
+            <button
+              type="button"
+              id="pilot-details-toggle"
+              className="topbar-details-toggle"
+              aria-expanded={pilotDetailsOpen}
+              aria-controls="pilot-details-panel"
+              onClick={() => setPilotDetailsOpen((open) => !open)}
+            >
+              <span>Pilot details</span>
+              <span className="topbar-details-chevron" aria-hidden="true">
+                ▾
+              </span>
+            </button>
+          </div>
+          <div
+            id="pilot-details-panel"
+            className={`topbar-details-panel${
+              pilotDetailsOpen ? "" : " topbar-details-panel--collapsed"
+            }`}
+          >
             <div className="brand-meta">
               Domain: {tenant?.allowed_domain ?? "pilot.khed-fpo.internal"} | Public Store Listing:{" "}
               {tenant?.public_store_listing_enabled ? "Enabled" : "Disabled (Pending Trademark Clearance)"}
             </div>
-          </div>
-          <div className="btn-row">
-            <span className="pill pill-invite">INVITE-ONLY FPO PILOT</span>
-            <StatusBadge status="NO_OUTBOUND_REFERRAL" label="FINANCE GATE: NO_OUTBOUND_REFERRAL" />
+            <div className="topbar-pills">
+              <span className="pill pill-invite">INVITE-ONLY FPO PILOT</span>
+              <StatusBadge status="NO_OUTBOUND_REFERRAL" label="FINANCE GATE: NO_OUTBOUND_REFERRAL" />
+            </div>
           </div>
         </div>
       }
@@ -1042,7 +1082,7 @@ export default function PilotHomePage() {
         <ComplianceTabs
           tabs={PILOT_TABS}
           activeTab={tab}
-          onChange={setTab}
+          onChange={handleTabChange}
           ariaLabel="Pilot Compliance Surfaces"
         />
       }
@@ -1088,9 +1128,20 @@ export default function PilotHomePage() {
                 onChange={(e) => setWorkersCount(Number(e.target.value))}
               />
             </div>
-            {crews.length === 0 && (
-              <p className="muted">{isOffline ? "Verified crews will load once connection returns." : "No verified crews available yet."}</p>
-            )}
+            {isLoading && crews.length === 0 ? (
+              <ListSkeleton label="Loading verified Mazdoor crews" rows={2} />
+            ) : crews.length === 0 ? (
+              <EmptyListState
+                message={
+                  isOffline
+                    ? "Verified crews will load once connection returns."
+                    : "No verified crews are currently available."
+                }
+                guidance="Check your connection or retry loading the FPO crew directory."
+                onRetry={() => void loadAll()}
+                retryLabel="Retry loading crews"
+              />
+            ) : null}
             {crews.map((crew) => (
               <EntityActionCard
                 key={crew.crew_id}
@@ -1158,21 +1209,43 @@ export default function PilotHomePage() {
               contracts are signed. No financial credentials are collected.
             </div>
             <h3>Educational Eligibility Checklist</h3>
-            <ul>
-              {(checklist?.educational_checklist ?? []).map((item, idx) => (
-                <li key={idx} className="muted">
-                  {item}
-                </li>
-              ))}
-            </ul>
+            {isLoading && !checklist ? (
+              <ListSkeleton label="Loading educational eligibility checklist" rows={2} compact />
+            ) : educationalChecklist.length === 0 ? (
+              <EmptyListState
+                message="No educational eligibility checklist items are loaded yet."
+                guidance="Reconnect or retry loading the compliance checklist from the pilot desk."
+                onRetry={() => void loadAll()}
+                retryLabel="Retry loading checklist"
+              />
+            ) : (
+              <ul>
+                {educationalChecklist.map((item, idx) => (
+                  <li key={idx} className="muted">
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            )}
             <h3>Borrower Rights Notice</h3>
-            <ul>
-              {(checklist?.borrower_rights_notices ?? []).map((item, idx) => (
-                <li key={idx} className="muted">
-                  {item}
-                </li>
-              ))}
-            </ul>
+            {isLoading && !checklist ? (
+              <ListSkeleton label="Loading borrower rights notices" rows={2} compact />
+            ) : borrowerRightsNotices.length === 0 ? (
+              <EmptyListState
+                message="No borrower rights notices are loaded yet."
+                guidance="Retry loading to fetch the latest RBI borrower rights guidance."
+                onRetry={() => void loadAll()}
+                retryLabel="Retry loading notices"
+              />
+            ) : (
+              <ul>
+                {borrowerRightsNotices.map((item, idx) => (
+                  <li key={idx} className="muted">
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className="btn-row">
               <button className="btn btn-danger" disabled={isOffline} onClick={handleTestBlockedLiveReferral}>
                 Verify FIN-04 Live Referral Blocked
@@ -1267,9 +1340,16 @@ export default function PilotHomePage() {
               </button>
             </div>
             <h3>Recorded Consents ({PILOT_FARMER_ID})</h3>
-            {consents.length === 0 && (
-              <p className="muted">No consents recorded yet. Book a crew in Tab 1 to create one.</p>
-            )}
+            {isLoading && consents.length === 0 ? (
+              <ListSkeleton label="Loading recorded consents" rows={1} />
+            ) : consents.length === 0 ? (
+              <EmptyListState
+                message="No consents recorded yet."
+                guidance="Book a verified crew in Farm Work to record a DPDP consent, or retry loading."
+                onRetry={() => void loadAll()}
+                retryLabel="Retry loading consents"
+              />
+            ) : null}
             {consents.map((c) => {
               const consentTitle = `${c.purpose} → ${c.recipient}`;
               return (
@@ -1372,75 +1452,119 @@ export default function PilotHomePage() {
             </div>
 
             <h3>Region / Category / Channel Feature Flags</h3>
-            {(snapshot?.feature_flags ?? []).map((flag, i) => (
-              <div key={i} className="list-item">
-                <strong>
-                  {flag.key.region} / {flag.key.category} / {flag.key.channel}
-                </strong>{" "}
-                <StatusBadge status={flag.enabled ? "ENABLED" : "HARD-CLOSED"} />
-                <div className="muted">{flag.reason}</div>
-              </div>
-            ))}
+            {isLoading && !snapshot ? (
+              <ListSkeleton label="Loading feature flags" rows={2} />
+            ) : featureFlags.length === 0 ? (
+              <EmptyListState
+                message="No region or channel feature flags are loaded."
+                guidance="Retry loading the compliance snapshot to inspect active rollout gates."
+                onRetry={() => void loadAll()}
+                retryLabel="Retry loading flags"
+              />
+            ) : (
+              featureFlags.map((flag, i) => (
+                <div key={i} className="list-item">
+                  <strong>
+                    {flag.key.region} / {flag.key.category} / {flag.key.channel}
+                  </strong>{" "}
+                  <StatusBadge status={flag.enabled ? "ENABLED" : "HARD-CLOSED"} />
+                  <div className="muted">{flag.reason}</div>
+                </div>
+              ))
+            )}
           </div>
 
           <div className="card">
             <h2>Counsel Signoffs &amp; Partner DPA Register</h2>
-            {(snapshot?.approvals ?? []).map((a) => (
-              <div key={a.approval_id} className="list-item">
-                <strong>{a.gate_key}</strong>{" "}
-                <StatusBadge status={a.status} />
-                <div className="muted">
-                  Ref: {a.document_ref} | Approver: {a.approver_name}
+            {isLoading && !snapshot ? (
+              <ListSkeleton label="Loading counsel signoffs" rows={2} />
+            ) : approvals.length === 0 ? (
+              <EmptyListState
+                message="No counsel signoff records are available."
+                guidance="Retry loading to fetch the latest privacy and labour counsel signoffs."
+                onRetry={() => void loadAll()}
+                retryLabel="Retry loading signoffs"
+              />
+            ) : (
+              approvals.map((a) => (
+                <div key={a.approval_id} className="list-item">
+                  <strong>{a.gate_key}</strong>{" "}
+                  <StatusBadge status={a.status} />
+                  <div className="muted">
+                    Ref: {a.document_ref} | Approver: {a.approver_name}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
 
             <h3>Vendor &amp; Partner DPAs</h3>
-            {partners.map((p) => {
-              const partnerTitle = `${p.partner_name} (${p.kind})`;
-              return (
-                <EntityActionCard
-                  key={p.partner_id}
-                  title={partnerTitle}
-                  headingLevel="h4"
-                  disambiguator={
-                    (partnerTitleCounts.get(partnerTitle) ?? 0) > 1
-                      ? p.partner_id
-                      : undefined
-                  }
-                  statusPill={{ label: p.status }}
-                  metadata={
-                    <>
-                      Region: {p.hosting_region} | DPA:{" "}
-                      {p.dpa_document_ref ?? "Pending"} | DPDP Controls
-                      Validated: {p.dpdp_controls_validated ? "Yes" : "No"}
-                    </>
-                  }
-                  actions={
-                    p.status === "APPROVED"
-                      ? [
-                          {
-                            label: "Revoke Partner Immediately",
-                            variant: "danger",
-                            disabled: isOffline,
-                            onClick: (e) => requestRevokePartner(p, e.currentTarget),
-                          },
-                        ]
-                      : []
-                  }
-                />
-              );
-            })}
+            {isLoading && !snapshot ? (
+              <ListSkeleton label="Loading vendor and partner DPAs" rows={2} />
+            ) : partners.length === 0 ? (
+              <EmptyListState
+                message="No vendor or partner DPAs are registered."
+                guidance="Retry loading to sync the latest partner compliance register."
+                onRetry={() => void loadAll()}
+                retryLabel="Retry loading partners"
+              />
+            ) : (
+              partners.map((p) => {
+                const partnerTitle = `${p.partner_name} (${p.kind})`;
+                return (
+                  <EntityActionCard
+                    key={p.partner_id}
+                    title={partnerTitle}
+                    headingLevel="h4"
+                    disambiguator={
+                      (partnerTitleCounts.get(partnerTitle) ?? 0) > 1
+                        ? p.partner_id
+                        : undefined
+                    }
+                    statusPill={{ label: p.status }}
+                    metadata={
+                      <>
+                        Region: {p.hosting_region} | DPA:{" "}
+                        {p.dpa_document_ref ?? "Pending"} | DPDP Controls
+                        Validated: {p.dpdp_controls_validated ? "Yes" : "No"}
+                      </>
+                    }
+                    actions={
+                      p.status === "APPROVED"
+                        ? [
+                            {
+                              label: "Revoke Partner Immediately",
+                              variant: "danger",
+                              disabled: isOffline,
+                              onClick: (e) => requestRevokePartner(p, e.currentTarget),
+                            },
+                          ]
+                        : []
+                    }
+                  />
+                );
+              })
+            )}
 
             <h3>Recent Compliance Audit Events ({audit.length})</h3>
-            {audit.slice(0, 5).map((evt) => (
-              <div key={evt.event_id} className="list-item">
-                <strong>{evt.action}</strong> — <StatusBadge status={evt.outcome} />
-                <div className="muted">
-                  Actor: {evt.actor_id} | {evt.reason}
+            {isLoading && audit.length === 0 ? (
+              <ListSkeleton label="Loading compliance audit events" rows={2} />
+            ) : audit.length === 0 ? (
+              <EmptyListState
+                message="No compliance audit events recorded yet."
+                guidance="Events appear here after pilot actions are logged, or retry loading."
+                onRetry={() => void loadAll()}
+                retryLabel="Retry loading audit log"
+              />
+            ) : (
+              audit.slice(0, 5).map((evt) => (
+                <div key={evt.event_id} className="list-item">
+                  <strong>{evt.action}</strong> — <StatusBadge status={evt.outcome} />
+                  <div className="muted">
+                    Actor: {evt.actor_id} | {evt.reason}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </ComplianceTabPanel>
       )}
