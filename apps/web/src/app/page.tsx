@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { EntityActionCard } from "@/components/EntityActionCard";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8080";
@@ -406,6 +407,24 @@ export default function PilotHomePage() {
 
   const tenant = snapshot?.tenant;
 
+  const crewTitleCounts = new Map<string, number>();
+  for (const crew of crews) {
+    crewTitleCounts.set(crew.crew_name, (crewTitleCounts.get(crew.crew_name) ?? 0) + 1);
+  }
+
+  const consentTitleCounts = new Map<string, number>();
+  for (const consent of consents) {
+    const title = `${consent.purpose} → ${consent.recipient}`;
+    consentTitleCounts.set(title, (consentTitleCounts.get(title) ?? 0) + 1);
+  }
+
+  const partners = snapshot?.partners ?? [];
+  const partnerTitleCounts = new Map<string, number>();
+  for (const partner of partners) {
+    const title = `${partner.partner_name} (${partner.kind})`;
+    partnerTitleCounts.set(title, (partnerTitleCounts.get(title) ?? 0) + 1);
+  }
+
   return (
     <main className="shell">
       <header className="topbar">
@@ -498,19 +517,29 @@ export default function PilotHomePage() {
               />
             </div>
             {crews.map((crew) => (
-              <div key={crew.crew_id} className="list-item">
-                <strong>{crew.crew_name}</strong>
-                <div className="muted">
-                  Region: {crew.region} | Capacity: {crew.capacity} | Wage: INR{" "}
-                  {(crew.wage_paise / 100).toFixed(0)}/worker-day (Min: INR{" "}
-                  {(crew.statutory_min_wage_paise / 100).toFixed(0)})
-                </div>
-                <div className="btn-row">
-                  <button className="btn" onClick={() => handleBookCrew(crew)}>
-                    Grant Consent &amp; Book Crew
-                  </button>
-                </div>
-              </div>
+              <EntityActionCard
+                key={crew.crew_id}
+                title={crew.crew_name}
+                headingLevel="h3"
+                disambiguator={
+                  (crewTitleCounts.get(crew.crew_name) ?? 0) > 1
+                    ? crew.crew_id
+                    : undefined
+                }
+                metadata={
+                  <>
+                    Region: {crew.region} | Capacity: {crew.capacity} | Wage: INR{" "}
+                    {(crew.wage_paise / 100).toFixed(0)}/worker-day (Min: INR{" "}
+                    {(crew.statutory_min_wage_paise / 100).toFixed(0)})
+                  </>
+                }
+                actions={[
+                  {
+                    label: "Grant Consent & Book Crew",
+                    onClick: () => handleBookCrew(crew),
+                  },
+                ]}
+              />
             ))}
           </div>
 
@@ -657,26 +686,45 @@ export default function PilotHomePage() {
             {consents.length === 0 && (
               <p className="muted">No consents recorded yet. Book a crew in Tab 1 to create one.</p>
             )}
-            {consents.map((c) => (
-              <div key={c.consent_id} className="list-item">
-                <strong>
-                  {c.purpose} → {c.recipient}
-                </strong>
-                <div className="muted">
-                  Status: <span className={`pill ${c.status === "ACTIVE" ? "pill-ok" : "pill-closed"}`}>{c.status}</span> | Policy: {c.policy_version}
-                </div>
-                {c.status === "ACTIVE" && (
-                  <div className="btn-row">
-                    <button
-                      className="btn btn-danger"
-                      onClick={() => handleWithdrawConsent(c.consent_id)}
-                    >
-                      Withdraw Consent Immediately
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+            {consents.map((c) => {
+              const consentTitle = `${c.purpose} → ${c.recipient}`;
+              return (
+                <EntityActionCard
+                  key={c.consent_id}
+                  title={consentTitle}
+                  headingLevel="h4"
+                  disambiguator={
+                    (consentTitleCounts.get(consentTitle) ?? 0) > 1
+                      ? c.consent_id
+                      : undefined
+                  }
+                  metadata={
+                    <>
+                      Status:{" "}
+                      <span
+                        className={`pill ${
+                          c.status === "ACTIVE" ? "pill-ok" : "pill-closed"
+                        }`}
+                      >
+                        {c.status}
+                      </span>{" "}
+                      | Policy: {c.policy_version}
+                    </>
+                  }
+                  actions={
+                    c.status === "ACTIVE"
+                      ? [
+                          {
+                            label: "Withdraw Consent Immediately",
+                            variant: "danger",
+                            onClick: () => handleWithdrawConsent(c.consent_id),
+                          },
+                        ]
+                      : []
+                  }
+                />
+              );
+            })}
           </div>
 
           <div className="card">
@@ -762,38 +810,46 @@ export default function PilotHomePage() {
             ))}
 
             <h3>Vendor &amp; Partner DPAs</h3>
-            {(snapshot?.partners ?? []).map((p) => (
-              <div key={p.partner_id} className="list-item">
-                <strong>
-                  {p.partner_name} ({p.kind})
-                </strong>{" "}
-                <span
-                  className={`pill ${
+            {partners.map((p) => {
+              const partnerTitle = `${p.partner_name} (${p.kind})`;
+              const pillTone =
+                p.status === "APPROVED"
+                  ? "ok"
+                  : p.status === "REVOKED"
+                  ? "closed"
+                  : "warn";
+              return (
+                <EntityActionCard
+                  key={p.partner_id}
+                  title={partnerTitle}
+                  headingLevel="h4"
+                  disambiguator={
+                    (partnerTitleCounts.get(partnerTitle) ?? 0) > 1
+                      ? p.partner_id
+                      : undefined
+                  }
+                  statusPill={{ label: p.status, tone: pillTone }}
+                  metadata={
+                    <>
+                      Region: {p.hosting_region} | DPA:{" "}
+                      {p.dpa_document_ref ?? "Pending"} | DPDP Controls
+                      Validated: {p.dpdp_controls_validated ? "Yes" : "No"}
+                    </>
+                  }
+                  actions={
                     p.status === "APPROVED"
-                      ? "pill-ok"
-                      : p.status === "REVOKED"
-                      ? "pill-closed"
-                      : "pill-warn"
-                  }`}
-                >
-                  {p.status}
-                </span>
-                <div className="muted">
-                  Region: {p.hosting_region} | DPA: {p.dpa_document_ref ?? "Pending"} | DPDP
-                  Controls Validated: {p.dpdp_controls_validated ? "Yes" : "No"}
-                </div>
-                {p.status === "APPROVED" && (
-                  <div className="btn-row">
-                    <button
-                      className="btn btn-danger"
-                      onClick={() => handleRevokePartner(p.partner_id)}
-                    >
-                      Revoke Partner Immediately
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
+                      ? [
+                          {
+                            label: "Revoke Partner Immediately",
+                            variant: "danger",
+                            onClick: () => handleRevokePartner(p.partner_id),
+                          },
+                        ]
+                      : []
+                  }
+                />
+              );
+            })}
 
             <h3>Recent Compliance Audit Events ({audit.length})</h3>
             {audit.slice(0, 5).map((evt) => (
