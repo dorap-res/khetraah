@@ -60,6 +60,7 @@
   --bg: var(--hl-paper);
   --surface: var(--hl-white);
   --surface-muted: var(--hl-sage);
+  --surface-muted-hover: #D4E3D0;
 
   --text: var(--hl-ink);
   --text-muted: var(--hl-muted-olive);
@@ -83,6 +84,7 @@
   --danger-border: var(--hl-red);
   --danger-text: var(--hl-red);
   --danger-solid: var(--hl-red);
+  --danger-hover: #87231A;
 
   --info-bg: var(--hl-info-bg);
   --info-border: var(--hl-info);

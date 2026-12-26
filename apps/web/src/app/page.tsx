@@ -215,7 +215,8 @@ export default function PilotHomePage() {
   }>({});
   const [workersCount, setWorkersCount] = useState(4);
   const [grievanceText, setGrievanceText] = useState("");
-  const [bookingRecord, setBookingRecord] = useState<RecordSummaryCardProps | null>(null);
+  const [dispatchRecord, setDispatchRecord] = useState<RecordSummaryCardProps | null>(null);
+  const [grievanceRecord, setGrievanceRecord] = useState<RecordSummaryCardProps | null>(null);
 
   // Finance fallback state
   const [commodity, setCommodity] = useState("WHEAT");
@@ -311,9 +312,10 @@ export default function PilotHomePage() {
   }
 
   async function handleBookCrew(crew: CrewProfile) {
+    setDispatchRecord(null);
     if (isOffline) {
-      setBookingRecord({
-        title: "Recent Response",
+      setDispatchRecord({
+        title: "Crew Booking Receipt",
         badgeStatus: "DRAFT_NOT_SENT",
         badgeLabel: "PENDING — DRAFT NOT SENT",
         badgeTone: "warn",
@@ -379,8 +381,8 @@ export default function PilotHomePage() {
         announceError(getErrorDetail(dispatchRes.data, "Dispatch blocked by compliance gate."));
         return;
       }
-      setBookingRecord({
-        title: "Recent Response",
+      setDispatchRecord({
+        title: "Crew Booking Receipt",
         badgeStatus: String(dispatchRes.data.status ?? "CONFIRMED"),
         badgeLabel: String(dispatchRes.data.status ?? "CONFIRMED"),
         rows: [
@@ -414,9 +416,10 @@ export default function PilotHomePage() {
   }
 
   async function handleSubmitGrievance() {
+    setGrievanceRecord(null);
     if (isOffline) {
-      setBookingRecord({
-        title: "Recent Response",
+      setGrievanceRecord({
+        title: "Protected Grievance Receipt",
         badgeStatus: "DRAFT_NOT_SENT",
         badgeLabel: "PENDING — DRAFT NOT SENT",
         badgeTone: "warn",
@@ -455,8 +458,8 @@ export default function PilotHomePage() {
         return;
       }
       setGrievanceText("");
-      setBookingRecord({
-        title: "Recent Response",
+      setGrievanceRecord({
+        title: "Protected Grievance Receipt",
         badgeStatus: String(data.status ?? "OPEN_ANTI_RETALIATION"),
         badgeLabel: String(data.status ?? "OPEN_ANTI_RETALIATION"),
         subtitle:
@@ -1117,6 +1120,12 @@ export default function PilotHomePage() {
                 ]}
               />
             ))}
+            {dispatchRecord && (
+              <div role="region" aria-labelledby="booking-result-heading">
+                <h3 id="booking-result-heading">Verified Booking Receipt</h3>
+                <RecordSummaryCard {...dispatchRecord} />
+              </div>
+            )}
           </div>
 
           <div className="card">
@@ -1138,10 +1147,10 @@ export default function PilotHomePage() {
             <button className="btn btn-secondary" disabled={isOffline} onClick={handleSubmitGrievance}>
               Submit Protected Grievance
             </button>
-            {bookingRecord && (
-              <div role="region" aria-labelledby="booking-result-heading">
-                <h3 id="booking-result-heading">Verified Rust Policy Response</h3>
-                <RecordSummaryCard {...bookingRecord} />
+            {grievanceRecord && (
+              <div role="region" aria-labelledby="grievance-result-heading">
+                <h3 id="grievance-result-heading">Protected Grievance Receipt</h3>
+                <RecordSummaryCard {...grievanceRecord} />
               </div>
             )}
           </div>

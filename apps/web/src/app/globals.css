@@ -18,7 +18,7 @@ button,
 input,
 select,
 textarea {
-  font-family: var(--font-sans);
+  font-family: inherit;
 }
 
 .skip-link {
@@ -190,6 +190,7 @@ main:focus-visible {
   border: var(--border-width-interactive) solid var(--border-interactive);
   background: var(--surface);
   color: var(--text);
+  font-family: inherit;
   font-weight: 600;
   font-size: 0.95rem;
   white-space: normal;
@@ -299,7 +300,7 @@ main:focus-visible {
   border-radius: var(--radius-sm);
   border: var(--border-width-interactive) solid var(--border-interactive);
   font-size: 0.95rem;
-  font-family: var(--font-sans);
+  font-family: inherit;
   background: var(--surface);
   color: var(--text);
 }
@@ -439,6 +440,7 @@ main:focus-visible {
   border: none;
   background: var(--primary);
   color: var(--text-inverse);
+  font-family: inherit;
   font-weight: 700;
   font-size: 0.95rem;
   white-space: normal;
@@ -471,7 +473,8 @@ main:focus-visible {
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: var(--bg);
+  background: var(--surface-muted-hover);
+  color: var(--text);
 }
 
 .btn-danger {
@@ -480,8 +483,8 @@ main:focus-visible {
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: var(--danger-solid);
-  filter: brightness(0.9);
+  background: var(--danger-hover);
+  color: var(--text-inverse);
 }
 
 .btn-row {
