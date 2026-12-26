@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="KhetRaah">
+  <rect width="64" height="64" rx="16" fill="#164C36" />
+  <path d="M14 48 C24 38, 38 30, 52 16" stroke="#B8D5B8" stroke-width="4" fill="none" stroke-linecap="round" />
+  <text x="32" y="42" text-anchor="middle" font-family="system-ui, sans-serif" font-size="30" font-weight="800" fill="#FFFFFF">K</text>
+</svg>

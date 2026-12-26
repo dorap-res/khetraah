@@ -1,0 +1,64 @@
+/**
+ * KhetRaah Harvest Ledger Design Tokens
+ * - All typography uses rem units for 200% text zoom compatibility.
+ * - All foreground/background pairs verified >= 4.5:1 WCAG AA contrast.
+ * - All interactive controls enforce >= 48px (3rem at 16px root) hit targets.
+ */
+:root {
+  /* Core Surfaces */
+  --kr-canvas: #f6f4ea;
+  --kr-surface: #ffffff;
+  --kr-sage: #e6efe3;
+  --kr-surface-alt: #fafcf8;
+
+  /* Brand & Text (WCAG AA >= 4.5:1 verified) */
+  --kr-green: #164c36; /* 9.8:1 on #fff, 8.9:1 on #f6f4ea, 8.2:1 on #e6efe3 */
+  --kr-green-hover: #103a29;
+  --kr-ink: #1b3026; /* 14.4:1 on #fff, 13.1:1 on #f6f4ea */
+  --kr-muted: #475b4f; /* 7.0:1 on #fff, 6.3:1 on #f6f4ea */
+  --kr-on-green: #ffffff;
+  --kr-on-green-muted: #e0f0e3; /* 7.9:1 on #164c36 */
+
+  /* Borders & Focus */
+  --kr-line: #cbd8c9;
+  --kr-border-strong: #6b8072; /* >= 3.5:1 non-text contrast for form controls */
+  --kr-focus: #14789a;
+
+  /* Semantic Status Pairs (>= 4.5:1 WCAG AA) */
+  --kr-amber: #8a4a05; /* 6.0:1 on #fff1d7 */
+  --kr-warning-bg: #fff1d7;
+  --kr-warning-border: #c9973b;
+
+  --kr-red: #a52e23; /* 5.6:1 on #fbe9e4, 6.4:1 on #fff */
+  --kr-error-bg: #fbe9e4;
+  --kr-error-border: #d1867d;
+
+  --kr-blue: #165c73; /* 6.6:1 on #e4f3f4 */
+  --kr-info-bg: #e4f3f4;
+  --kr-info-border: #7cb3c2;
+
+  /* Typography (strictly rem) */
+  --kr-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --kr-font-devanagari: 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --kr-text-xs: 0.75rem;
+  --kr-text-sm: 0.875rem;
+  --kr-text-base: 1rem;
+  --kr-text-lg: 1.125rem;
+  --kr-text-xl: 1.375rem;
+  --kr-text-2xl: 1.625rem;
+
+  /* Spacing & Radii (rem) */
+  --kr-space-1: 0.25rem;
+  --kr-space-2: 0.5rem;
+  --kr-space-3: 0.75rem;
+  --kr-space-4: 1rem;
+  --kr-space-5: 1.25rem;
+  --kr-space-6: 1.5rem;
+
+  --kr-radius-sm: 0.5rem;
+  --kr-radius-md: 0.75rem;
+  --kr-radius-lg: 1rem;
+
+  /* Touch Target Minimum (KR-20) */
+  --kr-touch-min: 48px;
+}

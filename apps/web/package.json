@@ -1,0 +1,32 @@
+{
+  "name": "@khetraah/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "check:budget": "node scripts/check-bundle-budget.mjs",
+    "test:kr20": "playwright test",
+    "ci:kr20": "npm run lint && npm run typecheck && npm run check:i18n && npm run build && npm run check:budget && npm run test:kr20"
+  },
+  "dependencies": {
+    "next": "15.2.4",
+    "react": "19.0.0",
+    "react-dom": "19.0.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.1",
+    "@eslint/eslintrc": "^3.3.1",
+    "@playwright/test": "^1.51.1",
+    "@types/node": "^22.13.10",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "eslint": "^9.22.0",
+    "eslint-config-next": "15.2.4",
+    "typescript": "^5.8.2"
+  }
+}

@@ -1,0 +1,48 @@
+name: KR-20 Web Accessibility & Build Gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  kr20-web-ci:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Check i18n key completeness (en, hi, mr)
+        run: npm run check:i18n
+
+      - name: Build Next.js production bundle
+        run: npm run build
+
+      - name: Check 250 KB compressed initial route shell budget
+        run: npm run check:budget
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run KR-20 Playwright & axe-core gates
+        run: npm run test:kr20
