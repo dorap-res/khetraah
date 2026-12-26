@@ -1,5 +1,5 @@
-use khetraah_api::routes::build_router;
-use khetraah_api::state::AppState;
+use khetraah_api::{build_router, routes, state, AppState};
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use tracing_subscriber::EnvFilter;
 
@@ -11,8 +11,11 @@ async fn main() {
         )
         .init();
 
-    let bind_addr =
-        std::env::var("KHETRAAH_BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:3000".to_string());
+    let bind_addr = std::env::var("API_BIND_ADDR")
+        .or_else(|_| std::env::var("KHETRAAH_BIND_ADDR"))
+        .unwrap_or_else(|_| "127.0.0.1:8080".to_string());
+    let addr: SocketAddr = bind_addr.parse().expect("Invalid API_BIND_ADDR");
+
     let default_cluster =
         std::env::var("KHETRAAH_DEFAULT_CLUSTER").unwrap_or_else(|_| "khed-pune-mh".to_string());
     let cap_path = PathBuf::from(
@@ -24,16 +27,24 @@ async fn main() {
     let web_dir =
         PathBuf::from(std::env::var("KHETRAAH_WEB_DIR").unwrap_or_else(|_| "apps/web".to_string()));
 
-    let state = AppState::new(
+    let compliance_router = build_router(AppState::new_pilot_staged());
+    let connector_state = state::AppState::new(
         default_cluster,
         cap_path.exists().then_some(cap_path.as_path()),
         tg_secret,
     );
-    let app = build_router(state, Some(web_dir.as_path()));
+    let connector_router = routes::build_router(
+        connector_state,
+        web_dir
+            .join("index.html")
+            .exists()
+            .then_some(web_dir.as_path()),
+    );
+    let app = compliance_router.merge(connector_router);
 
-    let listener = tokio::net::TcpListener::bind(&bind_addr)
+    tracing::info!("KhetRaah API listening on http://{}", addr);
+    let listener = tokio::net::TcpListener::bind(addr)
         .await
-        .expect("bind TCP listener");
-    tracing::info!("KhetRaah API & Harvest Ledger PWA listening on http://{bind_addr}");
-    axum::serve(listener, app).await.expect("serve axum app");
+        .expect("Failed to bind TCP listener");
+    axum::serve(listener, app).await.expect("Server error");
 }

@@ -350,6 +350,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "http-body-util",
  "khetraah-adapters",
  "khetraah-contracts",
  "khetraah-domain",
@@ -369,6 +370,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "serde",
+ "serde_json",
  "uuid",
 ]
 
