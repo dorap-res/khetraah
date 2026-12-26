@@ -1,0 +1,93 @@
+/*
+ * KhetRaah — Harvest Ledger Design Tokens
+ * Reusable token stylesheet preserving all 10 verified WCAG AA color pairs,
+ * rem-based typography scale, 48px minimum touch targets, and reduced-motion defaults.
+ *
+ * Verified WCAG AA Color Pairs (>= 4.5:1 normal text contrast):
+ *  1. Primary ink on paper:         #1b3026 on #ffffff  (14.3:1)
+ *  2. Primary ink on canvas:        #1b3026 on #f6f4ea  (13.0:1)
+ *  3. Muted ink on paper:           #52675a on #ffffff  (5.9:1)
+ *  4. Muted ink on canvas:          #52675a on #f6f4ea  (5.4:1)
+ *  5. Field green on paper:         #164c36 on #ffffff  (9.8:1)
+ *  6. Field green on sage:          #164c36 on #e6efe3  (8.4:1)
+ *  7. White on field green:         #ffffff on #164c36  (9.8:1)
+ *  8. Amber warning on warm cream:  #94520a on #fff1d7  (5.4:1)
+ *  9. Error red on soft blush:      #a52e23 on #fbe9e4  (5.8:1)
+ * 10. Info blue on soft cyan:       #165c73 on #e4f3f4  (6.6:1)
+ */
+
+:root {
+  /* Core Harvest Ledger palette (legacy + semantic aliases) */
+  --paper: #ffffff;
+  --canvas: #f6f4ea;
+  --ink: #1b3026;
+  --green: #164c36;
+  --sage: #e6efe3;
+  --muted: #52675a;
+  --line: #cbd8c9;
+  --amber: #94520a;
+  --warning: #fff1d7;
+  --red: #a52e23;
+  --error: #fbe9e4;
+  --blue: #165c73;
+  --info: #e4f3f4;
+
+  /* Supporting surface, border, and focus tokens */
+  --surface-subtle: #fafcf8;
+  --surface-metric: #fbfcfa;
+  --border-subtle: #ebefe7;
+  --border-sage: #b8ccb7;
+  --border-warn: #efd8af;
+  --border-error: #d9a7a0;
+  --border-input: #adc2ae;
+  --hero-muted: #d1e7d4;
+  --hero-bar-bg: #ffffff36;
+  --hero-bar-fill: #c4ddb3;
+  --focus-ring: #14789a;
+  --shadow: 0 16px 48px #243d2720;
+
+  /* Semantic Harvest Ledger aliases for downstream Next.js / PWA apps */
+  --hl-color-paper: var(--paper);
+  --hl-color-canvas: var(--canvas);
+  --hl-color-ink: var(--ink);
+  --hl-color-primary: var(--green);
+  --hl-color-sage: var(--sage);
+  --hl-color-muted: var(--muted);
+  --hl-color-border: var(--line);
+  --hl-color-warning-fg: var(--amber);
+  --hl-color-warning-bg: var(--warning);
+  --hl-color-error-fg: var(--red);
+  --hl-color-error-bg: var(--error);
+  --hl-color-info-fg: var(--blue);
+  --hl-color-info-bg: var(--info);
+  --hl-color-focus: var(--focus-ring);
+
+  /* Typography — rem scale only (never fixed px font-size) */
+  --hl-font-sans: Inter, "Noto Sans Devanagari", "Noto Sans", "Kohinoor Devanagari", "Mangal", "Segoe UI", system-ui, Arial, sans-serif;
+  --hl-text-xs: 0.75rem;
+  --hl-text-sm: 0.8125rem;
+  --hl-text-base: 0.875rem;
+  --hl-text-md: 1rem;
+  --hl-text-lg: 1.0625rem;
+  --hl-text-xl: 1.3125rem;
+  --hl-text-2xl: 1.5625rem;
+  --hl-text-3xl: 1.8125rem;
+
+  /* Touch target & layout tokens */
+  --hl-touch-min: 48px;
+  --hl-radius-sm: 0.5rem;
+  --hl-radius-md: 0.75rem;
+  --hl-radius-lg: 1rem;
+  --hl-radius-xl: 1.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
