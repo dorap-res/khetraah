@@ -99,8 +99,7 @@ impl ChannelAdapterRegistry {
     }
 
     pub fn health_report(&self) -> Vec<AdapterHealth> {
-        let mut report: Vec<AdapterHealth> =
-            self.adapters.values().map(|a| a.health()).collect();
+        let mut report: Vec<AdapterHealth> = self.adapters.values().map(|a| a.health()).collect();
         report.sort_by_key(|h| h.channel.code());
         report
     }

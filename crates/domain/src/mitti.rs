@@ -85,7 +85,9 @@ pub enum MittiError {
     ReportNotFound(Uuid),
     #[error("agronomist {0} is not verified or verification has expired")]
     AgronomistNotEligible(String),
-    #[error("cannot release fertilizer dose guidance while unclear fields or plot mismatch remain")]
+    #[error(
+        "cannot release fertilizer dose guidance while unclear fields or plot mismatch remain"
+    )]
     DoseGuidanceBlockedByUnclearEvidence,
 }
 
@@ -121,7 +123,10 @@ impl SoilHealthCardReport {
         } else {
             (
                 SoilReportStatus::ReviewPending,
-                Some("Awaiting qualified agronomist sign-off before releasing fertilizer guidance.".to_string()),
+                Some(
+                    "Awaiting qualified agronomist sign-off before releasing fertilizer guidance."
+                        .to_string(),
+                ),
             )
         };
 

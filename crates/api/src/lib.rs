@@ -1,8 +1,10 @@
+mod compliance_routes;
+
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -11,19 +13,17 @@ use chrono::Utc;
 use khetraah_adapters::channel::{AdapterError, SafeResponsePayload};
 use khetraah_adapters::registry::{ChannelAdapterRegistry, ChannelRuntimeConfig};
 use khetraah_adapters::telegram::TelegramAdapter;
+use khetraah_contracts::FinanceOfferQuery;
 use khetraah_domain::flags::{Channel, GateError, SaathiDeskReferral, Vertical};
 use khetraah_domain::identity::{
     FpoAssistedOnboardingRequest, FpoVerificationConfirmation, IdentityError,
 };
-use khetraah_domain::mazdoor::{
-    ConfirmLabourQuoteRequest, CreateLabourQuoteRequest, MazdoorError,
-};
+use khetraah_domain::mazdoor::{ConfirmLabourQuoteRequest, CreateLabourQuoteRequest, MazdoorError};
 use khetraah_domain::mitti::{AgronomistReviewRequest, MittiError, SubmitSoilCardRequest};
 use khetraah_domain::settlement::{FpoReconcileRequest, RecordCashAckRequest, SettlementError};
 use khetraah_domain::store::{PilotStore, StoreError};
-use khetraah_domain::yantra::{
-    ConfirmMachineQuoteRequest, CreateMachineQuoteRequest, YantraError,
-};
+use khetraah_domain::yantra::{ConfirmMachineQuoteRequest, CreateMachineQuoteRequest, YantraError};
+use khetraah_domain::CompliancePlatform;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tower_http::cors::{Any, CorsLayer};
@@ -32,11 +32,13 @@ use uuid::Uuid;
 pub struct AppState {
     pub store: PilotStore,
     pub adapters: ChannelAdapterRegistry,
+    pub platform: Arc<RwLock<CompliancePlatform>>,
 }
 
 impl AppState {
     pub fn new_pilot_launch(telegram_webhook_secret: String) -> Result<Self, AdapterError> {
-        let store = PilotStore::new_pilot_launch(Utc::now());
+        let now = Utc::now();
+        let store = PilotStore::new_pilot_launch(now);
         let adapters = ChannelAdapterRegistry::from_production_config(
             store.flags(),
             ChannelRuntimeConfig {
@@ -45,7 +47,23 @@ impl AppState {
                 arattai_api_token: None,
             },
         )?;
-        Ok(Self { store, adapters })
+        Ok(Self {
+            store,
+            adapters,
+            platform: Arc::new(RwLock::new(CompliancePlatform::new_pilot_staged(now))),
+        })
+    }
+
+    pub fn new_pilot_staged() -> Self {
+        Self::new_pilot_launch("pilot-telegram-secret".to_string())
+            .expect("default pilot channel adapter registry must initialize")
+    }
+
+    pub fn new_empty_fail_closed() -> Self {
+        let now = Utc::now();
+        let mut state = Self::new_pilot_staged();
+        state.platform = Arc::new(RwLock::new(CompliancePlatform::new_empty_fail_closed(now)));
+        state
     }
 }
 
@@ -134,7 +152,10 @@ fn map_store_error(err: StoreError) -> ApiError {
                 IdentityError::ChannelDisabled(_) => {
                     (StatusCode::SERVICE_UNAVAILABLE, "CHANNEL_DISABLED")
                 }
-                _ => (StatusCode::UNPROCESSABLE_ENTITY, "IDENTITY_VALIDATION_ERROR"),
+                _ => (
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "IDENTITY_VALIDATION_ERROR",
+                ),
             };
             ApiError::new(
                 status,
@@ -202,10 +223,9 @@ fn map_store_error(err: StoreError) -> ApiError {
         StoreError::Mitti(e) => {
             let (status, code) = match e {
                 MittiError::ReportNotFound(_) => (StatusCode::NOT_FOUND, "SOIL_REPORT_NOT_FOUND"),
-                MittiError::DoseGuidanceBlockedByUnclearEvidence => (
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "DOSE_GUIDANCE_ABSTAINED",
-                ),
+                MittiError::DoseGuidanceBlockedByUnclearEvidence => {
+                    (StatusCode::UNPROCESSABLE_ENTITY, "DOSE_GUIDANCE_ABSTAINED")
+                }
                 MittiError::AgronomistNotEligible(_) => {
                     (StatusCode::FORBIDDEN, "AGRONOMIST_NOT_ELIGIBLE")
                 }
@@ -262,7 +282,8 @@ fn map_store_error(err: StoreError) -> ApiError {
     }
 }
 
-pub fn build_router(state: Arc<AppState>) -> Router {
+pub fn build_router(state: impl Into<Arc<AppState>>) -> Router {
+    let state: Arc<AppState> = state.into();
     let cors = CorsLayer::new()
         .allow_origin(Any)
         .allow_methods(Any)
@@ -311,9 +332,15 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         )
         .route("/api/v1/mazdoor/bookings", get(list_labour_bookings))
         // Mitti (Agronomist-reviewed Soil Health Card)
-        .route("/api/v1/mitti/reports", post(submit_soil_report).get(list_soil_reports))
+        .route(
+            "/api/v1/mitti/reports",
+            post(submit_soil_report).get(list_soil_reports),
+        )
         .route("/api/v1/mitti/reports/{id}", get(get_soil_report))
-        .route("/api/v1/mitti/reports/{id}/review", post(review_soil_report))
+        .route(
+            "/api/v1/mitti/reports/{id}/review",
+            post(review_soil_report),
+        )
         // Cash acknowledgement & manual FPO reconciliation (no PSP required)
         .route("/api/v1/settlements/cash-ack", post(record_cash_ack))
         .route("/api/v1/settlements/reconcile", post(reconcile_cash_ack))
@@ -325,11 +352,12 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/seed/{id}", get(gated_beej))
         .route("/api/v1/warehouses/options", get(gated_bhandar))
         .route("/api/v1/intakes", post(gated_bhandar).get(gated_bhandar))
-        .route("/api/v1/finance/offers", get(gated_finance))
+        .route("/api/v1/finance/offers", get(finance_offers_handler))
         .route("/api/v1/referrals", post(gated_finance).get(gated_finance))
         // Hard-disabled channels: zero downstream writes, no credentials loaded
         .route("/api/v1/webhooks/whatsapp", post(gated_whatsapp))
         .route("/api/v1/webhooks/arattai", post(gated_arattai))
+        .merge(compliance_routes::compliance_router())
         .layer(cors)
         .with_state(state)
 }
@@ -625,45 +653,52 @@ async fn telegram_webhook(
     let lower = event.text.to_lowercase();
     let flags = state.store.flags();
 
-    let (status_code, payload) = if lower.contains("seed") || lower.contains("beej") || lower.contains("बियाणे") {
-        let referral = SaathiDeskReferral::for_vertical(Vertical::Beej);
-        (
-            StatusCode::OK,
-            SafeResponsePayload {
-                title: "Beej (Seed verification) · Unavailable in pilot".to_string(),
-                body_en: referral.notice_en.clone(),
-                body_mr: referral.notice_mr.clone(),
-                menu_items: TelegramAdapter::pilot_menu(&flags).menu_items,
-                saathi_desk: Some(referral),
-            },
-        )
-    } else if lower.contains("warehouse") || lower.contains("bhandar") || lower.contains("storage") || lower.contains("गोदाम") {
-        let referral = SaathiDeskReferral::for_vertical(Vertical::Bhandar);
-        (
-            StatusCode::OK,
-            SafeResponsePayload {
-                title: "Bhandar (Warehouse) · Unavailable in pilot".to_string(),
-                body_en: referral.notice_en.clone(),
-                body_mr: referral.notice_mr.clone(),
-                menu_items: TelegramAdapter::pilot_menu(&flags).menu_items,
-                saathi_desk: Some(referral),
-            },
-        )
-    } else if lower.contains("loan") || lower.contains("finance") || lower.contains("कर्ज") {
-        let referral = SaathiDeskReferral::for_vertical(Vertical::Finance);
-        (
-            StatusCode::OK,
-            SafeResponsePayload {
-                title: "Finance (Pledge loan) · Unavailable in pilot".to_string(),
-                body_en: referral.notice_en.clone(),
-                body_mr: referral.notice_mr.clone(),
-                menu_items: TelegramAdapter::pilot_menu(&flags).menu_items,
-                saathi_desk: Some(referral),
-            },
-        )
-    } else {
-        (StatusCode::OK, TelegramAdapter::pilot_menu(&flags))
-    };
+    let (status_code, payload) =
+        if lower.contains("seed") || lower.contains("beej") || lower.contains("बियाणे")
+        {
+            let referral = SaathiDeskReferral::for_vertical(Vertical::Beej);
+            (
+                StatusCode::OK,
+                SafeResponsePayload {
+                    title: "Beej (Seed verification) · Unavailable in pilot".to_string(),
+                    body_en: referral.notice_en.clone(),
+                    body_mr: referral.notice_mr.clone(),
+                    menu_items: TelegramAdapter::pilot_menu(&flags).menu_items,
+                    saathi_desk: Some(referral),
+                },
+            )
+        } else if lower.contains("warehouse")
+            || lower.contains("bhandar")
+            || lower.contains("storage")
+            || lower.contains("गोदाम")
+        {
+            let referral = SaathiDeskReferral::for_vertical(Vertical::Bhandar);
+            (
+                StatusCode::OK,
+                SafeResponsePayload {
+                    title: "Bhandar (Warehouse) · Unavailable in pilot".to_string(),
+                    body_en: referral.notice_en.clone(),
+                    body_mr: referral.notice_mr.clone(),
+                    menu_items: TelegramAdapter::pilot_menu(&flags).menu_items,
+                    saathi_desk: Some(referral),
+                },
+            )
+        } else if lower.contains("loan") || lower.contains("finance") || lower.contains("कर्ज")
+        {
+            let referral = SaathiDeskReferral::for_vertical(Vertical::Finance);
+            (
+                StatusCode::OK,
+                SafeResponsePayload {
+                    title: "Finance (Pledge loan) · Unavailable in pilot".to_string(),
+                    body_en: referral.notice_en.clone(),
+                    body_mr: referral.notice_mr.clone(),
+                    menu_items: TelegramAdapter::pilot_menu(&flags).menu_items,
+                    saathi_desk: Some(referral),
+                },
+            )
+        } else {
+            (StatusCode::OK, TelegramAdapter::pilot_menu(&flags))
+        };
 
     let rendered = adapter.render(&event.external_subject_id, &payload);
     Ok((
@@ -715,4 +750,34 @@ async fn gated_arattai(State(state): State<Arc<AppState>>) -> Result<impl IntoRe
         .check_channel_gate(Channel::Arattai)
         .map_err(map_store_error)?;
     Ok(StatusCode::OK)
+}
+
+#[derive(Debug, Deserialize)]
+struct OptionalLiveOffersQuery {
+    region: Option<String>,
+    channel: Option<khetraah_contracts::Channel>,
+    partner_id: Option<String>,
+    receipt_id: Option<String>,
+}
+
+async fn finance_offers_handler(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<OptionalLiveOffersQuery>,
+) -> Response {
+    if let (Some(region), Some(channel), Some(partner_id), Some(receipt_id)) =
+        (q.region, q.channel, q.partner_id, q.receipt_id)
+    {
+        return compliance_routes::fin03_get_live_offers(
+            State(state),
+            Query(FinanceOfferQuery {
+                region,
+                channel,
+                partner_id,
+                receipt_id,
+            }),
+        )
+        .await
+        .into_response();
+    }
+    gated_finance(State(state)).await.into_response()
 }

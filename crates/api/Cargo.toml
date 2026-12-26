@@ -7,6 +7,7 @@ edition.workspace = true
 axum.workspace = true
 chrono.workspace = true
 khetraah-adapters = { path = "../adapters" }
+khetraah-contracts = { path = "../contracts" }
 khetraah-domain = { path = "../domain" }
 serde.workspace = true
 serde_json.workspace = true
@@ -19,3 +20,4 @@ uuid.workspace = true
 
 [dev-dependencies]
 http-body-util = "0.1"
+tower.workspace = true

@@ -339,6 +339,7 @@ dependencies = [
  "chrono",
  "http-body-util",
  "khetraah-adapters",
+ "khetraah-contracts",
  "khetraah-domain",
  "serde",
  "serde_json",
@@ -351,10 +352,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "khetraah-contracts"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
 name = "khetraah-domain"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "khetraah-contracts",
  "serde",
  "serde_json",
  "thiserror",

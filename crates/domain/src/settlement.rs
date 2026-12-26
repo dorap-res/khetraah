@@ -73,10 +73,7 @@ pub enum SettlementError {
 }
 
 impl CashAcknowledgement {
-    pub fn create(
-        req: RecordCashAckRequest,
-        now: DateTime<Utc>,
-    ) -> Result<Self, SettlementError> {
+    pub fn create(req: RecordCashAckRequest, now: DateTime<Utc>) -> Result<Self, SettlementError> {
         if req.amount_paise <= 0 {
             return Err(SettlementError::InvalidAmount);
         }

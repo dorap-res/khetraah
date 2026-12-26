@@ -373,7 +373,10 @@ impl PilotStore {
             &mut inner,
             "yantra.booking_held",
             &req.farmer_account_id.to_string(),
-            format!("Booking {booking_id} held for provider {}", quote.provider_id),
+            format!(
+                "Booking {booking_id} held for provider {}",
+                quote.provider_id
+            ),
             now,
         );
         Ok(booking)
@@ -488,7 +491,10 @@ impl PilotStore {
             &mut inner,
             "mazdoor.quote_created",
             &crew.id,
-            format!("Labour quote {} created for {} paise", quote.id, quote.total_paise),
+            format!(
+                "Labour quote {} created for {} paise",
+                quote.id, quote.total_paise
+            ),
             now,
         );
         Ok(quote)
@@ -774,11 +780,7 @@ impl PilotStore {
             .cash_acks
             .get_mut(&req.cash_ack_id)
             .ok_or(SettlementError::NotFound(req.cash_ack_id))?;
-        ack.reconcile(
-            req.fpo_coordinator_id.clone(),
-            req.reconciliation_note,
-            now,
-        )?;
+        ack.reconcile(req.fpo_coordinator_id.clone(), req.reconciliation_note, now)?;
         let updated = ack.clone();
         self.record_write(
             &mut inner,

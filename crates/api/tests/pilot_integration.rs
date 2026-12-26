@@ -40,11 +40,19 @@ async fn gated_verticals_and_channels_return_503_with_zero_downstream_writes() {
     let app = build_router(state.clone());
 
     let gated_calls = [
-        ("POST", "/api/v1/seed/checks", Some(json!({"lot": "SB-4421"}))),
+        (
+            "POST",
+            "/api/v1/seed/checks",
+            Some(json!({"lot": "SB-4421"})),
+        ),
         ("GET", "/api/v1/warehouses/options", None),
         ("POST", "/api/v1/intakes", Some(json!({"crop": "WHEAT"}))),
         ("GET", "/api/v1/finance/offers", None),
-        ("POST", "/api/v1/referrals", Some(json!({"receipt_id": "r1"}))),
+        (
+            "POST",
+            "/api/v1/referrals",
+            Some(json!({"receipt_id": "r1"})),
+        ),
         (
             "POST",
             "/api/v1/webhooks/whatsapp",
@@ -88,9 +96,24 @@ async fn end_to_end_local_supply_pilot_yantra_mazdoor_mitti_cash_and_fpo_onboard
     let (status, caps) = send_json(&app, "GET", "/api/v1/cluster/capabilities", None, &[]).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(caps["supply_readiness"]["gate_g1_g2_satisfied"], true);
-    assert!(caps["supply_readiness"]["verified_crew_leads"].as_u64().unwrap() >= 3);
-    assert!(caps["supply_readiness"]["verified_machinery_providers"].as_u64().unwrap() >= 3);
-    assert!(caps["supply_readiness"]["verified_agronomists"].as_u64().unwrap() >= 1);
+    assert!(
+        caps["supply_readiness"]["verified_crew_leads"]
+            .as_u64()
+            .unwrap()
+            >= 3
+    );
+    assert!(
+        caps["supply_readiness"]["verified_machinery_providers"]
+            .as_u64()
+            .unwrap()
+            >= 3
+    );
+    assert!(
+        caps["supply_readiness"]["verified_agronomists"]
+            .as_u64()
+            .unwrap()
+            >= 1
+    );
     assert_eq!(caps["active_channels"], json!(["PWA", "TELEGRAM"]));
     assert_eq!(caps["loaded_credential_channels"], json!(["TELEGRAM"]));
 
@@ -300,7 +323,10 @@ async fn end_to_end_local_supply_pilot_yantra_mazdoor_mitti_cash_and_fpo_onboard
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(reviewed["status"], "APPROVED");
-    assert!(reviewed["reviewer_note_mr"].as_str().unwrap().contains("स्फुरद"));
+    assert!(reviewed["reviewer_note_mr"]
+        .as_str()
+        .unwrap()
+        .contains("स्फुरद"));
 
     // 7. Cash acknowledgement & manual FPO reconciliation (no PSP required)
     let (status, cash_ack) = send_json(
