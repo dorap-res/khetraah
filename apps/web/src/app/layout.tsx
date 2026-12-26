@@ -5,7 +5,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'KhetRaah · Harvest Ledger Web',
   description:
-    'Typed, CI-tested UI guardrail components enforcing KhetRaah PRD v2.0 Section 14.3 and Buildbook Section 7.',
+    'Typed, CI-tested UI guardrail components and staged non-lending compliance pilot enforcing KhetRaah PRD v2.0 Section 14.3 and Buildbook Section 7.',
   manifest: '/manifest.webmanifest',
 };
 
@@ -15,7 +15,11 @@ export const viewport: Viewport = {
   themeColor: '#164C36',
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: ReactNode;
+}>) {
   return (
     <html lang="en">
       <body>{children}</body>

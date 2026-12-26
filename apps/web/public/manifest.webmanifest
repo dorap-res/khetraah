@@ -1,7 +1,7 @@
 {
   "name": "KhetRaah Harvest Ledger",
   "short_name": "KhetRaah",
-  "description": "Accountable farm work network with verified evidence and consent guardrails.",
+  "description": "Accountable farm work network with verified evidence, consent guardrails, and staged non-lending compliance controls.",
   "start_url": "/farmer",
   "display": "standalone",
   "background_color": "#F6F4EA",
