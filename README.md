@@ -1,8 +1,12 @@
-# KhetRaah — Staged Compliance Gates for Non-Lending Pilot Launch
+# KhetRaah v2.0
+
+Read the Product PRD PDF first, then the Engineering Buildbook. The Markdown files are editable input for coding agents. The CSV maps requirements to test groups; the JSON is a sandbox-only golden fixture. Open the HTML in a browser, simulate Provider A breakdown, review Provider B quote, request the replacement and switch to Provider to accept. Switch FPO / Operations to review soil evidence. All records are synthetic; no live transactions. Proposed brand and all external permissions require approval.
+
+## Staged Compliance Gates for Non-Lending Pilot Launch
 
 This repository implements the staged Gate G3 compliance architecture that unblocks an invitation-only FPO pilot for non-lending farm execution (`Mazdoor` labour, `Yantra` machinery, `Bhandar` storage) while keeping regulated lender referrals (`FIN-01` through `FIN-07`) hard-closed (`NO_OUTBOUND_REFERRAL`) until RBI counsel and regulated-entity contracts are signed.
 
-## Key Capabilities
+### Key Capabilities
 
 1. **Hard-Closed Finance Feature Flags (`FIN-01`–`FIN-07`, `OPS-06`)**
    - Feature flags scoped by `(region, category, channel)` default to closed.
@@ -23,7 +27,7 @@ This repository implements the staged Gate G3 compliance architecture that unblo
 6. **AI Policy Guard**
    - Blocks AI-originated automated wage, lending, or access decisions and promises of external third-party erasure.
 
-## Quick Start
+### Quick Start
 
 ```bash
 # Rust checks & tests
