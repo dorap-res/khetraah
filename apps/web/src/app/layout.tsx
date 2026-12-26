@@ -1,24 +1,24 @@
 import type { Metadata } from "next";
-import { Inter, Noto_Sans_Devanagari, Playfair_Display } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const editorialSerif = Playfair_Display({
-  subsets: ["latin"],
-  weight: ["600", "700"],
+const editorialSerif = localFont({
+  src: "../../node_modules/@fontsource-variable/playfair-display/files/playfair-display-latin-wght-normal.woff2",
+  weight: "400 900",
   display: "swap",
   variable: "--font-editorial-serif",
 });
 
-const uiSans = Inter({
-  subsets: ["latin"],
-  weight: ["400", "600", "700"],
+const uiSans = localFont({
+  src: "../../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
+  weight: "100 900",
   display: "swap",
   variable: "--font-ui-sans",
 });
 
-const devanagariSans = Noto_Sans_Devanagari({
-  subsets: ["devanagari", "latin"],
-  weight: ["400", "600", "700"],
+const devanagariSans = localFont({
+  src: "../../node_modules/@fontsource-variable/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-wght-normal.woff2",
+  weight: "100 900",
   display: "swap",
   variable: "--font-devanagari",
 });
