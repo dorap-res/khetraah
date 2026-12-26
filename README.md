@@ -1,4 +1,6 @@
-# KhetRaah — Canonical Contracts & SQLx Baseline
+# KhetRaah v2.0 — Canonical Contracts & SQLx Baseline
+
+Read the Product PRD PDF first, then the Engineering Buildbook. The Markdown files are editable input for coding agents. The CSV maps requirements to test groups; the JSON is a sandbox-only golden fixture. Open the HTML in a browser, simulate Provider A breakdown, review Provider B quote, request the replacement and switch to Provider to accept. Switch FPO / Operations to review soil evidence. All records are synthetic; no live transactions. Proposed brand and all external permissions require approval.
 
 `crates/contracts` is the single executable contract source of truth for KhetRaah's Rust API, Python AI orchestration (`services/ai`), Next.js PWA (`apps/web`), and PostgreSQL 16 + PostGIS + pgvector schema (`db/migrations`).
 
