@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  python-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pydantic pytest ruff mypy
+
+      - name: Lint with ruff
+        run: ruff check .
+
+      - name: Type-check with mypy
+        run: mypy tools services tests
+
+      - name: Run pytest
+        run: pytest -v
+
+      - name: Validate adversarial seed dataset integrity
+        run: python -m services.ai.eval.metrics --validate-dataset services/ai/eval/datasets/adversarial_seed_v1.jsonl
+
+      - name: Verify live sprint manifest fails closed until field data exists
+        run: python -m tools.discovery.gate_validator discovery/g0_g1_sprint/data/sprint_manifest.json --expect-pending

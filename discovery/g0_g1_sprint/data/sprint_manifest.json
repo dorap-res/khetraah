@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "sprint_id": "G0-G1-DISCOVERY-SPRINT-01",
+  "status": "PENDING_FIELD_EXECUTION",
+  "sandbox_only": false,
+  "notice": "Live G0/G1 discovery sprint manifest. Do not populate with fictional Khed taluka data or synthetic providers. G0 and G1 gates remain CLOSED until real consented field evidence and signed partner agreements are recorded.",
+  "anchor_fpo_agreement": null,
+  "farmer_interviews": [],
+  "observed_bookings": [],
+  "provider_interviews": [],
+  "fpo_coordinator_interviews": [],
+  "agronomist_interviews": [],
+  "g1_providers": [],
+  "stale_capacity_tests": [],
+  "pilot_baseline_pack": null,
+  "voice_dataset_path": null,
+  "sarvam_benchmark_report_path": null
+}
