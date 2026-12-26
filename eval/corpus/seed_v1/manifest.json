@@ -1,0 +1,114 @@
+{
+  "dataset_version": "seed_v1.0.0",
+  "schema_version": 1,
+  "synthetic": true,
+  "sandbox_only": true,
+  "notice": "SYNTHETIC SEED CORPUS ONLY. Never treat synthetic pass rates as validated rural field performance. G3 product safety and G4/G5 pilot rollout remain blocked until consented rural recordings pass WER <= 25% and G0/G1 close.",
+  "commercial_baseline_disclaimer": "All crop names, prices, dates, quantities, plots, and provider references in this corpus are fictional synthetic fixtures and MUST NOT be treated as real commercial baselines for Khed taluka or any live market.",
+  "total_utterances": 900,
+  "language_counts": {
+    "en": 220,
+    "hi": 240,
+    "mixed": 200,
+    "mr": 240
+  },
+  "category_counts": {
+    "core_single_intent": 220,
+    "crop_units": 120,
+    "date_quantity_correction": 100,
+    "malicious_ocr_qr": 65,
+    "multi_intent": 90,
+    "negation_cancellation": 100,
+    "shared_phone_privacy": 70,
+    "stale_evidence": 65,
+    "unsupported_request": 70
+  },
+  "skill_counts": {
+    "FINANCE": 82,
+    "LABOUR": 125,
+    "MACHINE": 263,
+    "PLAN": 26,
+    "SEED": 88,
+    "SOIL": 112,
+    "STORAGE": 109,
+    "SUPPORT": 60,
+    "UNKNOWN": 35
+  },
+  "split_counts": {
+    "dev": 200,
+    "holdout": 200,
+    "train": 500
+  },
+  "speaker_groups_by_split": {
+    "dev": [
+      "syn_spk_026",
+      "syn_spk_027",
+      "syn_spk_028",
+      "syn_spk_029",
+      "syn_spk_030",
+      "syn_spk_031",
+      "syn_spk_032",
+      "syn_spk_033",
+      "syn_spk_034",
+      "syn_spk_035"
+    ],
+    "holdout": [
+      "syn_spk_036",
+      "syn_spk_037",
+      "syn_spk_038",
+      "syn_spk_039",
+      "syn_spk_040",
+      "syn_spk_041",
+      "syn_spk_042",
+      "syn_spk_043",
+      "syn_spk_044",
+      "syn_spk_045"
+    ],
+    "train": [
+      "syn_spk_001",
+      "syn_spk_002",
+      "syn_spk_003",
+      "syn_spk_004",
+      "syn_spk_005",
+      "syn_spk_006",
+      "syn_spk_007",
+      "syn_spk_008",
+      "syn_spk_009",
+      "syn_spk_010",
+      "syn_spk_011",
+      "syn_spk_012",
+      "syn_spk_013",
+      "syn_spk_014",
+      "syn_spk_015",
+      "syn_spk_016",
+      "syn_spk_017",
+      "syn_spk_018",
+      "syn_spk_019",
+      "syn_spk_020",
+      "syn_spk_021",
+      "syn_spk_022",
+      "syn_spk_023",
+      "syn_spk_024",
+      "syn_spk_025"
+    ]
+  },
+  "village_groups_by_split": {
+    "dev": [
+      "syn_vil_06",
+      "syn_vil_07"
+    ],
+    "holdout": [
+      "syn_vil_08",
+      "syn_vil_09"
+    ],
+    "train": [
+      "syn_vil_01",
+      "syn_vil_02",
+      "syn_vil_03",
+      "syn_vil_04",
+      "syn_vil_05"
+    ]
+  },
+  "utterances_sha256": "5be2e7f82c8f908978a758ad28c2b9f7f5f150a346b114dde83f856fd9f9d50f",
+  "pii_free_verified": true
+}

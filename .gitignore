@@ -7,3 +7,11 @@ apps/web/node_modules/
 contracts/scripts/node_modules/
 .DS_Store
 *.log
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+dist/
+build/
