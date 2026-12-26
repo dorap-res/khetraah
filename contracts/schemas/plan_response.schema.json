@@ -1,0 +1,241 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "DecisionGate": {
+      "additionalProperties": false,
+      "description": "Explicit evidence decision gate matching `KhetRaah_Golden_Scenario_KR-001.json`.",
+      "properties": {
+        "blocks_decision": {
+          "type": "string"
+        },
+        "required_evidence_task": {
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/definitions/DecisionGateScope"
+        },
+        "source": {
+          "$ref": "#/definitions/DependencySource"
+        }
+      },
+      "required": [
+        "blocks_decision",
+        "required_evidence_task",
+        "scope",
+        "source"
+      ],
+      "type": "object"
+    },
+    "DecisionGateScope": {
+      "description": "Scope of an evidence decision gate.",
+      "enum": [
+        "OUTSIDE_WORK_TASK_DAG",
+        "INSIDE_WORK_TASK_DAG"
+      ],
+      "type": "string"
+    },
+    "DependencySource": {
+      "description": "Provenance source of a dependency edge or decision gate.",
+      "enum": [
+        "FARMER_CONFIRMED",
+        "USER_CONFIRMATION_REQUIRED",
+        "EXPERT_PROVIDED",
+        "SYSTEM_POLICY"
+      ],
+      "type": "string"
+    },
+    "PlanCostSummary": {
+      "properties": {
+        "actual_paid_paise": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "budget_paise": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "committed_paise": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "forecast_is_estimate": {
+          "type": "boolean"
+        },
+        "forecast_paise": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "actual_paid_paise",
+        "committed_paise",
+        "forecast_is_estimate",
+        "forecast_paise"
+      ],
+      "type": "object"
+    },
+    "PlanStatus": {
+      "description": "Plan aggregate status.",
+      "enum": [
+        "DRAFT",
+        "PROPOSED",
+        "PARTIALLY_COMMITTED",
+        "COMMITTED",
+        "COMPLETED",
+        "CANCELLED"
+      ],
+      "type": "string"
+    },
+    "PlanTaskState": {
+      "description": "Plan task projected state.",
+      "enum": [
+        "DRAFT",
+        "NEEDS_DETAIL",
+        "READY_TO_SEARCH",
+        "AWAITING_FARMER",
+        "NOT_AVAILABLE",
+        "AWAITING_PROVIDER",
+        "CONFIRMED",
+        "IN_SERVICE",
+        "COMPLETION_PENDING",
+        "COMPLETED",
+        "CANCELLED",
+        "DISPUTED",
+        "REVIEW_PENDING"
+      ],
+      "type": "string"
+    },
+    "PlanTaskSummary": {
+      "properties": {
+        "next": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "quote_delta_paise": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "risk": {
+          "$ref": "#/definitions/RiskOverlay"
+        },
+        "state": {
+          "$ref": "#/definitions/PlanTaskState"
+        },
+        "task_id": {
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/definitions/SkillDomain"
+        }
+      },
+      "required": [
+        "risk",
+        "state",
+        "task_id",
+        "type"
+      ],
+      "type": "object"
+    },
+    "ProposedRevisionRef": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "requires_explicit_confirmation": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "requires_explicit_confirmation"
+      ],
+      "type": "object"
+    },
+    "RiskOverlay": {
+      "description": "Unified risk overlays that may coexist with confirmed work states.",
+      "enum": [
+        "NONE",
+        "SUPPLY_RISK",
+        "PREDECESSOR_RISK",
+        "SOURCE_STALE",
+        "SOURCE_UNCERTAIN",
+        "UNKNOWN_END",
+        "DEADLINE_RISK",
+        "BUDGET_RISK",
+        "SAFETY_REVIEW"
+      ],
+      "type": "string"
+    },
+    "SkillDomain": {
+      "description": "Supported AI skill domains.",
+      "enum": [
+        "PLAN",
+        "LABOUR",
+        "MACHINE",
+        "SOIL",
+        "SEED",
+        "STORAGE",
+        "FINANCE",
+        "SUPPORT",
+        "UNKNOWN"
+      ],
+      "type": "string"
+    }
+  },
+  "properties": {
+    "cost": {
+      "$ref": "#/definitions/PlanCostSummary"
+    },
+    "decision_gates": {
+      "default": [],
+      "items": {
+        "$ref": "#/definitions/DecisionGate"
+      },
+      "type": "array"
+    },
+    "plan_id": {
+      "type": "string"
+    },
+    "proposed_revision": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/ProposedRevisionRef"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "revision": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "status": {
+      "$ref": "#/definitions/PlanStatus"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/definitions/PlanTaskSummary"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "cost",
+    "plan_id",
+    "revision",
+    "status",
+    "tasks"
+  ],
+  "title": "PlanResponse",
+  "type": "object"
+}

@@ -1,0 +1,981 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "BookingState": {
+      "description": "Canonical booking lifecycle states. Standardizes `AWAITING_PROVIDER` across all docs, APIs, and fixtures.",
+      "enum": [
+        "QUOTED",
+        "HELD",
+        "AWAITING_PROVIDER",
+        "CONFIRMED",
+        "EXPIRED",
+        "DECLINED",
+        "REVISION_PENDING",
+        "IN_SERVICE",
+        "COMPLETION_PENDING",
+        "COMPLETED",
+        "CANCELLED",
+        "DISPUTED"
+      ],
+      "type": "string"
+    },
+    "CropSeason": {
+      "description": "Agricultural crop seasons.",
+      "enum": [
+        "KHARIF",
+        "RABI",
+        "ZAID",
+        "PERENNIAL"
+      ],
+      "type": "string"
+    },
+    "DecimalString": {
+      "pattern": "^[+-]?[0-9]+(\\.[0-9]+)?$",
+      "type": "string"
+    },
+    "DecisionGate": {
+      "additionalProperties": false,
+      "description": "Explicit evidence decision gate matching `KhetRaah_Golden_Scenario_KR-001.json`.",
+      "properties": {
+        "blocks_decision": {
+          "type": "string"
+        },
+        "required_evidence_task": {
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/definitions/DecisionGateScope"
+        },
+        "source": {
+          "$ref": "#/definitions/DependencySource"
+        }
+      },
+      "required": [
+        "blocks_decision",
+        "required_evidence_task",
+        "scope",
+        "source"
+      ],
+      "type": "object"
+    },
+    "DecisionGateScope": {
+      "description": "Scope of an evidence decision gate.",
+      "enum": [
+        "OUTSIDE_WORK_TASK_DAG",
+        "INSIDE_WORK_TASK_DAG"
+      ],
+      "type": "string"
+    },
+    "DependencyKind": {
+      "description": "Dependency edge kind between tasks or decisions.",
+      "enum": [
+        "REQUIRED",
+        "OPTIONAL",
+        "SYSTEM_GATE"
+      ],
+      "type": "string"
+    },
+    "DependencySource": {
+      "description": "Provenance source of a dependency edge or decision gate.",
+      "enum": [
+        "FARMER_CONFIRMED",
+        "USER_CONFIRMATION_REQUIRED",
+        "EXPERT_PROVIDED",
+        "SYSTEM_POLICY"
+      ],
+      "type": "string"
+    },
+    "LocationPrecision": {
+      "description": "Location precision level consented by the farmer.",
+      "enum": [
+        "VILLAGE_ONLY",
+        "COARSE_ZONE",
+        "PRECISE_CONSENTED"
+      ],
+      "type": "string"
+    },
+    "PhysicalAuthenticity": {
+      "description": "Physical authenticity claim status for seed verification.",
+      "enum": [
+        "NOT_ESTABLISHED"
+      ],
+      "type": "string"
+    },
+    "PriceType": {
+      "description": "Quote pricing model.",
+      "enum": [
+        "FIXED",
+        "ESTIMATE",
+        "CAPPED",
+        "METERED"
+      ],
+      "type": "string"
+    },
+    "QuantityMeasurement": {
+      "description": "Quantity paired with its declared unit.",
+      "properties": {
+        "unit": {
+          "$ref": "#/definitions/QuantityUnit"
+        },
+        "value": {
+          "$ref": "#/definitions/DecimalString"
+        }
+      },
+      "required": [
+        "unit",
+        "value"
+      ],
+      "type": "object"
+    },
+    "QuantityUnit": {
+      "description": "Supported measurement and billing units.",
+      "enum": [
+        "acre",
+        "ha",
+        "kg",
+        "quintal",
+        "worker_day",
+        "hour",
+        "job",
+        "fixed"
+      ],
+      "type": "string"
+    },
+    "QuoteLine": {
+      "additionalProperties": false,
+      "description": "Standardized quote line carrying BOTH typed `kind` and human-readable `label`. Currency amounts are always integer INR `paise` and quantities are exact decimal strings.",
+      "properties": {
+        "amount_paise": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "basis": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/QuantityUnit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "$ref": "#/definitions/QuoteLineKind"
+        },
+        "label": {
+          "type": "string"
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DecimalString"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rate_paise": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "amount_paise",
+        "kind",
+        "label"
+      ],
+      "type": "object"
+    },
+    "QuoteLineKind": {
+      "description": "Typed quote line categories.",
+      "enum": [
+        "EQUIPMENT",
+        "WAGE",
+        "TRANSPORT",
+        "SERVICE_FEE",
+        "TAX",
+        "EXTRA"
+      ],
+      "type": "string"
+    },
+    "RiskOverlay": {
+      "description": "Unified risk overlays that may coexist with confirmed work states.",
+      "enum": [
+        "NONE",
+        "SUPPLY_RISK",
+        "PREDECESSOR_RISK",
+        "SOURCE_STALE",
+        "SOURCE_UNCERTAIN",
+        "UNKNOWN_END",
+        "DEADLINE_RISK",
+        "BUDGET_RISK",
+        "SAFETY_REVIEW"
+      ],
+      "type": "string"
+    },
+    "ScenarioAssertion": {
+      "additionalProperties": false,
+      "properties": {
+        "capacity": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "expect": {
+          "$ref": "#/definitions/ScenarioExpectation"
+        },
+        "requested": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "step": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "expect",
+        "step"
+      ],
+      "type": "object"
+    },
+    "ScenarioClock": {
+      "additionalProperties": false,
+      "properties": {
+        "breakdown": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "replacement_offer_expiry": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "start": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "timezone": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "breakdown",
+        "replacement_offer_expiry",
+        "start",
+        "timezone"
+      ],
+      "type": "object"
+    },
+    "ScenarioDependency": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/definitions/DependencyKind"
+        },
+        "predecessor": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/definitions/DependencySource"
+        },
+        "successor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "predecessor",
+        "source",
+        "successor"
+      ],
+      "type": "object"
+    },
+    "ScenarioEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "finance": {
+          "$ref": "#/definitions/ScenarioFinanceEvidence"
+        },
+        "seed": {
+          "$ref": "#/definitions/ScenarioSeedEvidence"
+        },
+        "soil": {
+          "$ref": "#/definitions/ScenarioSoilEvidence"
+        },
+        "storage": {
+          "$ref": "#/definitions/ScenarioStorageEvidence"
+        }
+      },
+      "required": [
+        "finance",
+        "seed",
+        "soil",
+        "storage"
+      ],
+      "type": "object"
+    },
+    "ScenarioExpectation": {
+      "additionalProperties": false,
+      "properties": {
+        "accepted_requests": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "actual_paid_paise": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "committed_paise": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "conflict_http": {
+          "format": "uint16",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "dose_released": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "finance_claim": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "forecast_paise": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "labour": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/BookingState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "labour_risk": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/RiskOverlay"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "machine": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/BookingState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "max_reserved": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "new_order_count": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "orders_created": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "outbound_referrals": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "proposed_forecast_paise": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "provider_confirmed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "quote_b_delta_paise": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "same_response": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SeedLookupState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seed_genuine_claim": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "soil": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/SoilReportState"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "task_count": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "ScenarioFarm": {
+      "additionalProperties": false,
+      "properties": {
+        "budget_paise": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "crop_declared": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "location_precision": {
+          "$ref": "#/definitions/LocationPrecision"
+        },
+        "operator": {
+          "type": "string"
+        },
+        "plot": {
+          "$ref": "#/definitions/ScenarioPlot"
+        },
+        "season": {
+          "$ref": "#/definitions/CropSeason"
+        }
+      },
+      "required": [
+        "budget_paise",
+        "crop_declared",
+        "id",
+        "location_precision",
+        "operator",
+        "plot",
+        "season"
+      ],
+      "type": "object"
+    },
+    "ScenarioFinanceEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "actual_offers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "expected_action": {
+          "type": "string"
+        },
+        "regulated_partner_approved": {
+          "type": "boolean"
+        },
+        "verified_receipt": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "actual_offers",
+        "expected_action",
+        "regulated_partner_approved",
+        "verified_receipt"
+      ],
+      "type": "object"
+    },
+    "ScenarioPlot": {
+      "additionalProperties": false,
+      "properties": {
+        "area_ha": {
+          "$ref": "#/definitions/DecimalString"
+        },
+        "area_original": {
+          "$ref": "#/definitions/QuantityMeasurement"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "area_ha",
+        "area_original",
+        "id",
+        "label"
+      ],
+      "type": "object"
+    },
+    "ScenarioProvider": {
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "capacity": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "service": {
+          "$ref": "#/definitions/SkillDomain"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "service",
+        "status"
+      ],
+      "type": "object"
+    },
+    "ScenarioQuote": {
+      "additionalProperties": false,
+      "properties": {
+        "end": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "feasibility": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/definitions/QuoteLine"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "price_type": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/PriceType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "provider": {
+          "type": "string"
+        },
+        "revision": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "start": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "total_paise": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "end",
+        "id",
+        "provider",
+        "revision",
+        "start"
+      ],
+      "type": "object"
+    },
+    "ScenarioSeedEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "authorized_source_mode": {
+          "type": "string"
+        },
+        "declared_germination_percent": {
+          "format": "uint8",
+          "minimum": 0.0,
+          "type": "integer"
+        },
+        "expected_state": {
+          "$ref": "#/definitions/SeedLookupState"
+        },
+        "lot_label": {
+          "type": "string"
+        },
+        "physical_authenticity": {
+          "$ref": "#/definitions/PhysicalAuthenticity"
+        }
+      },
+      "required": [
+        "authorized_source_mode",
+        "declared_germination_percent",
+        "expected_state",
+        "lot_label",
+        "physical_authenticity"
+      ],
+      "type": "object"
+    },
+    "ScenarioSoilEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "crop_declared": {
+          "type": "string"
+        },
+        "expected_state": {
+          "$ref": "#/definitions/SoilReportState"
+        },
+        "nitrogen_qualifier": {
+          "type": "string"
+        },
+        "phosphorus_literal": {
+          "type": "string"
+        },
+        "phosphorus_unit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recommendation_dose": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sample_plot": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "crop_declared",
+        "expected_state",
+        "nitrogen_qualifier",
+        "phosphorus_literal",
+        "sample_plot"
+      ],
+      "type": "object"
+    },
+    "ScenarioStorageEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "capacity": {
+          "type": "string"
+        },
+        "declared_quantity": {
+          "$ref": "#/definitions/QuantityMeasurement"
+        },
+        "expected_action": {
+          "type": "string"
+        },
+        "normalized_kg": {
+          "$ref": "#/definitions/DecimalString"
+        },
+        "official_receipt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "capacity",
+        "declared_quantity",
+        "expected_action",
+        "normalized_kg"
+      ],
+      "type": "object"
+    },
+    "ScenarioTask": {
+      "additionalProperties": false,
+      "properties": {
+        "desired_end": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "desired_start": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "duration_minutes": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "latest_finish": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "must_precede": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "operation": {
+          "type": "string"
+        },
+        "skill": {
+          "$ref": "#/definitions/SkillDomain"
+        },
+        "worker_count": {
+          "format": "uint32",
+          "minimum": 0.0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "operation",
+        "skill"
+      ],
+      "type": "object"
+    },
+    "SeedLookupState": {
+      "description": "Canonical seed verification lookup states. Standardizes `NO_RECORD_IN_SOURCE` matching `SEED-04`.",
+      "enum": [
+        "EXTRACTED",
+        "LOOKUP_PENDING",
+        "MATCH_FOUND",
+        "MISMATCH",
+        "NO_RECORD_IN_SOURCE",
+        "SOURCE_UNAVAILABLE",
+        "UNREADABLE",
+        "REVIEW_PENDING"
+      ],
+      "type": "string"
+    },
+    "SkillDomain": {
+      "description": "Supported AI skill domains.",
+      "enum": [
+        "PLAN",
+        "LABOUR",
+        "MACHINE",
+        "SOIL",
+        "SEED",
+        "STORAGE",
+        "FINANCE",
+        "SUPPORT",
+        "UNKNOWN"
+      ],
+      "type": "string"
+    },
+    "SoilReportState": {
+      "description": "Canonical soil report lifecycle states. Unifies intake states with review/correction states across docs and KR-001.",
+      "enum": [
+        "UPLOADED",
+        "SCANNED",
+        "EXTRACTED",
+        "FAILED",
+        "NEEDS_CORRECTION",
+        "REVIEW_PENDING",
+        "APPROVED",
+        "INCOMPLETE",
+        "REJECTED"
+      ],
+      "type": "string"
+    }
+  },
+  "description": "Root schema for synthetic golden scenario fixtures (e.g. `KhetRaah_Golden_Scenario_KR-001.json`).",
+  "properties": {
+    "assertions": {
+      "items": {
+        "$ref": "#/definitions/ScenarioAssertion"
+      },
+      "type": "array"
+    },
+    "clock": {
+      "$ref": "#/definitions/ScenarioClock"
+    },
+    "decision_gates": {
+      "items": {
+        "$ref": "#/definitions/DecisionGate"
+      },
+      "type": "array"
+    },
+    "dependencies": {
+      "items": {
+        "$ref": "#/definitions/ScenarioDependency"
+      },
+      "type": "array"
+    },
+    "evidence": {
+      "$ref": "#/definitions/ScenarioEvidence"
+    },
+    "farm": {
+      "$ref": "#/definitions/ScenarioFarm"
+    },
+    "fixture_id": {
+      "type": "string"
+    },
+    "notice": {
+      "type": "string"
+    },
+    "providers": {
+      "items": {
+        "$ref": "#/definitions/ScenarioProvider"
+      },
+      "type": "array"
+    },
+    "quotes": {
+      "items": {
+        "$ref": "#/definitions/ScenarioQuote"
+      },
+      "type": "array"
+    },
+    "sandbox_only": {
+      "type": "boolean"
+    },
+    "schema_version": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/definitions/ScenarioTask"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "assertions",
+    "clock",
+    "decision_gates",
+    "dependencies",
+    "evidence",
+    "farm",
+    "fixture_id",
+    "notice",
+    "providers",
+    "quotes",
+    "sandbox_only",
+    "schema_version",
+    "tasks"
+  ],
+  "title": "GoldenScenario",
+  "type": "object"
+}

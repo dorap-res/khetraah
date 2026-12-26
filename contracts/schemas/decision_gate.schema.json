@@ -1,0 +1,47 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "DecisionGateScope": {
+      "description": "Scope of an evidence decision gate.",
+      "enum": [
+        "OUTSIDE_WORK_TASK_DAG",
+        "INSIDE_WORK_TASK_DAG"
+      ],
+      "type": "string"
+    },
+    "DependencySource": {
+      "description": "Provenance source of a dependency edge or decision gate.",
+      "enum": [
+        "FARMER_CONFIRMED",
+        "USER_CONFIRMATION_REQUIRED",
+        "EXPERT_PROVIDED",
+        "SYSTEM_POLICY"
+      ],
+      "type": "string"
+    }
+  },
+  "description": "Explicit evidence decision gate matching `KhetRaah_Golden_Scenario_KR-001.json`.",
+  "properties": {
+    "blocks_decision": {
+      "type": "string"
+    },
+    "required_evidence_task": {
+      "type": "string"
+    },
+    "scope": {
+      "$ref": "#/definitions/DecisionGateScope"
+    },
+    "source": {
+      "$ref": "#/definitions/DependencySource"
+    }
+  },
+  "required": [
+    "blocks_decision",
+    "required_evidence_task",
+    "scope",
+    "source"
+  ],
+  "title": "DecisionGate",
+  "type": "object"
+}

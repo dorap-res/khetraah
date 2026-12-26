@@ -1,0 +1,85 @@
+name: Contracts & SQLx Baseline CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  contracts-and-schemas:
+    name: Rust Contracts, Codegen Drift, Python & TS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Python contract tools
+        run: pip install "pydantic>=2.7,<3" "datamodel-code-generator>=0.26" "pytest>=8.0"
+
+      - name: Install Web TypeScript dependencies
+        working-directory: apps/web
+        run: npm ci || npm install
+
+      - name: Rust format & clippy
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Rust contract unit tests
+        run: cargo test -p contracts
+
+      - name: Regenerate contracts and fail on uncommitted drift
+        run: |
+          make contract
+          git diff --exit-code
+
+      - name: Python Pydantic v2 contract tests
+        working-directory: services/ai
+        run: PYTHONPATH=. python3 -m pytest -v
+
+      - name: TypeScript client typecheck
+        working-directory: apps/web
+        run: npm run typecheck
+
+  postgres-migrations:
+    name: PostgreSQL 16 (PostGIS + pgvector + btree_gist) SQLx Migrations
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: khetraah_user
+          POSTGRES_PASSWORD: khetraah_pass
+          POSTGRES_DB: khetraah_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U khetraah_user -d khetraah_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install pgvector extension in PostgreSQL container
+        run: |
+          CID=$(docker ps --filter "ancestor=postgis/postgis:16-3.4" -q | head -n1)
+          docker exec "$CID" bash -c "apt-get update -qq && apt-get install -y -qq postgresql-16-pgvector"
+
+      - name: Run SQLx migration & invariant integration tests
+        env:
+          DATABASE_URL: postgres://khetraah_user:khetraah_pass@localhost:5432/khetraah_test
+        run: cargo test -p contracts --test postgres_migrations -- --nocapture

@@ -1,0 +1,14 @@
+[project]
+name = "khetraah-ai"
+version = "0.1.0"
+description = "KhetRaah read-only AI interpretation contracts (generated from crates/contracts)"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "datamodel-code-generator>=0.26",
+    "pytest>=8.0",
+]

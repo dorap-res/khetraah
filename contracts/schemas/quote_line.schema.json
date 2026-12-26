@@ -1,0 +1,83 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "DecimalString": {
+      "pattern": "^[+-]?[0-9]+(\\.[0-9]+)?$",
+      "type": "string"
+    },
+    "QuantityUnit": {
+      "description": "Supported measurement and billing units.",
+      "enum": [
+        "acre",
+        "ha",
+        "kg",
+        "quintal",
+        "worker_day",
+        "hour",
+        "job",
+        "fixed"
+      ],
+      "type": "string"
+    },
+    "QuoteLineKind": {
+      "description": "Typed quote line categories.",
+      "enum": [
+        "EQUIPMENT",
+        "WAGE",
+        "TRANSPORT",
+        "SERVICE_FEE",
+        "TAX",
+        "EXTRA"
+      ],
+      "type": "string"
+    }
+  },
+  "description": "Standardized quote line carrying BOTH typed `kind` and human-readable `label`. Currency amounts are always integer INR `paise` and quantities are exact decimal strings.",
+  "properties": {
+    "amount_paise": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "basis": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/QuantityUnit"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "kind": {
+      "$ref": "#/definitions/QuoteLineKind"
+    },
+    "label": {
+      "type": "string"
+    },
+    "quantity": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/DecimalString"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rate_paise": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "amount_paise",
+    "kind",
+    "label"
+  ],
+  "title": "QuoteLine",
+  "type": "object"
+}

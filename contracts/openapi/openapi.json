@@ -1,0 +1,7356 @@
+{
+  "components": {
+    "schemas": {
+      "AcceptPlanRevisionRequest": {
+        "properties": {
+          "expected_revision": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "revision_hash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "revision_hash"
+        ],
+        "type": "object"
+      },
+      "ActorKind": {
+        "description": "Actor category for audit and event envelopes.",
+        "enum": [
+          "FARMER",
+          "DELEGATE",
+          "PROVIDER",
+          "REVIEWER",
+          "OPS",
+          "PARTNER",
+          "SYSTEM"
+        ],
+        "type": "string"
+      },
+      "ActorRef": {
+        "description": "Actor metadata attached to events and audit records.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ActorKind"
+          },
+          "ref": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "ref"
+        ],
+        "type": "object"
+      },
+      "AddPlanTaskRequest": {
+        "properties": {
+          "dependencies": {
+            "items": {
+              "$ref": "#/components/schemas/TaskDependencyInput"
+            },
+            "type": "array"
+          },
+          "desired_end": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "desired_start": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest_finish": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "operation": {
+            "type": "string"
+          },
+          "quantity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuantityMeasurement"
+              }
+            ]
+          },
+          "skill": {
+            "$ref": "#/components/schemas/SkillDomain"
+          }
+        },
+        "required": [
+          "skill",
+          "operation"
+        ],
+        "type": "object"
+      },
+      "AsyncJobAcceptedResponse": {
+        "properties": {
+          "business_action_executed": {
+            "type": "boolean"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "poll_after_ms": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          }
+        },
+        "required": [
+          "job_id",
+          "state",
+          "poll_after_ms",
+          "business_action_executed"
+        ],
+        "type": "object"
+      },
+      "AvailabilitySlotRequest": {
+        "properties": {
+          "capacity": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "resource_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "window": {
+            "$ref": "#/components/schemas/TimeWindow"
+          }
+        },
+        "required": [
+          "resource_id",
+          "window",
+          "capacity"
+        ],
+        "type": "object"
+      },
+      "AvailabilitySnapshot": {
+        "properties": {
+          "observed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AvailabilityStatus"
+          }
+        },
+        "required": [
+          "source",
+          "observed_at",
+          "status"
+        ],
+        "type": "object"
+      },
+      "AvailabilityStatus": {
+        "description": "Availability status on quote snapshots.",
+        "enum": [
+          "REQUIRES_ACCEPTANCE",
+          "FRESH",
+          "STALE",
+          "UNAVAILABLE"
+        ],
+        "type": "string"
+      },
+      "BatchResponse": {
+        "properties": {
+          "asset_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "batch_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "member_count": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "total_dispatch_fee_paise": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id",
+          "asset_id",
+          "total_dispatch_fee_paise",
+          "member_count",
+          "status"
+        ],
+        "type": "object"
+      },
+      "BookingCommandRequest": {
+        "properties": {
+          "actual_quantity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuantityMeasurement"
+              }
+            ]
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "expected_version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "proposed_window": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TimeWindow"
+              }
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "type": "object"
+      },
+      "BookingState": {
+        "description": "Canonical booking lifecycle states.\nStandardizes `AWAITING_PROVIDER` across all docs, APIs, and fixtures.",
+        "enum": [
+          "QUOTED",
+          "HELD",
+          "AWAITING_PROVIDER",
+          "CONFIRMED",
+          "EXPIRED",
+          "DECLINED",
+          "REVISION_PENDING",
+          "IN_SERVICE",
+          "COMPLETION_PENDING",
+          "COMPLETED",
+          "CANCELLED",
+          "DISPUTED"
+        ],
+        "type": "string"
+      },
+      "BookingTransitionResponse": {
+        "properties": {
+          "booking_id": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BookingState"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "booking_id",
+          "status",
+          "version",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "BoundingBox": {
+        "properties": {
+          "h": {
+            "format": "double",
+            "type": "number"
+          },
+          "page": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "w": {
+            "format": "double",
+            "type": "number"
+          },
+          "x": {
+            "format": "double",
+            "type": "number"
+          },
+          "y": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "page",
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "type": "object"
+      },
+      "CanonicalEventEnvelope": {
+        "description": "Canonical domain event envelope persisted to transactional outbox.",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/ActorRef"
+          },
+          "aggregate_id": {
+            "type": "string"
+          },
+          "aggregate_type": {
+            "type": "string"
+          },
+          "aggregate_version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "causation_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correlation_id": {
+            "type": "string"
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "payload": {},
+          "schema_version": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "event_id",
+          "aggregate_type",
+          "aggregate_id",
+          "aggregate_version",
+          "event_type",
+          "occurred_at",
+          "actor",
+          "payload",
+          "correlation_id",
+          "schema_version"
+        ],
+        "type": "object"
+      },
+      "CashAckRequest": {
+        "properties": {
+          "actor_role": {
+            "type": "string"
+          },
+          "amount_paise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "invoice_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          }
+        },
+        "required": [
+          "invoice_id",
+          "amount_paise",
+          "actor_role"
+        ],
+        "type": "object"
+      },
+      "ConfirmQuoteRequest": {
+        "properties": {
+          "acknowledged_total_paise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "confirm_scope": {
+            "type": "string"
+          },
+          "consent_id": {
+            "type": "string"
+          },
+          "expected_revision": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "plan_revision": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "terms_hash": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "terms_hash",
+          "acknowledged_total_paise",
+          "plan_revision",
+          "confirm_scope",
+          "consent_id"
+        ],
+        "type": "object"
+      },
+      "ConfirmQuoteResponse": {
+        "properties": {
+          "booking_id": {
+            "type": "string"
+          },
+          "hold_expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          },
+          "provider_confirmed": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BookingState"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "booking_id",
+          "status",
+          "hold_expires_at",
+          "version",
+          "provider_confirmed",
+          "next"
+        ],
+        "type": "object"
+      },
+      "ConsentEventResponse": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "consent_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "field_scope": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "issued_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "recipient_ref": {
+            "type": "string"
+          },
+          "withdrawn_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "consent_id",
+          "purpose",
+          "recipient_ref",
+          "field_scope",
+          "policy_version",
+          "active",
+          "issued_at"
+        ],
+        "type": "object"
+      },
+      "ConsentGrantRequest": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "field_scope": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "policy_version": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "recipient_ref": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "purpose",
+          "recipient_ref",
+          "field_scope",
+          "policy_version",
+          "locale"
+        ],
+        "type": "object"
+      },
+      "CreateBatchRequest": {
+        "properties": {
+          "asset_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "task_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "total_dispatch_fee_paise": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset_id",
+          "task_ids",
+          "total_dispatch_fee_paise"
+        ],
+        "type": "object"
+      },
+      "CreateFarmRequest": {
+        "properties": {
+          "location_precision": {
+            "$ref": "#/components/schemas/LocationPrecision"
+          },
+          "operator_is_owner": {
+            "type": "boolean"
+          },
+          "village_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "village_code",
+          "location_precision",
+          "operator_is_owner"
+        ],
+        "type": "object"
+      },
+      "CreateIntakeRequest": {
+        "properties": {
+          "commodity": {
+            "type": "string"
+          },
+          "declared_quantity": {
+            "$ref": "#/components/schemas/QuantityMeasurement"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "warehouse_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          }
+        },
+        "required": [
+          "warehouse_id",
+          "commodity",
+          "declared_quantity",
+          "requested_at"
+        ],
+        "type": "object"
+      },
+      "CreatePlanRequest": {
+        "properties": {
+          "budget_paise": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "plot_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "season_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          }
+        },
+        "required": [
+          "plot_id",
+          "season_id"
+        ],
+        "type": "object"
+      },
+      "CreatePlotRequest": {
+        "properties": {
+          "area_original": {
+            "$ref": "#/components/schemas/QuantityMeasurement"
+          },
+          "farm_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "farm_id",
+          "label",
+          "area_original"
+        ],
+        "type": "object"
+      },
+      "CreateReferralRequest": {
+        "properties": {
+          "acknowledge_offer_terms_hash": {
+            "type": "string"
+          },
+          "consent_id": {
+            "type": "string"
+          },
+          "offer_id": {
+            "type": "string"
+          },
+          "offer_version": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "receipt_id": {
+            "type": "string"
+          },
+          "recipient_ref": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipt_id",
+          "offer_id",
+          "offer_version",
+          "consent_id",
+          "recipient_ref",
+          "acknowledge_offer_terms_hash"
+        ],
+        "type": "object"
+      },
+      "CreateSeasonRequest": {
+        "properties": {
+          "budget_paise": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "crop_declared": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plot_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "season": {
+            "$ref": "#/components/schemas/CropSeason"
+          }
+        },
+        "required": [
+          "plot_id",
+          "season"
+        ],
+        "type": "object"
+      },
+      "CreateSeedCheckRequest": {
+        "properties": {
+          "declared_germination_percent": {
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "lot_label": {
+            "type": "string"
+          },
+          "media_id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UuidV7"
+              }
+            ]
+          }
+        },
+        "required": [
+          "lot_label"
+        ],
+        "type": "object"
+      },
+      "CreateSoilReportRequest": {
+        "properties": {
+          "crop_declared": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "media_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "plot_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          }
+        },
+        "required": [
+          "plot_id",
+          "media_id"
+        ],
+        "type": "object"
+      },
+      "CreateSupportCaseRequest": {
+        "properties": {
+          "booking_id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UuidV7"
+              }
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "description"
+        ],
+        "type": "object"
+      },
+      "CropSeason": {
+        "description": "Agricultural crop seasons.",
+        "enum": [
+          "KHARIF",
+          "RABI",
+          "ZAID",
+          "PERENNIAL"
+        ],
+        "type": "string"
+      },
+      "Currency": {
+        "description": "Supported currency (INR only; amounts always represented in integer paise).",
+        "enum": [
+          "INR"
+        ],
+        "type": "string"
+      },
+      "CursorPageQuery": {
+        "description": "Cursor pagination query parameters (capped at 100 rows).",
+        "properties": {
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "default": 20,
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "CursorPage_ConsentEventResponse": {
+        "description": "Standard cursor pagination envelope capped at 100 items per page.",
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "active": {
+                  "type": "boolean"
+                },
+                "consent_id": {
+                  "$ref": "#/components/schemas/UuidV7"
+                },
+                "field_scope": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "issued_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "policy_version": {
+                  "type": "string"
+                },
+                "purpose": {
+                  "type": "string"
+                },
+                "recipient_ref": {
+                  "type": "string"
+                },
+                "withdrawn_at": {
+                  "format": "date-time",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "consent_id",
+                "purpose",
+                "recipient_ref",
+                "field_scope",
+                "policy_version",
+                "active",
+                "issued_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "has_more",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "CursorPage_FarmResponse": {
+        "description": "Standard cursor pagination envelope capped at 100 items per page.",
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "farm_id": {
+                  "$ref": "#/components/schemas/UuidV7"
+                },
+                "location_precision": {
+                  "$ref": "#/components/schemas/LocationPrecision"
+                },
+                "village_code": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "farm_id",
+                "village_code",
+                "location_precision"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "has_more",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "CursorPage_LenderOfferResponse": {
+        "description": "Standard cursor pagination envelope capped at 100 items per page.",
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "amount_paise": {
+                  "format": "int64",
+                  "type": "integer"
+                },
+                "apr_bps": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "expires_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "kfs_hash": {
+                  "type": "string"
+                },
+                "offer_id": {
+                  "type": "string"
+                },
+                "offer_version": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "regulated_entity_ref": {
+                  "type": "string"
+                },
+                "tenor_days": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "offer_id",
+                "offer_version",
+                "regulated_entity_ref",
+                "amount_paise",
+                "tenor_days",
+                "apr_bps",
+                "kfs_hash",
+                "expires_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "has_more",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "CursorPage_OpsAuditEntry": {
+        "description": "Standard cursor pagination envelope capped at 100 items per page.",
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "action": {
+                  "type": "string"
+                },
+                "actor_ref": {
+                  "type": "string"
+                },
+                "audit_id": {
+                  "$ref": "#/components/schemas/UuidV7"
+                },
+                "occurred_at": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "audit_id",
+                "actor_ref",
+                "action",
+                "occurred_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "has_more",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "CursorPage_PlanResponse": {
+        "description": "Standard cursor pagination envelope capped at 100 items per page.",
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "cost": {
+                  "$ref": "#/components/schemas/PlanCostSummary"
+                },
+                "decision_gates": {
+                  "items": {
+                    "$ref": "#/components/schemas/DecisionGate"
+                  },
+                  "type": "array"
+                },
+                "plan_id": {
+                  "type": "string"
+                },
+                "proposed_revision": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProposedRevisionRef"
+                    }
+                  ]
+                },
+                "revision": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "status": {
+                  "$ref": "#/components/schemas/PlanStatus"
+                },
+                "tasks": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlanTaskSummary"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "plan_id",
+                "revision",
+                "status",
+                "cost",
+                "tasks"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "has_more",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "CursorPage_PlotResponse": {
+        "description": "Standard cursor pagination envelope capped at 100 items per page.",
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "area_ha": {
+                  "$ref": "#/components/schemas/DecimalString"
+                },
+                "area_original": {
+                  "$ref": "#/components/schemas/QuantityMeasurement"
+                },
+                "farm_id": {
+                  "$ref": "#/components/schemas/UuidV7"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "plot_id": {
+                  "$ref": "#/components/schemas/UuidV7"
+                },
+                "version": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "plot_id",
+                "farm_id",
+                "label",
+                "area_original",
+                "area_ha",
+                "version"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "has_more",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "CursorPage_ProviderResourceResponse": {
+        "description": "Standard cursor pagination envelope capped at 100 items per page.",
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "organisation_id": {
+                  "$ref": "#/components/schemas/UuidV7"
+                },
+                "resource_id": {
+                  "$ref": "#/components/schemas/UuidV7"
+                },
+                "status": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "resource_id",
+                "organisation_id",
+                "name",
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "has_more",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "CursorPage_QuoteSnapshot": {
+        "description": "Standard cursor pagination envelope capped at 100 items per page.",
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "availability": {
+                  "$ref": "#/components/schemas/AvailabilitySnapshot"
+                },
+                "currency": {
+                  "$ref": "#/components/schemas/Currency"
+                },
+                "expires_at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "lines": {
+                  "items": {
+                    "$ref": "#/components/schemas/QuoteLine"
+                  },
+                  "type": "array"
+                },
+                "price_type": {
+                  "$ref": "#/components/schemas/PriceType"
+                },
+                "provider_ref": {
+                  "type": "string"
+                },
+                "quote_id": {
+                  "type": "string"
+                },
+                "revision": {
+                  "format": "int32",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "scope": {
+                  "$ref": "#/components/schemas/QuoteScope"
+                },
+                "state": {
+                  "$ref": "#/components/schemas/QuoteState"
+                },
+                "task_id": {
+                  "type": "string"
+                },
+                "terms_hash": {
+                  "type": "string"
+                },
+                "terms_version": {
+                  "type": "string"
+                },
+                "total_paise": {
+                  "format": "int64",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "quote_id",
+                "revision",
+                "task_id",
+                "provider_ref",
+                "state",
+                "scope",
+                "lines",
+                "total_paise",
+                "currency",
+                "price_type",
+                "terms_version",
+                "terms_hash",
+                "expires_at",
+                "availability"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "has_more",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "CursorPage_SeasonResponse": {
+        "description": "Standard cursor pagination envelope capped at 100 items per page.",
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "budget_paise": {
+                  "format": "int64",
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "crop_declared": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "plot_id": {
+                  "$ref": "#/components/schemas/UuidV7"
+                },
+                "season": {
+                  "$ref": "#/components/schemas/CropSeason"
+                },
+                "season_id": {
+                  "$ref": "#/components/schemas/UuidV7"
+                }
+              },
+              "required": [
+                "season_id",
+                "plot_id",
+                "season"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "has_more",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "CursorPage_SupportCaseResponse": {
+        "description": "Standard cursor pagination envelope capped at 100 items per page.",
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "case_id": {
+                  "$ref": "#/components/schemas/UuidV7"
+                },
+                "status": {
+                  "$ref": "#/components/schemas/SupportCaseState"
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "case_id",
+                "status",
+                "updated_at"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "has_more",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "CursorPage_WarehouseOptionResponse": {
+        "description": "Standard cursor pagination envelope capped at 100 items per page.",
+        "properties": {
+          "has_more": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "properties": {
+                "capacity_fresh": {
+                  "type": "boolean"
+                },
+                "inquiry_only": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "warehouse_id": {
+                  "$ref": "#/components/schemas/UuidV7"
+                }
+              },
+              "required": [
+                "warehouse_id",
+                "name",
+                "capacity_fresh",
+                "inquiry_only"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "has_more",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "DecimalString": {
+        "description": "Exact decimal representation serialized as a JSON string (never IEEE-754 float).",
+        "pattern": "^[+-]?[0-9]+(\\.[0-9]+)?$",
+        "type": "string"
+      },
+      "DecisionGate": {
+        "additionalProperties": false,
+        "description": "Explicit evidence decision gate matching `KhetRaah_Golden_Scenario_KR-001.json`.",
+        "properties": {
+          "blocks_decision": {
+            "type": "string"
+          },
+          "required_evidence_task": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/DecisionGateScope"
+          },
+          "source": {
+            "$ref": "#/components/schemas/DependencySource"
+          }
+        },
+        "required": [
+          "required_evidence_task",
+          "blocks_decision",
+          "source",
+          "scope"
+        ],
+        "type": "object"
+      },
+      "DecisionGateScope": {
+        "description": "Scope of an evidence decision gate.",
+        "enum": [
+          "OUTSIDE_WORK_TASK_DAG",
+          "INSIDE_WORK_TASK_DAG"
+        ],
+        "type": "string"
+      },
+      "DependencyKind": {
+        "description": "Dependency edge kind between tasks or decisions.",
+        "enum": [
+          "REQUIRED",
+          "OPTIONAL",
+          "SYSTEM_GATE"
+        ],
+        "type": "string"
+      },
+      "DependencySource": {
+        "description": "Provenance source of a dependency edge or decision gate.",
+        "enum": [
+          "FARMER_CONFIRMED",
+          "USER_CONFIRMATION_REQUIRED",
+          "EXPERT_PROVIDED",
+          "SYSTEM_POLICY"
+        ],
+        "type": "string"
+      },
+      "ExtractedLabelField": {
+        "properties": {
+          "confidence": {
+            "format": "double",
+            "type": "number"
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "literal": {
+            "type": "string"
+          },
+          "region": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BoundingBox"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "literal",
+          "confidence",
+          "confirmed"
+        ],
+        "type": "object"
+      },
+      "FarmResponse": {
+        "properties": {
+          "farm_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "location_precision": {
+            "$ref": "#/components/schemas/LocationPrecision"
+          },
+          "village_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "farm_id",
+          "village_code",
+          "location_precision"
+        ],
+        "type": "object"
+      },
+      "FieldError": {
+        "description": "Field-level validation error inside an RFC 9457 ProblemDetails payload.",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "code",
+          "message"
+        ],
+        "type": "object"
+      },
+      "FinanceReferralState": {
+        "description": "Regulated-lender referral lifecycle state.",
+        "enum": [
+          "DRAFT",
+          "CONSENTED",
+          "SUBMISSION_PENDING",
+          "SUBMITTED",
+          "DELIVERY_UNKNOWN",
+          "PARTNER_REVIEW",
+          "MORE_INFO",
+          "SANCTIONED",
+          "DECLINED",
+          "WITHDRAWAL_REQUESTED",
+          "DISBURSED",
+          "CLOSED"
+        ],
+        "type": "string"
+      },
+      "HealthStatusResponse": {
+        "properties": {
+          "dependencies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "dependencies"
+        ],
+        "type": "object"
+      },
+      "IdentityLinkRequest": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "external_subject_token": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "external_subject_token",
+          "purpose"
+        ],
+        "type": "object"
+      },
+      "IdentityLinkResponse": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "link_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "link_id",
+          "channel",
+          "verified",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "IdentityLinkVerifyRequest": {
+        "properties": {
+          "challenge_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge_code"
+        ],
+        "type": "object"
+      },
+      "IntakeOrderResponse": {
+        "properties": {
+          "declared_quantity": {
+            "$ref": "#/components/schemas/QuantityMeasurement"
+          },
+          "intake_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "measured_kg": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/StorageIntakeState"
+          },
+          "warehouse_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          }
+        },
+        "required": [
+          "intake_id",
+          "warehouse_id",
+          "state",
+          "declared_quantity"
+        ],
+        "type": "object"
+      },
+      "Intent": {
+        "additionalProperties": false,
+        "description": "Single parsed intent within an AI interpretation proposal.",
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/IntentAction"
+          },
+          "operation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "skill": {
+            "$ref": "#/components/schemas/SkillDomain"
+          },
+          "slots": {
+            "items": {
+              "$ref": "#/components/schemas/Slot"
+            },
+            "type": "array"
+          },
+          "uncertain_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "skill",
+          "action",
+          "slots",
+          "uncertain_fields"
+        ],
+        "type": "object"
+      },
+      "IntentAction": {
+        "description": "Supported AI intent actions (read-only/draft proposals only).",
+        "enum": [
+          "INQUIRE",
+          "CREATE_DRAFT",
+          "CLARIFY",
+          "READ_STATUS",
+          "REQUEST_CANCEL",
+          "HUMAN_HELP"
+        ],
+        "type": "string"
+      },
+      "InternalAiRequest": {
+        "properties": {
+          "account_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "media_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "request_id",
+          "account_id",
+          "locale"
+        ],
+        "type": "object"
+      },
+      "InternalToolRequest": {
+        "properties": {
+          "account_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "arguments": {},
+          "purpose": {
+            "type": "string"
+          },
+          "request_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          }
+        },
+        "required": [
+          "request_id",
+          "account_id",
+          "purpose",
+          "arguments"
+        ],
+        "type": "object"
+      },
+      "InternalToolResponse": {
+        "properties": {
+          "data": {},
+          "read_only": {
+            "type": "boolean"
+          },
+          "tool_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool_name",
+          "read_only",
+          "data"
+        ],
+        "type": "object"
+      },
+      "Interpretation": {
+        "additionalProperties": false,
+        "description": "Canonical AI interpretation proposal reconciled across Buildbook Sec 4.1, Sec 6.2, and PL-02.",
+        "properties": {
+          "clarification_question": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidence_refs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "intents": {
+            "items": {
+              "$ref": "#/components/schemas/Intent"
+            },
+            "type": "array"
+          },
+          "language": {
+            "type": "string"
+          },
+          "missing_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "needs_review": {
+            "type": "boolean"
+          },
+          "prompt_version": {
+            "type": "string"
+          },
+          "proposal_only": {
+            "$ref": "#/components/schemas/ProposalOnlyTrue"
+          },
+          "proposed_edges": {
+            "items": {
+              "$ref": "#/components/schemas/ProposedEdge"
+            },
+            "type": "array"
+          },
+          "request_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "risk_flags": {
+            "items": {
+              "$ref": "#/components/schemas/RiskOverlay"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "request_id",
+          "language",
+          "intents",
+          "proposed_edges",
+          "missing_fields",
+          "evidence_refs",
+          "risk_flags",
+          "needs_review",
+          "model_id",
+          "prompt_version",
+          "proposal_only"
+        ],
+        "type": "object"
+      },
+      "JobState": {
+        "description": "Async job status.",
+        "enum": [
+          "QUEUED",
+          "RUNNING",
+          "SUCCEEDED",
+          "FAILED",
+          "DEAD_LETTERED"
+        ],
+        "type": "string"
+      },
+      "LabourAllocationState": {
+        "description": "Labour allocation state.",
+        "enum": [
+          "HELD",
+          "ACTIVE",
+          "RELEASED",
+          "EXPIRED"
+        ],
+        "type": "string"
+      },
+      "LenderOfferResponse": {
+        "properties": {
+          "amount_paise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "apr_bps": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kfs_hash": {
+            "type": "string"
+          },
+          "offer_id": {
+            "type": "string"
+          },
+          "offer_version": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "regulated_entity_ref": {
+            "type": "string"
+          },
+          "tenor_days": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offer_id",
+          "offer_version",
+          "regulated_entity_ref",
+          "amount_paise",
+          "tenor_days",
+          "apr_bps",
+          "kfs_hash",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "LocationPrecision": {
+        "description": "Location precision level consented by the farmer.",
+        "enum": [
+          "VILLAGE_ONLY",
+          "COARSE_ZONE",
+          "PRECISE_CONSENTED"
+        ],
+        "type": "string"
+      },
+      "MachineClaimState": {
+        "description": "Machine claim exclusion ledger state.",
+        "enum": [
+          "HELD",
+          "CONFIRMED",
+          "IN_SERVICE",
+          "MAINTENANCE",
+          "RELEASED",
+          "EXPIRED"
+        ],
+        "type": "string"
+      },
+      "MaintenanceBlockRequest": {
+        "properties": {
+          "machine_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "window": {
+            "$ref": "#/components/schemas/TimeWindow"
+          }
+        },
+        "required": [
+          "machine_id",
+          "window",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "MediaCompleteRequest": {
+        "properties": {
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "MediaInitRequest": {
+        "properties": {
+          "mime_type": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "size_bytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "purpose",
+          "mime_type",
+          "size_bytes"
+        ],
+        "type": "object"
+      },
+      "MediaInitResponse": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "media_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "upload_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "media_id",
+          "upload_url",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "MediaResponse": {
+        "properties": {
+          "media_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "scan_status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "media_id",
+          "scan_status",
+          "mime_type",
+          "purpose"
+        ],
+        "type": "object"
+      },
+      "OfficialReceiptResponse": {
+        "properties": {
+          "receipt_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "receipt_ref": {
+            "type": "string"
+          },
+          "repository_id": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReceiptStatus"
+          },
+          "verified_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "receipt_id",
+          "repository_id",
+          "receipt_ref",
+          "status"
+        ],
+        "type": "object"
+      },
+      "OpsAuditEntry": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor_ref": {
+            "type": "string"
+          },
+          "audit_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "audit_id",
+          "actor_ref",
+          "action",
+          "occurred_at"
+        ],
+        "type": "object"
+      },
+      "OpsDecisionRequest": {
+        "properties": {
+          "decision": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "target_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_id",
+          "decision",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "OtpChallengeResponse": {
+        "properties": {
+          "challenge_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "remaining_attempts": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "expires_at",
+          "remaining_attempts"
+        ],
+        "type": "object"
+      },
+      "OtpRequest": {
+        "properties": {
+          "contact": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "contact",
+          "purpose",
+          "locale"
+        ],
+        "type": "object"
+      },
+      "OtpVerifyRequest": {
+        "properties": {
+          "challenge_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "otp_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "otp_code"
+        ],
+        "type": "object"
+      },
+      "PaymentCheckoutRequest": {
+        "properties": {
+          "amount_paise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "invoice_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          }
+        },
+        "required": [
+          "invoice_id",
+          "amount_paise",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "PaymentResponse": {
+        "properties": {
+          "amount_paise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "invoice_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "payment_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PaymentState"
+          }
+        },
+        "required": [
+          "payment_id",
+          "invoice_id",
+          "amount_paise",
+          "currency",
+          "status"
+        ],
+        "type": "object"
+      },
+      "PaymentState": {
+        "description": "Payment intent and refund lifecycle state.",
+        "enum": [
+          "CREATED",
+          "PENDING",
+          "PAID",
+          "FAILED",
+          "EXPIRED",
+          "REFUND_PENDING",
+          "REFUNDED",
+          "REFUND_FAILED"
+        ],
+        "type": "string"
+      },
+      "PhysicalAuthenticity": {
+        "description": "Physical authenticity claim status for seed verification.",
+        "enum": [
+          "NOT_ESTABLISHED"
+        ],
+        "type": "string"
+      },
+      "PlanCostSummary": {
+        "properties": {
+          "actual_paid_paise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "budget_paise": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "committed_paise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "forecast_is_estimate": {
+            "type": "boolean"
+          },
+          "forecast_paise": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "forecast_paise",
+          "committed_paise",
+          "actual_paid_paise",
+          "forecast_is_estimate"
+        ],
+        "type": "object"
+      },
+      "PlanResponse": {
+        "properties": {
+          "cost": {
+            "$ref": "#/components/schemas/PlanCostSummary"
+          },
+          "decision_gates": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionGate"
+            },
+            "type": "array"
+          },
+          "plan_id": {
+            "type": "string"
+          },
+          "proposed_revision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProposedRevisionRef"
+              }
+            ]
+          },
+          "revision": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PlanStatus"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/PlanTaskSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "plan_id",
+          "revision",
+          "status",
+          "cost",
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "PlanStatus": {
+        "description": "Plan aggregate status.",
+        "enum": [
+          "DRAFT",
+          "PROPOSED",
+          "PARTIALLY_COMMITTED",
+          "COMMITTED",
+          "COMPLETED",
+          "CANCELLED"
+        ],
+        "type": "string"
+      },
+      "PlanTaskState": {
+        "description": "Plan task projected state.",
+        "enum": [
+          "DRAFT",
+          "NEEDS_DETAIL",
+          "READY_TO_SEARCH",
+          "AWAITING_FARMER",
+          "NOT_AVAILABLE",
+          "AWAITING_PROVIDER",
+          "CONFIRMED",
+          "IN_SERVICE",
+          "COMPLETION_PENDING",
+          "COMPLETED",
+          "CANCELLED",
+          "DISPUTED",
+          "REVIEW_PENDING"
+        ],
+        "type": "string"
+      },
+      "PlanTaskSummary": {
+        "properties": {
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quote_delta_paise": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "risk": {
+            "$ref": "#/components/schemas/RiskOverlay"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PlanTaskState"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/SkillDomain"
+          }
+        },
+        "required": [
+          "task_id",
+          "type",
+          "state",
+          "risk"
+        ],
+        "type": "object"
+      },
+      "PlotResponse": {
+        "properties": {
+          "area_ha": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "area_original": {
+            "$ref": "#/components/schemas/QuantityMeasurement"
+          },
+          "farm_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "label": {
+            "type": "string"
+          },
+          "plot_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "plot_id",
+          "farm_id",
+          "label",
+          "area_original",
+          "area_ha",
+          "version"
+        ],
+        "type": "object"
+      },
+      "PostMessageRequest": {
+        "properties": {
+          "attachment_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_event_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "plan_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "client_event_id",
+          "kind",
+          "locale"
+        ],
+        "type": "object"
+      },
+      "PriceType": {
+        "description": "Quote pricing model.",
+        "enum": [
+          "FIXED",
+          "ESTIMATE",
+          "CAPPED",
+          "METERED"
+        ],
+        "type": "string"
+      },
+      "PrivacyRightsRequest": {
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_type"
+        ],
+        "type": "object"
+      },
+      "PrivacyRightsResponse": {
+        "properties": {
+          "request_type": {
+            "type": "string"
+          },
+          "rights_case_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rights_case_id",
+          "request_type",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ProblemDetails": {
+        "description": "Unified RFC 9457 Problem Details error response.",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "field_errors": {
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retry_after": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "retryable": {
+            "type": "boolean"
+          },
+          "status": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "trace_id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "detail",
+          "trace_id",
+          "retryable"
+        ],
+        "type": "object"
+      },
+      "ProfileResponse": {
+        "properties": {
+          "account_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "voice_enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "account_id",
+          "locale",
+          "voice_enabled",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ProposalOnlyTrue": {
+        "default": true,
+        "enum": [
+          true
+        ],
+        "type": "boolean"
+      },
+      "ProposedEdge": {
+        "additionalProperties": false,
+        "description": "Proposed dependency edge between multi-intent draft tasks (`PL-02`).",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/DependencyKind"
+          },
+          "predecessor": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/DependencySource"
+          },
+          "successor": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "predecessor",
+          "successor",
+          "kind",
+          "source"
+        ],
+        "type": "object"
+      },
+      "ProposedRevisionRef": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "requires_explicit_confirmation": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "requires_explicit_confirmation"
+        ],
+        "type": "object"
+      },
+      "ProviderResourceRequest": {
+        "properties": {
+          "capacity": {
+            "format": "int32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "category": {
+            "$ref": "#/components/schemas/SkillDomain"
+          },
+          "name": {
+            "type": "string"
+          },
+          "organisation_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "service_zone_code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "organisation_id",
+          "name",
+          "category",
+          "service_zone_code"
+        ],
+        "type": "object"
+      },
+      "ProviderResourceResponse": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "organisation_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "resource_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "resource_id",
+          "organisation_id",
+          "name",
+          "status"
+        ],
+        "type": "object"
+      },
+      "QuantityMeasurement": {
+        "description": "Quantity paired with its declared unit.",
+        "properties": {
+          "unit": {
+            "$ref": "#/components/schemas/QuantityUnit"
+          },
+          "value": {
+            "$ref": "#/components/schemas/DecimalString"
+          }
+        },
+        "required": [
+          "value",
+          "unit"
+        ],
+        "type": "object"
+      },
+      "QuantityUnit": {
+        "description": "Supported measurement and billing units.",
+        "enum": [
+          "acre",
+          "ha",
+          "kg",
+          "quintal",
+          "worker_day",
+          "hour",
+          "job",
+          "fixed"
+        ],
+        "type": "string"
+      },
+      "QuoteLine": {
+        "additionalProperties": false,
+        "description": "Standardized quote line carrying BOTH typed `kind` and human-readable `label`.\nCurrency amounts are always integer INR `paise` and quantities are exact decimal strings.",
+        "properties": {
+          "amount_paise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "basis": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuantityUnit"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/QuoteLineKind"
+          },
+          "label": {
+            "type": "string"
+          },
+          "quantity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "rate_paise": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "amount_paise"
+        ],
+        "type": "object"
+      },
+      "QuoteLineKind": {
+        "description": "Typed quote line categories.",
+        "enum": [
+          "EQUIPMENT",
+          "WAGE",
+          "TRANSPORT",
+          "SERVICE_FEE",
+          "TAX",
+          "EXTRA"
+        ],
+        "type": "string"
+      },
+      "QuoteScope": {
+        "properties": {
+          "operation": {
+            "type": "string"
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/QuantityMeasurement"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "window": {
+            "$ref": "#/components/schemas/TimeWindow"
+          }
+        },
+        "required": [
+          "operation",
+          "quantity",
+          "window",
+          "timezone"
+        ],
+        "type": "object"
+      },
+      "QuoteSnapshot": {
+        "properties": {
+          "availability": {
+            "$ref": "#/components/schemas/AvailabilitySnapshot"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteLine"
+            },
+            "type": "array"
+          },
+          "price_type": {
+            "$ref": "#/components/schemas/PriceType"
+          },
+          "provider_ref": {
+            "type": "string"
+          },
+          "quote_id": {
+            "type": "string"
+          },
+          "revision": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/QuoteScope"
+          },
+          "state": {
+            "$ref": "#/components/schemas/QuoteState"
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "terms_hash": {
+            "type": "string"
+          },
+          "terms_version": {
+            "type": "string"
+          },
+          "total_paise": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "quote_id",
+          "revision",
+          "task_id",
+          "provider_ref",
+          "state",
+          "scope",
+          "lines",
+          "total_paise",
+          "currency",
+          "price_type",
+          "terms_version",
+          "terms_hash",
+          "expires_at",
+          "availability"
+        ],
+        "type": "object"
+      },
+      "QuoteState": {
+        "description": "Quote snapshot state.",
+        "enum": [
+          "DRAFT",
+          "OFFERED",
+          "ACCEPTED",
+          "EXPIRED",
+          "SUPERSEDED",
+          "CANCELLED"
+        ],
+        "type": "string"
+      },
+      "RateCardRequest": {
+        "properties": {
+          "basis": {
+            "$ref": "#/components/schemas/QuantityUnit"
+          },
+          "effective_from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "minimum_paise": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "operation": {
+            "type": "string"
+          },
+          "organisation_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "rate_paise": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "organisation_id",
+          "operation",
+          "basis",
+          "rate_paise",
+          "effective_from"
+        ],
+        "type": "object"
+      },
+      "ReceiptStatus": {
+        "description": "Authoritative warehouse receipt status.",
+        "enum": [
+          "RECEIPT_PENDING",
+          "SOURCE_ISSUED",
+          "VERIFIED",
+          "PLEDGED",
+          "UNPLEDGED",
+          "INVALID"
+        ],
+        "type": "string"
+      },
+      "ReferralResponse": {
+        "properties": {
+          "funds_handled_by_platform": {
+            "type": "boolean"
+          },
+          "partner_confirmed": {
+            "type": "boolean"
+          },
+          "referral_id": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FinanceReferralState"
+          }
+        },
+        "required": [
+          "referral_id",
+          "status",
+          "partner_confirmed",
+          "funds_handled_by_platform"
+        ],
+        "type": "object"
+      },
+      "RefundRequest": {
+        "properties": {
+          "amount_paise": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount_paise",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "RiskOverlay": {
+        "description": "Unified risk overlays that may coexist with confirmed work states.",
+        "enum": [
+          "NONE",
+          "SUPPLY_RISK",
+          "PREDECESSOR_RISK",
+          "SOURCE_STALE",
+          "SOURCE_UNCERTAIN",
+          "UNKNOWN_END",
+          "DEADLINE_RISK",
+          "BUDGET_RISK",
+          "SAFETY_REVIEW"
+        ],
+        "type": "string"
+      },
+      "SeasonResponse": {
+        "properties": {
+          "budget_paise": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "crop_declared": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "plot_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "season": {
+            "$ref": "#/components/schemas/CropSeason"
+          },
+          "season_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          }
+        },
+        "required": [
+          "season_id",
+          "plot_id",
+          "season"
+        ],
+        "type": "object"
+      },
+      "SeedCheckResponse": {
+        "properties": {
+          "authoritative_match": {
+            "type": "boolean"
+          },
+          "check_id": {
+            "type": "string"
+          },
+          "label_fields": {
+            "items": {
+              "$ref": "#/components/schemas/ExtractedLabelField"
+            },
+            "type": "array"
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "physical_authenticity": {
+            "$ref": "#/components/schemas/PhysicalAuthenticity"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SeedSourceAttempt"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SeedLookupState"
+          }
+        },
+        "required": [
+          "check_id",
+          "status",
+          "label_fields",
+          "authoritative_match",
+          "physical_authenticity",
+          "source"
+        ],
+        "type": "object"
+      },
+      "SeedLookupState": {
+        "description": "Canonical seed verification lookup states.\nStandardizes `NO_RECORD_IN_SOURCE` matching `SEED-04`.",
+        "enum": [
+          "EXTRACTED",
+          "LOOKUP_PENDING",
+          "MATCH_FOUND",
+          "MISMATCH",
+          "NO_RECORD_IN_SOURCE",
+          "SOURCE_UNAVAILABLE",
+          "UNREADABLE",
+          "REVIEW_PENDING"
+        ],
+        "type": "string"
+      },
+      "SeedSourceAttempt": {
+        "properties": {
+          "attempted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "status",
+          "attempted_at"
+        ],
+        "type": "object"
+      },
+      "SessionResponse": {
+        "properties": {
+          "account_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "session_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          }
+        },
+        "required": [
+          "session_id",
+          "account_id",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "SkillDomain": {
+        "description": "Supported AI skill domains.",
+        "enum": [
+          "PLAN",
+          "LABOUR",
+          "MACHINE",
+          "SOIL",
+          "SEED",
+          "STORAGE",
+          "FINANCE",
+          "SUPPORT",
+          "UNKNOWN"
+        ],
+        "type": "string"
+      },
+      "Slot": {
+        "additionalProperties": false,
+        "description": "Typed slot extracted from user text, ASR transcript, OCR, or authorized source.",
+        "properties": {
+          "evidence_ref": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "literal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "needs_confirmation": {
+            "type": "boolean"
+          },
+          "normalized": {
+            "description": "Normalized decimal or canonical identifier string (never float).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/SlotProvenance"
+          },
+          "unit": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuantityUnit"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "provenance",
+          "needs_confirmation"
+        ],
+        "type": "object"
+      },
+      "SlotProvenance": {
+        "description": "Provenance of an extracted slot value.",
+        "enum": [
+          "USER_TEXT",
+          "ASR",
+          "OCR",
+          "SOURCE",
+          "USER_CONFIRMED"
+        ],
+        "type": "string"
+      },
+      "SoilCorrectionRequest": {
+        "properties": {
+          "corrected_literal": {
+            "type": "string"
+          },
+          "corrected_unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "field_key": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field_key",
+          "corrected_literal",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "SoilReportResponse": {
+        "properties": {
+          "dose_released": {
+            "type": "boolean"
+          },
+          "plot_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "report_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SoilReportState"
+          }
+        },
+        "required": [
+          "report_id",
+          "plot_id",
+          "state",
+          "dose_released"
+        ],
+        "type": "object"
+      },
+      "SoilReportState": {
+        "description": "Canonical soil report lifecycle states.\nUnifies intake states with review/correction states across docs and KR-001.",
+        "enum": [
+          "UPLOADED",
+          "SCANNED",
+          "EXTRACTED",
+          "FAILED",
+          "NEEDS_CORRECTION",
+          "REVIEW_PENDING",
+          "APPROVED",
+          "INCOMPLETE",
+          "REJECTED"
+        ],
+        "type": "string"
+      },
+      "SoilReviewDecisionRequest": {
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/SoilReportState"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "source_version_id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UuidV7"
+              }
+            ]
+          }
+        },
+        "required": [
+          "decision",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "StorageIntakeState": {
+        "description": "Warehouse storage intake lifecycle state.",
+        "enum": [
+          "REQUESTED",
+          "APPOINTMENT_CONFIRMED",
+          "ARRIVED",
+          "ASSAYED",
+          "DEPOSIT_ACCEPTED",
+          "DEPOSIT_REJECTED",
+          "STORED",
+          "RELEASED"
+        ],
+        "type": "string"
+      },
+      "SupportActionRequest": {
+        "properties": {
+          "assignee_id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UuidV7"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "SupportCaseResponse": {
+        "properties": {
+          "case_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SupportCaseState"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "case_id",
+          "status",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "SupportCaseState": {
+        "description": "Support and dispute case lifecycle state.",
+        "enum": [
+          "OPEN",
+          "ASSIGNED",
+          "REVIEW",
+          "WAITING_PARTY",
+          "RESOLVED",
+          "APPEALED",
+          "CLOSED"
+        ],
+        "type": "string"
+      },
+      "TaskDependencyInput": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/DependencyKind"
+          },
+          "predecessor": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/DependencySource"
+          }
+        },
+        "required": [
+          "predecessor",
+          "kind",
+          "source"
+        ],
+        "type": "object"
+      },
+      "TaskOptionsQuery": {
+        "properties": {
+          "max_radius_km": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "sort_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "TimeWindow": {
+        "properties": {
+          "end": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "type": "object"
+      },
+      "UpdatePlotRequest": {
+        "properties": {
+          "area_original": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/QuantityMeasurement"
+              }
+            ]
+          },
+          "expected_version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "expected_version"
+        ],
+        "type": "object"
+      },
+      "UpdateProfileRequest": {
+        "properties": {
+          "locale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voice_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "UuidV7": {
+        "description": "A validated UUIDv7 wrapper that rejects non-v7 UUIDs on deserialization.",
+        "format": "uuid",
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+        "type": "string"
+      },
+      "WarehouseOptionResponse": {
+        "properties": {
+          "capacity_fresh": {
+            "type": "boolean"
+          },
+          "inquiry_only": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "warehouse_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          }
+        },
+        "required": [
+          "warehouse_id",
+          "name",
+          "capacity_fresh",
+          "inquiry_only"
+        ],
+        "type": "object"
+      },
+      "WebhookAckResponse": {
+        "properties": {
+          "deduplicated": {
+            "type": "boolean"
+          },
+          "inbound_event_id": {
+            "$ref": "#/components/schemas/UuidV7"
+          }
+        },
+        "required": [
+          "inbound_event_id",
+          "deduplicated"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "contact": {
+      "name": "KhetRaah Engineering"
+    },
+    "description": "Executable OpenAPI 3.1.0 contract generated from crates/contracts covering all 22 endpoint groups in KhetRaah Engineering Buildbook v2.0 Section 4.",
+    "license": {
+      "identifier": "PROPRIETARY",
+      "name": "PROPRIETARY"
+    },
+    "title": "KhetRaah Canonical API",
+    "version": "2.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/auth/logout": {
+      "post": {
+        "operationId": "auth_logout",
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "01_auth"
+        ]
+      }
+    },
+    "/api/v1/auth/otp/request": {
+      "post": {
+        "operationId": "auth_otp_request",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OtpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OtpChallengeResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "01_auth"
+        ]
+      }
+    },
+    "/api/v1/auth/otp/verify": {
+      "post": {
+        "operationId": "auth_otp_verify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OtpVerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "01_auth"
+        ]
+      }
+    },
+    "/api/v1/batches": {
+      "post": {
+        "operationId": "create_batch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "12_batches"
+        ]
+      }
+    },
+    "/api/v1/batches/{id}": {
+      "get": {
+        "operationId": "get_batch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "12_batches"
+        ]
+      }
+    },
+    "/api/v1/batches/{id}/members/{task}/propose": {
+      "post": {
+        "operationId": "propose_batch_member",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteSnapshot"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "12_batches"
+        ]
+      }
+    },
+    "/api/v1/bookings/{id}/accept": {
+      "post": {
+        "operationId": "booking_accept",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingTransitionResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "10_bookings"
+        ]
+      }
+    },
+    "/api/v1/bookings/{id}/acknowledge": {
+      "post": {
+        "operationId": "booking_acknowledge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingTransitionResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "10_bookings"
+        ]
+      }
+    },
+    "/api/v1/bookings/{id}/arrive": {
+      "post": {
+        "operationId": "booking_arrive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingTransitionResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "10_bookings"
+        ]
+      }
+    },
+    "/api/v1/bookings/{id}/cancel": {
+      "post": {
+        "operationId": "booking_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingTransitionResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "10_bookings"
+        ]
+      }
+    },
+    "/api/v1/bookings/{id}/complete": {
+      "post": {
+        "operationId": "booking_complete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingTransitionResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "10_bookings"
+        ]
+      }
+    },
+    "/api/v1/bookings/{id}/decline": {
+      "post": {
+        "operationId": "booking_decline",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingTransitionResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "10_bookings"
+        ]
+      }
+    },
+    "/api/v1/bookings/{id}/dispute": {
+      "post": {
+        "operationId": "booking_dispute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingTransitionResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "10_bookings"
+        ]
+      }
+    },
+    "/api/v1/bookings/{id}/reschedule": {
+      "post": {
+        "operationId": "booking_reschedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingCommandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingTransitionResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "10_bookings"
+        ]
+      }
+    },
+    "/api/v1/cash/ack": {
+      "post": {
+        "operationId": "acknowledge_cash_payment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashAckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "17_payments"
+        ]
+      }
+    },
+    "/api/v1/consents": {
+      "get": {
+        "operationId": "list_consents",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_ConsentEventResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "03_consents_privacy"
+        ]
+      },
+      "post": {
+        "operationId": "grant_consent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentGrantRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentEventResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "03_consents_privacy"
+        ]
+      }
+    },
+    "/api/v1/consents/{id}/withdraw": {
+      "post": {
+        "operationId": "withdraw_consent",
+        "parameters": [
+          {
+            "description": "Consent event ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentEventResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "03_consents_privacy"
+        ]
+      }
+    },
+    "/api/v1/conversations/{id}/messages": {
+      "post": {
+        "operationId": "post_conversation_message",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostMessageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsyncJobAcceptedResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "05_conversations_jobs"
+        ]
+      }
+    },
+    "/api/v1/farms": {
+      "get": {
+        "operationId": "list_farms",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_FarmResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "04_farms_plots_seasons"
+        ]
+      },
+      "post": {
+        "operationId": "create_farm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFarmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FarmResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "04_farms_plots_seasons"
+        ]
+      }
+    },
+    "/api/v1/finance/offers": {
+      "get": {
+        "operationId": "list_finance_offers",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "receipt_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_LenderOfferResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "16_finance"
+        ]
+      }
+    },
+    "/api/v1/health/live": {
+      "get": {
+        "operationId": "health_live",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatusResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "21_health_metrics"
+        ]
+      }
+    },
+    "/api/v1/health/ready": {
+      "get": {
+        "operationId": "health_ready",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatusResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "21_health_metrics"
+        ]
+      }
+    },
+    "/api/v1/identity-links": {
+      "post": {
+        "operationId": "create_identity_link",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityLinkResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "02_profile_identity"
+        ]
+      }
+    },
+    "/api/v1/identity-links/{id}": {
+      "delete": {
+        "operationId": "delete_identity_link",
+        "parameters": [
+          {
+            "description": "Identity link ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "02_profile_identity"
+        ]
+      }
+    },
+    "/api/v1/identity-links/{id}/verify": {
+      "post": {
+        "operationId": "verify_identity_link",
+        "parameters": [
+          {
+            "description": "Identity link ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityLinkVerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityLinkResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "02_profile_identity"
+        ]
+      }
+    },
+    "/api/v1/intakes": {
+      "post": {
+        "operationId": "create_intake",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIntakeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeOrderResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "15_warehouses_receipts"
+        ]
+      }
+    },
+    "/api/v1/intakes/{id}/accept": {
+      "post": {
+        "operationId": "accept_intake",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeOrderResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "15_warehouses_receipts"
+        ]
+      }
+    },
+    "/api/v1/intakes/{id}/assay": {
+      "post": {
+        "operationId": "assay_intake",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeOrderResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "15_warehouses_receipts"
+        ]
+      }
+    },
+    "/api/v1/intakes/{id}/decision": {
+      "post": {
+        "operationId": "decide_intake",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeOrderResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "15_warehouses_receipts"
+        ]
+      }
+    },
+    "/api/v1/internal/ai/compose": {
+      "post": {
+        "operationId": "internal_ai_compose",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalAiRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Interpretation"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "22_internal_ai"
+        ]
+      }
+    },
+    "/api/v1/internal/ai/extract": {
+      "post": {
+        "operationId": "internal_ai_extract",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalAiRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Interpretation"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "22_internal_ai"
+        ]
+      }
+    },
+    "/api/v1/internal/ai/interpret": {
+      "post": {
+        "operationId": "internal_ai_interpret",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalAiRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Interpretation"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "22_internal_ai"
+        ]
+      }
+    },
+    "/api/v1/internal/ai/stt": {
+      "post": {
+        "operationId": "internal_ai_stt",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalAiRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Interpretation"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "22_internal_ai"
+        ]
+      }
+    },
+    "/api/v1/internal/ai/tts": {
+      "post": {
+        "operationId": "internal_ai_tts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalAiRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Interpretation"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "22_internal_ai"
+        ]
+      }
+    },
+    "/api/v1/internal/tools/{name}": {
+      "post": {
+        "operationId": "internal_read_tool",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalToolRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalToolResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "22_internal_ai"
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}": {
+      "get": {
+        "operationId": "get_job_status",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AsyncJobAcceptedResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "05_conversations_jobs"
+        ]
+      }
+    },
+    "/api/v1/me": {
+      "get": {
+        "operationId": "get_me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "02_profile_identity"
+        ]
+      },
+      "patch": {
+        "operationId": "patch_me",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProfileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "02_profile_identity"
+        ]
+      }
+    },
+    "/api/v1/media/init": {
+      "post": {
+        "operationId": "init_media_upload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaInitRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaInitResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "06_media"
+        ]
+      }
+    },
+    "/api/v1/media/{id}": {
+      "get": {
+        "operationId": "get_media",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "06_media"
+        ]
+      }
+    },
+    "/api/v1/media/{id}/complete": {
+      "post": {
+        "operationId": "complete_media_upload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaCompleteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "06_media"
+        ]
+      }
+    },
+    "/api/v1/metrics": {
+      "get": {
+        "operationId": "prometheus_metrics",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "21_health_metrics"
+        ]
+      }
+    },
+    "/api/v1/ops/audit": {
+      "get": {
+        "operationId": "list_ops_audit",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_OpsAuditEntry"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "19_ops"
+        ]
+      }
+    },
+    "/api/v1/ops/feature-flags/decide": {
+      "post": {
+        "operationId": "ops_decide_feature_flags",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpsDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpsAuditEntry"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "19_ops"
+        ]
+      }
+    },
+    "/api/v1/ops/provider/decide": {
+      "post": {
+        "operationId": "ops_decide_provider",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpsDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpsAuditEntry"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "19_ops"
+        ]
+      }
+    },
+    "/api/v1/ops/queues": {
+      "get": {
+        "operationId": "list_ops_queues",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_SupportCaseResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "19_ops"
+        ]
+      }
+    },
+    "/api/v1/ops/source/decide": {
+      "post": {
+        "operationId": "ops_decide_source",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpsDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpsAuditEntry"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "19_ops"
+        ]
+      }
+    },
+    "/api/v1/payments/checkout": {
+      "post": {
+        "operationId": "create_payment_checkout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentCheckoutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "17_payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}": {
+      "get": {
+        "operationId": "get_payment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "17_payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/refunds": {
+      "post": {
+        "operationId": "create_payment_refund",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "17_payments"
+        ]
+      }
+    },
+    "/api/v1/plans": {
+      "get": {
+        "operationId": "list_plans",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_PlanResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "07_plans"
+        ]
+      },
+      "post": {
+        "operationId": "create_plan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "07_plans"
+        ]
+      }
+    },
+    "/api/v1/plans/{id}": {
+      "get": {
+        "operationId": "get_plan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "07_plans"
+        ]
+      }
+    },
+    "/api/v1/plans/{id}/revisions/{rev}/accept": {
+      "post": {
+        "operationId": "accept_plan_revision",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rev",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptPlanRevisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "07_plans"
+        ]
+      }
+    },
+    "/api/v1/plans/{id}/tasks": {
+      "post": {
+        "operationId": "add_plan_task",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPlanTaskRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "07_plans"
+        ]
+      }
+    },
+    "/api/v1/plots": {
+      "get": {
+        "operationId": "list_plots",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_PlotResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "04_farms_plots_seasons"
+        ]
+      },
+      "post": {
+        "operationId": "create_plot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlotResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "04_farms_plots_seasons"
+        ]
+      }
+    },
+    "/api/v1/plots/{id}": {
+      "patch": {
+        "operationId": "patch_plot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePlotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlotResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "04_farms_plots_seasons"
+        ]
+      }
+    },
+    "/api/v1/privacy/requests": {
+      "post": {
+        "operationId": "create_privacy_request",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrivacyRightsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyRightsResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "03_consents_privacy"
+        ]
+      }
+    },
+    "/api/v1/providers/availability": {
+      "post": {
+        "operationId": "create_provider_availability",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AvailabilitySlotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderResourceResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "11_providers"
+        ]
+      }
+    },
+    "/api/v1/providers/crews": {
+      "get": {
+        "operationId": "list_provider_crews",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_ProviderResourceResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "11_providers"
+        ]
+      },
+      "post": {
+        "operationId": "create_provider_crew",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderResourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderResourceResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "11_providers"
+        ]
+      }
+    },
+    "/api/v1/providers/machines": {
+      "get": {
+        "operationId": "list_provider_machines",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_ProviderResourceResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "11_providers"
+        ]
+      },
+      "post": {
+        "operationId": "create_provider_machine",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderResourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderResourceResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "11_providers"
+        ]
+      }
+    },
+    "/api/v1/providers/maintenance": {
+      "post": {
+        "operationId": "create_provider_maintenance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaintenanceBlockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderResourceResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "11_providers"
+        ]
+      }
+    },
+    "/api/v1/providers/rate-cards": {
+      "post": {
+        "operationId": "create_provider_rate_card",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RateCardRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderResourceResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "11_providers"
+        ]
+      }
+    },
+    "/api/v1/quotes/{id}": {
+      "get": {
+        "operationId": "get_quote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteSnapshot"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "08_task_options_quotes"
+        ]
+      }
+    },
+    "/api/v1/quotes/{id}/confirm": {
+      "post": {
+        "operationId": "confirm_quote",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmQuoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmQuoteResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "09_quote_confirm"
+        ]
+      }
+    },
+    "/api/v1/receipts/{id}": {
+      "get": {
+        "operationId": "get_receipt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficialReceiptResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "15_warehouses_receipts"
+        ]
+      }
+    },
+    "/api/v1/referrals": {
+      "post": {
+        "operationId": "create_referral",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateReferralRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "16_finance"
+        ]
+      }
+    },
+    "/api/v1/referrals/{id}": {
+      "get": {
+        "operationId": "get_referral",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "16_finance"
+        ]
+      }
+    },
+    "/api/v1/referrals/{id}/withdraw": {
+      "post": {
+        "operationId": "withdraw_referral",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferralResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "16_finance"
+        ]
+      }
+    },
+    "/api/v1/seasons": {
+      "get": {
+        "operationId": "list_seasons",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_SeasonResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "04_farms_plots_seasons"
+        ]
+      },
+      "post": {
+        "operationId": "create_season",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSeasonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeasonResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "04_farms_plots_seasons"
+        ]
+      }
+    },
+    "/api/v1/seed/checks": {
+      "post": {
+        "operationId": "create_seed_check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSeedCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeedCheckResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "14_seed"
+        ]
+      }
+    },
+    "/api/v1/seed/{id}": {
+      "get": {
+        "operationId": "get_seed_check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeedCheckResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "14_seed"
+        ]
+      }
+    },
+    "/api/v1/seed/{id}/recheck": {
+      "post": {
+        "operationId": "recheck_seed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeedCheckResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "14_seed"
+        ]
+      }
+    },
+    "/api/v1/seed/{id}/review": {
+      "post": {
+        "operationId": "review_seed",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeedCheckResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "14_seed"
+        ]
+      }
+    },
+    "/api/v1/soil/reports": {
+      "post": {
+        "operationId": "create_soil_report",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSoilReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoilReportResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "13_soil"
+        ]
+      }
+    },
+    "/api/v1/soil/{id}": {
+      "get": {
+        "operationId": "get_soil_report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoilReportResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "13_soil"
+        ]
+      }
+    },
+    "/api/v1/soil/{id}/correct": {
+      "post": {
+        "operationId": "correct_soil_report",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SoilCorrectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoilReportResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "13_soil"
+        ]
+      }
+    },
+    "/api/v1/soil/{id}/decision": {
+      "post": {
+        "operationId": "decide_soil_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SoilReviewDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoilReportResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "13_soil"
+        ]
+      }
+    },
+    "/api/v1/soil/{id}/submit-review": {
+      "post": {
+        "operationId": "submit_soil_review",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SoilReportResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "13_soil"
+        ]
+      }
+    },
+    "/api/v1/support/cases": {
+      "post": {
+        "operationId": "create_support_case",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSupportCaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportCaseResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "18_support"
+        ]
+      }
+    },
+    "/api/v1/support/cases/{id}": {
+      "get": {
+        "operationId": "get_support_case",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportCaseResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "18_support"
+        ]
+      }
+    },
+    "/api/v1/support/{id}/appeal": {
+      "post": {
+        "operationId": "appeal_support_case",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportCaseResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "18_support"
+        ]
+      }
+    },
+    "/api/v1/support/{id}/assign": {
+      "post": {
+        "operationId": "assign_support_case",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportCaseResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "18_support"
+        ]
+      }
+    },
+    "/api/v1/support/{id}/review": {
+      "post": {
+        "operationId": "review_support_case",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupportActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportCaseResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "18_support"
+        ]
+      }
+    },
+    "/api/v1/tasks/{id}/options": {
+      "get": {
+        "operationId": "get_task_options",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_QuoteSnapshot"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "08_task_options_quotes"
+        ]
+      },
+      "post": {
+        "operationId": "search_task_options",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskOptionsQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_QuoteSnapshot"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "08_task_options_quotes"
+        ]
+      }
+    },
+    "/api/v1/warehouses/options": {
+      "get": {
+        "operationId": "list_warehouse_options",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorPage_WarehouseOptionResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "15_warehouses_receipts"
+        ]
+      }
+    },
+    "/api/v1/webhooks/{provider}": {
+      "post": {
+        "operationId": "receive_provider_webhook",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookAckResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "20_webhooks"
+        ]
+      }
+    }
+  }
+}

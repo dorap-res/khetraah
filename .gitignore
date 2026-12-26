@@ -1,0 +1,10 @@
+/target
+**/.DS_Store
+.env
+*.local
+services/ai/.venv
+services/ai/.pytest_cache
+services/ai/__pycache__
+services/ai/**/__pycache__
+apps/web/node_modules
+apps/web/.next

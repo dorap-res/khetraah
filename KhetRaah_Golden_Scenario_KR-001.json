@@ -1,0 +1,309 @@
+{
+  "fixture_id": "KR-GOLDEN-001",
+  "schema_version": 1,
+  "sandbox_only": true,
+  "notice": "Synthetic test fixture only. Not live farmer, provider, price, registry, receipt or credit data. Production fixture loader must refuse this file.",
+  "clock": {
+    "start": "2026-12-28T03:30:00Z",
+    "timezone": "Asia/Kolkata",
+    "breakdown": "2026-12-31T11:30:00Z",
+    "replacement_offer_expiry": "2026-12-31T13:00:00Z"
+  },
+  "farm": {
+    "id": "farm_demo",
+    "operator": "farmer_a_demo",
+    "plot": {
+      "id": "east_field_demo",
+      "label": "East field",
+      "area_original": {
+        "value": "2",
+        "unit": "acre"
+      },
+      "area_ha": "0.80937128448"
+    },
+    "season": "RABI",
+    "crop_declared": "WHEAT",
+    "location_precision": "VILLAGE_ONLY",
+    "budget_paise": 500000
+  },
+  "tasks": [
+    {
+      "id": "task_machine",
+      "skill": "MACHINE",
+      "operation": "ROTAVATOR",
+      "latest_finish": "2027-01-01T10:30:00Z",
+      "desired_start": "2027-01-01T03:30:00Z",
+      "duration_minutes": 120
+    },
+    {
+      "id": "task_labour",
+      "skill": "LABOUR",
+      "operation": "MANUAL_CLEANUP",
+      "desired_start": "2027-01-02T02:30:00Z",
+      "desired_end": "2027-01-02T10:30:00Z",
+      "worker_count": 4
+    },
+    {
+      "id": "task_soil",
+      "skill": "SOIL",
+      "operation": "READ_CARD",
+      "must_precede": "INPUT_PURCHASE_DECISION"
+    }
+  ],
+  "dependencies": [
+    {
+      "predecessor": "task_machine",
+      "successor": "task_labour",
+      "kind": "REQUIRED",
+      "source": "FARMER_CONFIRMED"
+    }
+  ],
+  "providers": [
+    {
+      "id": "provider_a",
+      "service": "MACHINE",
+      "status": "VERIFIED_DEMO",
+      "asset": "asset_a"
+    },
+    {
+      "id": "provider_b",
+      "service": "MACHINE",
+      "status": "VERIFIED_DEMO",
+      "asset": "asset_b"
+    },
+    {
+      "id": "provider_c",
+      "service": "MACHINE",
+      "status": "VERIFIED_DEMO",
+      "asset": "asset_c"
+    },
+    {
+      "id": "crew_a",
+      "service": "LABOUR",
+      "status": "VERIFIED_DEMO",
+      "capacity": 6
+    }
+  ],
+  "quotes": [
+    {
+      "id": "quote_machine_a",
+      "revision": 1,
+      "provider": "provider_a",
+      "start": "2027-01-01T03:30:00Z",
+      "end": "2027-01-01T05:30:00Z",
+      "price_type": "ESTIMATE",
+      "lines": [
+        {
+          "kind": "EQUIPMENT",
+          "label": "Equipment + operator",
+          "rate_paise": 102500,
+          "quantity": "2",
+          "basis": "hour",
+          "amount_paise": 205000
+        },
+        {
+          "kind": "TRANSPORT",
+          "label": "Transport",
+          "amount_paise": 30000
+        },
+        {
+          "kind": "SERVICE_FEE",
+          "label": "Service fee",
+          "amount_paise": 5000
+        }
+      ],
+      "total_paise": 240000
+    },
+    {
+      "id": "quote_labour_a",
+      "revision": 1,
+      "provider": "crew_a",
+      "start": "2027-01-02T02:30:00Z",
+      "end": "2027-01-02T10:30:00Z",
+      "price_type": "FIXED",
+      "lines": [
+        {
+          "kind": "WAGE",
+          "label": "Crew wages",
+          "rate_paise": 50000,
+          "quantity": "4",
+          "basis": "worker_day",
+          "amount_paise": 200000
+        },
+        {
+          "kind": "TRANSPORT",
+          "label": "Transport",
+          "amount_paise": 20000
+        },
+        {
+          "kind": "SERVICE_FEE",
+          "label": "Service fee",
+          "amount_paise": 4000
+        }
+      ],
+      "total_paise": 224000
+    },
+    {
+      "id": "quote_machine_b",
+      "revision": 2,
+      "provider": "provider_b",
+      "start": "2027-01-01T07:30:00Z",
+      "end": "2027-01-01T09:30:00Z",
+      "price_type": "ESTIMATE",
+      "lines": [
+        {
+          "kind": "EQUIPMENT",
+          "label": "Equipment + operator",
+          "rate_paise": 117500,
+          "quantity": "2",
+          "basis": "hour",
+          "amount_paise": 235000
+        },
+        {
+          "kind": "TRANSPORT",
+          "label": "Transport",
+          "amount_paise": 30000
+        },
+        {
+          "kind": "SERVICE_FEE",
+          "label": "Service fee",
+          "amount_paise": 5000
+        }
+      ],
+      "total_paise": 270000
+    },
+    {
+      "id": "quote_machine_c",
+      "revision": 1,
+      "provider": "provider_c",
+      "start": "2027-01-02T04:30:00Z",
+      "end": "2027-01-02T06:30:00Z",
+      "feasibility": "REJECT_LATEST_FINISH"
+    }
+  ],
+  "evidence": {
+    "soil": {
+      "sample_plot": "east_field_demo",
+      "crop_declared": "WHEAT",
+      "nitrogen_qualifier": "LOW_ON_LABEL",
+      "phosphorus_literal": "18",
+      "phosphorus_unit": null,
+      "expected_state": "NEEDS_CORRECTION",
+      "recommendation_dose": null
+    },
+    "seed": {
+      "lot_label": "SB-4421",
+      "declared_germination_percent": 92,
+      "authorized_source_mode": "UNAVAILABLE",
+      "expected_state": "SOURCE_UNAVAILABLE",
+      "physical_authenticity": "NOT_ESTABLISHED"
+    },
+    "storage": {
+      "declared_quantity": {
+        "value": "20",
+        "unit": "quintal"
+      },
+      "normalized_kg": "2000",
+      "capacity": "STALE",
+      "official_receipt": null,
+      "expected_action": "INQUIRY_ONLY"
+    },
+    "finance": {
+      "regulated_partner_approved": false,
+      "actual_offers": [],
+      "verified_receipt": false,
+      "expected_action": "NO_OUTBOUND_REFERRAL"
+    }
+  },
+  "assertions": [
+    {
+      "step": "validate_drafts",
+      "expect": {
+        "task_count": 3,
+        "forecast_paise": 464000,
+        "orders_created": 0
+      }
+    },
+    {
+      "step": "farmer_confirms_machine_and_labour_then_providers_accept",
+      "expect": {
+        "machine": "CONFIRMED",
+        "labour": "CONFIRMED",
+        "committed_paise": 464000,
+        "actual_paid_paise": 0
+      }
+    },
+    {
+      "step": "provider_a_breakdown",
+      "expect": {
+        "machine": "CANCELLED",
+        "labour": "CONFIRMED",
+        "labour_risk": "PREDECESSOR_RISK",
+        "quote_b_delta_paise": 30000,
+        "proposed_forecast_paise": 494000,
+        "committed_paise": 224000,
+        "new_order_count": 0
+      }
+    },
+    {
+      "step": "farmer_confirm_b",
+      "expect": {
+        "machine": "AWAITING_PROVIDER",
+        "labour": "CONFIRMED",
+        "provider_confirmed": false
+      }
+    },
+    {
+      "step": "repeat_same_confirm_key",
+      "expect": {
+        "new_order_count": 0,
+        "same_response": true
+      }
+    },
+    {
+      "step": "provider_b_accepts",
+      "expect": {
+        "machine": "CONFIRMED",
+        "labour_risk": "NONE",
+        "committed_paise": 494000
+      }
+    },
+    {
+      "step": "source_outage_bad_unit",
+      "expect": {
+        "seed": "SOURCE_UNAVAILABLE",
+        "soil": "NEEDS_CORRECTION",
+        "dose_released": false,
+        "seed_genuine_claim": false
+      }
+    },
+    {
+      "step": "invalid_receipt_or_unapproved_partner",
+      "expect": {
+        "outbound_referrals": 0,
+        "finance_claim": null
+      }
+    },
+    {
+      "step": "crew_concurrent_overlap",
+      "capacity": 6,
+      "requested": [
+        4,
+        4
+      ],
+      "expect": {
+        "max_reserved": 6,
+        "accepted_requests": 1,
+        "conflict_http": 409
+      }
+    }
+  ],
+  "decision_gates": [
+    {
+      "required_evidence_task": "task_soil",
+      "blocks_decision": "INPUT_PURCHASE_DECISION",
+      "source": "FARMER_CONFIRMED",
+      "scope": "OUTSIDE_WORK_TASK_DAG"
+    }
+  ]
+}

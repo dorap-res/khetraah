@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "FieldError": {
+      "description": "Field-level validation error inside an RFC 9457 ProblemDetails payload.",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "field",
+        "message"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "Unified RFC 9457 Problem Details error response.",
+  "properties": {
+    "code": {
+      "type": "string"
+    },
+    "detail": {
+      "type": "string"
+    },
+    "field_errors": {
+      "items": {
+        "$ref": "#/definitions/FieldError"
+      },
+      "type": "array"
+    },
+    "next": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "retry_after": {
+      "format": "uint64",
+      "minimum": 0.0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "retryable": {
+      "type": "boolean"
+    },
+    "status": {
+      "format": "uint16",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "title": {
+      "type": "string"
+    },
+    "trace_id": {
+      "type": "string"
+    },
+    "type": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "code",
+    "detail",
+    "retryable",
+    "status",
+    "title",
+    "trace_id",
+    "type"
+  ],
+  "title": "ProblemDetails",
+  "type": "object"
+}

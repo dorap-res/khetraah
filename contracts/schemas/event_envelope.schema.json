@@ -1,0 +1,89 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "ActorKind": {
+      "description": "Actor category for audit and event envelopes.",
+      "enum": [
+        "FARMER",
+        "DELEGATE",
+        "PROVIDER",
+        "REVIEWER",
+        "OPS",
+        "PARTNER",
+        "SYSTEM"
+      ],
+      "type": "string"
+    },
+    "ActorRef": {
+      "description": "Actor metadata attached to events and audit records.",
+      "properties": {
+        "kind": {
+          "$ref": "#/definitions/ActorKind"
+        },
+        "ref": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ref"
+      ],
+      "type": "object"
+    }
+  },
+  "description": "Canonical domain event envelope persisted to transactional outbox.",
+  "properties": {
+    "actor": {
+      "$ref": "#/definitions/ActorRef"
+    },
+    "aggregate_id": {
+      "type": "string"
+    },
+    "aggregate_type": {
+      "type": "string"
+    },
+    "aggregate_version": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "causation_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "correlation_id": {
+      "type": "string"
+    },
+    "event_id": {
+      "type": "string"
+    },
+    "event_type": {
+      "type": "string"
+    },
+    "occurred_at": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "payload": true,
+    "schema_version": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "actor",
+    "aggregate_id",
+    "aggregate_type",
+    "aggregate_version",
+    "correlation_id",
+    "event_id",
+    "event_type",
+    "occurred_at",
+    "payload",
+    "schema_version"
+  ],
+  "title": "CanonicalEventEnvelope",
+  "type": "object"
+}

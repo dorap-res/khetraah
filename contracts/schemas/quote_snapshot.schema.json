@@ -1,0 +1,268 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "AvailabilitySnapshot": {
+      "properties": {
+        "observed_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/AvailabilityStatus"
+        }
+      },
+      "required": [
+        "observed_at",
+        "source",
+        "status"
+      ],
+      "type": "object"
+    },
+    "AvailabilityStatus": {
+      "description": "Availability status on quote snapshots.",
+      "enum": [
+        "REQUIRES_ACCEPTANCE",
+        "FRESH",
+        "STALE",
+        "UNAVAILABLE"
+      ],
+      "type": "string"
+    },
+    "Currency": {
+      "description": "Supported currency (INR only; amounts always represented in integer paise).",
+      "enum": [
+        "INR"
+      ],
+      "type": "string"
+    },
+    "DecimalString": {
+      "pattern": "^[+-]?[0-9]+(\\.[0-9]+)?$",
+      "type": "string"
+    },
+    "PriceType": {
+      "description": "Quote pricing model.",
+      "enum": [
+        "FIXED",
+        "ESTIMATE",
+        "CAPPED",
+        "METERED"
+      ],
+      "type": "string"
+    },
+    "QuantityMeasurement": {
+      "description": "Quantity paired with its declared unit.",
+      "properties": {
+        "unit": {
+          "$ref": "#/definitions/QuantityUnit"
+        },
+        "value": {
+          "$ref": "#/definitions/DecimalString"
+        }
+      },
+      "required": [
+        "unit",
+        "value"
+      ],
+      "type": "object"
+    },
+    "QuantityUnit": {
+      "description": "Supported measurement and billing units.",
+      "enum": [
+        "acre",
+        "ha",
+        "kg",
+        "quintal",
+        "worker_day",
+        "hour",
+        "job",
+        "fixed"
+      ],
+      "type": "string"
+    },
+    "QuoteLine": {
+      "additionalProperties": false,
+      "description": "Standardized quote line carrying BOTH typed `kind` and human-readable `label`. Currency amounts are always integer INR `paise` and quantities are exact decimal strings.",
+      "properties": {
+        "amount_paise": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "basis": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/QuantityUnit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "$ref": "#/definitions/QuoteLineKind"
+        },
+        "label": {
+          "type": "string"
+        },
+        "quantity": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/DecimalString"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rate_paise": {
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "amount_paise",
+        "kind",
+        "label"
+      ],
+      "type": "object"
+    },
+    "QuoteLineKind": {
+      "description": "Typed quote line categories.",
+      "enum": [
+        "EQUIPMENT",
+        "WAGE",
+        "TRANSPORT",
+        "SERVICE_FEE",
+        "TAX",
+        "EXTRA"
+      ],
+      "type": "string"
+    },
+    "QuoteScope": {
+      "properties": {
+        "operation": {
+          "type": "string"
+        },
+        "quantity": {
+          "$ref": "#/definitions/QuantityMeasurement"
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "window": {
+          "$ref": "#/definitions/TimeWindow"
+        }
+      },
+      "required": [
+        "operation",
+        "quantity",
+        "timezone",
+        "window"
+      ],
+      "type": "object"
+    },
+    "QuoteState": {
+      "description": "Quote snapshot state.",
+      "enum": [
+        "DRAFT",
+        "OFFERED",
+        "ACCEPTED",
+        "EXPIRED",
+        "SUPERSEDED",
+        "CANCELLED"
+      ],
+      "type": "string"
+    },
+    "TimeWindow": {
+      "properties": {
+        "end": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "start": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "required": [
+        "end",
+        "start"
+      ],
+      "type": "object"
+    }
+  },
+  "properties": {
+    "availability": {
+      "$ref": "#/definitions/AvailabilitySnapshot"
+    },
+    "currency": {
+      "$ref": "#/definitions/Currency"
+    },
+    "expires_at": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "lines": {
+      "items": {
+        "$ref": "#/definitions/QuoteLine"
+      },
+      "type": "array"
+    },
+    "price_type": {
+      "$ref": "#/definitions/PriceType"
+    },
+    "provider_ref": {
+      "type": "string"
+    },
+    "quote_id": {
+      "type": "string"
+    },
+    "revision": {
+      "format": "uint32",
+      "minimum": 0.0,
+      "type": "integer"
+    },
+    "scope": {
+      "$ref": "#/definitions/QuoteScope"
+    },
+    "state": {
+      "$ref": "#/definitions/QuoteState"
+    },
+    "task_id": {
+      "type": "string"
+    },
+    "terms_hash": {
+      "type": "string"
+    },
+    "terms_version": {
+      "type": "string"
+    },
+    "total_paise": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "availability",
+    "currency",
+    "expires_at",
+    "lines",
+    "price_type",
+    "provider_ref",
+    "quote_id",
+    "revision",
+    "scope",
+    "state",
+    "task_id",
+    "terms_hash",
+    "terms_version",
+    "total_paise"
+  ],
+  "title": "QuoteSnapshot",
+  "type": "object"
+}

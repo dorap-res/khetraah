@@ -1,0 +1,291 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "DependencyKind": {
+      "description": "Dependency edge kind between tasks or decisions.",
+      "enum": [
+        "REQUIRED",
+        "OPTIONAL",
+        "SYSTEM_GATE"
+      ],
+      "type": "string"
+    },
+    "DependencySource": {
+      "description": "Provenance source of a dependency edge or decision gate.",
+      "enum": [
+        "FARMER_CONFIRMED",
+        "USER_CONFIRMATION_REQUIRED",
+        "EXPERT_PROVIDED",
+        "SYSTEM_POLICY"
+      ],
+      "type": "string"
+    },
+    "Intent": {
+      "additionalProperties": false,
+      "description": "Single parsed intent within an AI interpretation proposal.",
+      "properties": {
+        "action": {
+          "$ref": "#/definitions/IntentAction"
+        },
+        "operation": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "skill": {
+          "$ref": "#/definitions/SkillDomain"
+        },
+        "slots": {
+          "items": {
+            "$ref": "#/definitions/Slot"
+          },
+          "type": "array"
+        },
+        "uncertain_fields": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "action",
+        "skill",
+        "slots",
+        "uncertain_fields"
+      ],
+      "type": "object"
+    },
+    "IntentAction": {
+      "description": "Supported AI intent actions (read-only/draft proposals only).",
+      "enum": [
+        "INQUIRE",
+        "CREATE_DRAFT",
+        "CLARIFY",
+        "READ_STATUS",
+        "REQUEST_CANCEL",
+        "HUMAN_HELP"
+      ],
+      "type": "string"
+    },
+    "ProposalOnlyTrue": {
+      "const": true
+    },
+    "ProposedEdge": {
+      "additionalProperties": false,
+      "description": "Proposed dependency edge between multi-intent draft tasks (`PL-02`).",
+      "properties": {
+        "kind": {
+          "$ref": "#/definitions/DependencyKind"
+        },
+        "predecessor": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/definitions/DependencySource"
+        },
+        "successor": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "predecessor",
+        "source",
+        "successor"
+      ],
+      "type": "object"
+    },
+    "QuantityUnit": {
+      "description": "Supported measurement and billing units.",
+      "enum": [
+        "acre",
+        "ha",
+        "kg",
+        "quintal",
+        "worker_day",
+        "hour",
+        "job",
+        "fixed"
+      ],
+      "type": "string"
+    },
+    "RiskOverlay": {
+      "description": "Unified risk overlays that may coexist with confirmed work states.",
+      "enum": [
+        "NONE",
+        "SUPPLY_RISK",
+        "PREDECESSOR_RISK",
+        "SOURCE_STALE",
+        "SOURCE_UNCERTAIN",
+        "UNKNOWN_END",
+        "DEADLINE_RISK",
+        "BUDGET_RISK",
+        "SAFETY_REVIEW"
+      ],
+      "type": "string"
+    },
+    "SkillDomain": {
+      "description": "Supported AI skill domains.",
+      "enum": [
+        "PLAN",
+        "LABOUR",
+        "MACHINE",
+        "SOIL",
+        "SEED",
+        "STORAGE",
+        "FINANCE",
+        "SUPPORT",
+        "UNKNOWN"
+      ],
+      "type": "string"
+    },
+    "Slot": {
+      "additionalProperties": false,
+      "description": "Typed slot extracted from user text, ASR transcript, OCR, or authorized source.",
+      "properties": {
+        "evidence_ref": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "literal": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "needs_confirmation": {
+          "type": "boolean"
+        },
+        "normalized": {
+          "default": null,
+          "description": "Normalized decimal or canonical identifier string (never float).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provenance": {
+          "$ref": "#/definitions/SlotProvenance"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/QuantityUnit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "key",
+        "needs_confirmation",
+        "provenance"
+      ],
+      "type": "object"
+    },
+    "SlotProvenance": {
+      "description": "Provenance of an extracted slot value.",
+      "enum": [
+        "USER_TEXT",
+        "ASR",
+        "OCR",
+        "SOURCE",
+        "USER_CONFIRMED"
+      ],
+      "type": "string"
+    },
+    "UuidV7": {
+      "maxLength": 36,
+      "minLength": 36,
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+      "type": "string"
+    }
+  },
+  "description": "Canonical AI interpretation proposal reconciled across Buildbook Sec 4.1, Sec 6.2, and PL-02.",
+  "properties": {
+    "clarification_question": {
+      "default": null,
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evidence_refs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "intents": {
+      "items": {
+        "$ref": "#/definitions/Intent"
+      },
+      "type": "array"
+    },
+    "language": {
+      "type": "string"
+    },
+    "missing_fields": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "model_id": {
+      "type": "string"
+    },
+    "needs_review": {
+      "type": "boolean"
+    },
+    "prompt_version": {
+      "type": "string"
+    },
+    "proposal_only": {
+      "$ref": "#/definitions/ProposalOnlyTrue"
+    },
+    "proposed_edges": {
+      "items": {
+        "$ref": "#/definitions/ProposedEdge"
+      },
+      "type": "array"
+    },
+    "request_id": {
+      "$ref": "#/definitions/UuidV7"
+    },
+    "risk_flags": {
+      "items": {
+        "$ref": "#/definitions/RiskOverlay"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "evidence_refs",
+    "intents",
+    "language",
+    "missing_fields",
+    "model_id",
+    "needs_review",
+    "prompt_version",
+    "proposal_only",
+    "proposed_edges",
+    "request_id",
+    "risk_flags"
+  ],
+  "title": "Interpretation",
+  "type": "object"
+}
