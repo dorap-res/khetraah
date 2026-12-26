@@ -24,9 +24,11 @@ textarea {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
+textarea:focus-visible,
+a:focus-visible,
+[tabindex]:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
 }
 
 .shell {
@@ -400,5 +402,26 @@ textarea:focus-visible {
 
   .card {
     padding: 14px;
+  }
+}
+
+@media (forced-colors: active) {
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 3px;
+  }
+
+  .tab-btn,
+  .field input,
+  .field select,
+  .field textarea,
+  .btn,
+  .btn-secondary {
+    border: 1px solid ButtonText;
   }
 }
