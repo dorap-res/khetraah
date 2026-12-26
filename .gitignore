@@ -1,0 +1,16 @@
+# Rust
+/target
+Cargo.lock
+
+# Python
+services/ai/.venv/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+
+# Next.js / Node
+apps/web/node_modules/
+apps/web/.next/
+apps/web/out/
+.env
+.env.local
