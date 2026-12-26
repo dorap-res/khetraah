@@ -313,13 +313,14 @@ test.describe("Live feedback announcer and field-level error binding", () => {
     await page.getByRole("tab", { name: /3\. Privacy & Data Rights/ }).click();
     const privacyRegion = page.locator('[role="region"][aria-labelledby="privacy-output-heading"]');
     await expect(privacyRegion).toBeVisible();
-    await expect(privacyRegion.locator("pre.mono")).not.toHaveAttribute("aria-live", /.+/);
+    await expect(privacyRegion.getByText("AWAITING ACTION")).toBeVisible();
 
     await page.getByRole("button", { name: "Export My Data" }).click();
     await expect(statusRegion).toContainText(
       "Personal data export generated and displayed in the rights execution output."
     );
 
+    await expect(privacyRegion.locator("pre.mono")).not.toHaveAttribute("aria-live", /.+/);
     await page.getByRole("button", { name: "Withdraw Consent Immediately" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Withdraw Consent" }).click();
     await expect(statusRegion).toContainText(

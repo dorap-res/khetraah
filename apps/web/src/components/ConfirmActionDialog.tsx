@@ -16,6 +16,7 @@ export interface ConfirmActionDialogProps {
   cancelLabel?: string;
   variant?: "danger" | "primary";
   pending?: boolean;
+  disabled?: boolean;
   returnFocusTo?: HTMLElement | null;
   onConfirm: () => void | Promise<void>;
   onCancel: () => void;
@@ -39,6 +40,7 @@ export function ConfirmActionDialog({
   cancelLabel = "Cancel",
   variant = "danger",
   pending = false,
+  disabled = false,
   returnFocusTo,
   onConfirm,
   onCancel,
@@ -159,7 +161,7 @@ export function ConfirmActionDialog({
             type="button"
             className={`btn ${variant === "danger" ? "btn-danger" : ""}`}
             onClick={() => void onConfirm()}
-            disabled={pending}
+            disabled={pending || disabled}
             aria-busy={pending}
           >
             {pending ? "Processing..." : confirmLabel}

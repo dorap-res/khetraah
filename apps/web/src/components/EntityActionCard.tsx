@@ -2,6 +2,9 @@
 
 import { type MouseEventHandler, type ReactNode, useId } from "react";
 
+import { StatusBadge } from "./StatusBadge";
+import type { StatusTone } from "../lib/statusTone";
+
 export type EntityActionVariant = "primary" | "secondary" | "danger";
 
 export interface EntityAction {
@@ -12,11 +15,9 @@ export interface EntityAction {
   disabled?: boolean;
 }
 
-export type StatusPillTone = "ok" | "closed" | "warn" | "invite";
-
 export interface EntityStatusPill {
   label: string;
-  tone: StatusPillTone;
+  tone?: StatusTone;
 }
 
 export interface EntityActionCardProps {
@@ -32,13 +33,6 @@ const ACTION_VARIANT_CLASS: Record<EntityActionVariant, string> = {
   primary: "btn",
   secondary: "btn btn-secondary",
   danger: "btn btn-danger",
-};
-
-const PILL_TONE_CLASS: Record<StatusPillTone, string> = {
-  ok: "pill pill-ok",
-  closed: "pill pill-closed",
-  warn: "pill pill-warn",
-  invite: "pill pill-invite",
 };
 
 export function EntityActionCard({
@@ -64,9 +58,7 @@ export function EntityActionCard({
           ) : null}
         </HeadingTag>
         {statusPill ? (
-          <span className={PILL_TONE_CLASS[statusPill.tone]}>
-            {statusPill.label}
-          </span>
+          <StatusBadge status={statusPill.label} tone={statusPill.tone} />
         ) : null}
       </div>
       {metadata ? <div className="muted">{metadata}</div> : null}
