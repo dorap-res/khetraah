@@ -20,6 +20,9 @@ dev = [
     "ruff>=0.6.0",
 ]
 
+[tool.setuptools.packages.find]
+include = ["adapters*", "app*", "config*", "eval*", "graph*", "models*", "policy*"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
