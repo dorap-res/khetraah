@@ -2,6 +2,14 @@
 **/.DS_Store
 .env
 *.local
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+dist/
+build/
 services/ai/.venv
 services/ai/.pytest_cache
 services/ai/__pycache__
