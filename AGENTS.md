@@ -11,6 +11,7 @@ This repository contains three main codebases:
 - Long-lived branches follow the promotion order: `develop` -> `preprod` -> `main`.
 - Raise all pull requests against `develop` unless explicitly promoting `develop` -> `preprod` or `preprod` -> `main`.
 - Both `.github/workflows/ci.yml` (`CI`) and `.github/workflows/ai-eval-ci.yml` (`AI Eval Harness CI`) run on every pull request regardless of target branch and on pushes to `develop`, `preprod`, and `main`.
+- Never commit real database credentials or secrets; use `.env.example` as a reference for local environment variables.
 - Do not weaken existing compiler, linter, or gate flags (for example, keep `-D warnings` for `cargo clippy` and `--assert-pilot-blocked` for `khetraah_eval.gates`).
 
 ## Local Setup
@@ -50,6 +51,7 @@ Available targets:
 - `make eval` — Run the 900-utterance Section 9.1 AI evaluation gate (`khetraah_eval.runner`) and verify the G3/G4/G5 pilot release blocker (`khetraah_eval.gates --assert-pilot-blocked`).
 - `make build` — Build the Rust workspace (`cargo build --workspace`) and web app (`cd apps/web && npm run build`).
 - `make check` — Run `format`, `lint`, `test`, `build`, and `eval` in sequence (mirrors `.github/workflows/ci.yml` and `.github/workflows/ai-eval-ci.yml`).
+- `make migrate-check` — Apply SQL migrations and run the smoke assertions against a clean PostgreSQL 16 database using `DATABASE_URL`.
 - `make dev-api` — Run the Rust compliance API locally on 127.0.0.1:8080 (`cargo run -p khetraah-api`).
 - `make dev-web` — Run the Invite-Only Pilot PWA dev server on 127.0.0.1:3000 (`cd apps/web && npm run dev`).
 
@@ -84,7 +86,7 @@ Matches `Makefile`, `README.md`, and `.github/workflows/ci.yml`:
 
 ```bash
 # Install dependencies (use `npm ci` in CI / clean installs, or `npm install` locally)
-cd apps/web && npm ci
+npm --prefix apps/web ci
 
 # Lint (also included in `make lint`)
 npm --prefix apps/web run lint
@@ -97,6 +99,34 @@ npm --prefix apps/web run build
 
 # Run Invite-Only Pilot PWA dev server on 127.0.0.1:3000 (or `make dev-web`)
 cd apps/web && npm run dev
+```
+
+### SQL Migration & Constraint Validation (`make migrate-check`)
+
+`make migrate-check` applies all `db/migrations/*.sql` files in lexical order using `psql -v ON_ERROR_STOP=1` and runs `db/tests/smoke_compliance_gates.sql` against a clean PostgreSQL 16 database.
+
+1. Start an ephemeral local PostgreSQL 16 instance (if you do not already have a clean database running):
+
+```bash
+docker run --rm --name khetraah-pg-check \
+  -e POSTGRES_USER=khetraah_local \
+  -e POSTGRES_PASSWORD=khetraah_local \
+  -e POSTGRES_DB=khetraah_pilot \
+  -p 5432:5432 \
+  -d postgres:16
+```
+
+2. Export `DATABASE_URL` using the format in `.env.example` and run `make migrate-check`:
+
+```bash
+export DATABASE_URL=postgres://khetraah_local:khetraah_local@127.0.0.1:5432/khetraah_pilot
+make migrate-check
+```
+
+3. Stop the temporary container when finished:
+
+```bash
+docker stop khetraah-pg-check
 ```
 
 ### Python AI Evaluation Harness
