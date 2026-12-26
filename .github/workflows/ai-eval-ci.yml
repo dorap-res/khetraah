@@ -2,9 +2,8 @@ name: AI Eval Harness CI
 
 on:
   pull_request:
-    branches: [main]
   push:
-    branches: [main]
+    branches: [develop, preprod, main]
 
 permissions:
   contents: read

@@ -21,10 +21,9 @@ import wave
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
-
 from khetraah_eval import DATASET_VERSION
 from khetraah_eval.metrics import compute_wer
+from khetraah_eval.schemas import StrictModel
 
 NoiseProfileLiteral = Literal[
     "tractor_engine",
@@ -42,9 +41,7 @@ SARVAM_STT_SUPPORTED_LOCALES: set[str] = {"mr-IN", "hi-IN", "en-IN", "unknown"}
 SARVAM_TTS_SUPPORTED_LOCALES: set[str] = {"mr-IN", "hi-IN", "en-IN"}
 
 
-class AudioClipRecord(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class AudioClipRecord(StrictModel):
     clip_id: str
     utterance_id: str
     language: str
@@ -61,9 +58,7 @@ class AudioClipRecord(BaseModel):
     sandbox_only: Literal[True] = True
 
 
-class AudioManifest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class AudioManifest(StrictModel):
     dataset_version: str
     synthetic_audio_only: Literal[True] = True
     sandbox_only: Literal[True] = True
@@ -73,9 +68,7 @@ class AudioManifest(BaseModel):
     clips: list[AudioClipRecord]
 
 
-class AudioEvalResult(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class AudioEvalResult(StrictModel):
     clip_id: str
     utterance_id: str
     locale: str
