@@ -1,0 +1,11 @@
+/target
+**/target
+node_modules
+apps/web/.next
+apps/web/out
+__pycache__
+*.pyc
+.pytest_cache
+.env
+.env.local
+.DS_Store
