@@ -1,8 +1,12 @@
-# KhetRaah — Vertical Slice A+B Rust Core
+# KhetRaah v2.0
+
+Read the Product PRD PDF first, then the Engineering Buildbook. The Markdown files are editable input for coding agents. The CSV maps requirements to test groups; the JSON is a sandbox-only golden fixture. Open the HTML in a browser, simulate Provider A breakdown, review Provider B quote, request the replacement and switch to Provider to accept. Switch FPO / Operations to review soil evidence. All records are synthetic; no live transactions. Proposed brand and all external permissions require approval.
+
+## Vertical Slice A+B Rust Core
 
 Rust transactional authority for KhetRaah (Vertical Slices A and B), backed by PostgreSQL (`btree_gist` + PostGIS) and verified against the `KR-GOLDEN-001` golden scenario harness.
 
-## Workspace Layout
+### Workspace Layout
 
 - `crates/contracts`: Clock abstraction (`SystemClock` / `InjectedClock`), integer-paise INR money (`Paise`), `NUMERIC(18,6)` unit conversions, RFC 9457 `ProblemDetails`, canonical event envelope & SHA-256 JSON hashing, `/api/v1` DTOs, and `GoldenScenarioFixture` loader with production refusal guard.
 - `crates/domain`: Explicit Rust state machines (`PlanStatus`, `TaskState`, `RiskOverlay`, `BookingStatus`, `MachineClaimState`, `AllocationState`), DAG topological sort & breakdown replanner, quote confirmation guards, fail-closed policy stubs (soil, seed, warehouse, finance), and production startup guard.
@@ -13,7 +17,7 @@ Rust transactional authority for KhetRaah (Vertical Slices A and B), backed by P
 - `db/migrations`: SQLx PostgreSQL migrations (`0001`–`0003`).
 - `tests/fixtures/synthetic/KhetRaah_Golden_Scenario_KR-001.json`: Synthetic golden scenario fixture (`sandbox_only: true`).
 
-## Quickstart
+### Quickstart
 
 ```bash
 cp .env.example .env
