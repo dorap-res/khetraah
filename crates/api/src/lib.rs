@@ -188,27 +188,55 @@ async fn onboard_pilot_farmer(
 
 // --- Finance endpoints (FIN-01..FIN-07) ---
 
+fn finance_gate_context_from_query(q: &FinanceOfferQuery) -> FinanceGateContext {
+    FinanceGateContext {
+        region: q.region.clone(),
+        channel: q.channel,
+        partner_id: q.partner_id.clone(),
+    }
+}
+
+fn enforce_live_finance_gate_with_audit(
+    state: &AppState,
+    ctx: &FinanceGateContext,
+    requirement_id: &str,
+    actor: &str,
+    action: &str,
+    entity_id: &str,
+    metadata: Value,
+) -> Result<(), ApiError> {
+    let now = Utc::now();
+    let mut guard = state.platform.write().unwrap();
+    if let Err(err) = finance::enforce_live_finance_gate(&guard.registry, ctx, requirement_id, now)
+    {
+        guard.record_audit(
+            now,
+            actor,
+            action,
+            "FINANCE",
+            entity_id,
+            "BLOCKED_NO_OUTBOUND_REFERRAL",
+            err.to_string(),
+            metadata,
+        );
+        return Err(ApiError(err));
+    }
+    Ok(())
+}
+
 async fn fin01_create_lender_consent(
     State(state): State<AppState>,
     Json(req): Json<FinanceConsentRequest>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let now = Utc::now();
-    let mut guard = state.platform.write().unwrap();
-    if let Err(err) =
-        finance::enforce_live_finance_gate(&guard.registry, &req.context, "FIN-01", now)
-    {
-        guard.record_audit(
-            now,
-            &req.subject_id,
-            "finance.fin01_consent_blocked",
-            "FINANCE",
-            &req.receipt_id,
-            "BLOCKED_NO_OUTBOUND_REFERRAL",
-            err.to_string(),
-            json!({ "region": req.context.region, "channel": req.context.channel }),
-        );
-        return Err(ApiError(err));
-    }
+    enforce_live_finance_gate_with_audit(
+        &state,
+        &req.context,
+        "FIN-01",
+        &req.subject_id,
+        "finance.fin01_consent_blocked",
+        &req.receipt_id,
+        json!({ "region": req.context.region, "channel": req.context.channel }),
+    )?;
     Ok((
         StatusCode::CREATED,
         Json(json!({ "status": "FINANCE_CONSENT_RECORDED", "receipt_id": req.receipt_id })),
@@ -272,26 +300,16 @@ async fn fin03_get_live_offers(
     State(state): State<AppState>,
     Query(q): Query<FinanceOfferQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    let now = Utc::now();
-    let ctx = FinanceGateContext {
-        region: q.region,
-        channel: q.channel,
-        partner_id: q.partner_id,
-    };
-    let mut guard = state.platform.write().unwrap();
-    if let Err(err) = finance::enforce_live_finance_gate(&guard.registry, &ctx, "FIN-03", now) {
-        guard.record_audit(
-            now,
-            "system",
-            "finance.fin03_offers_blocked",
-            "FINANCE",
-            &q.receipt_id,
-            "BLOCKED_NO_OUTBOUND_REFERRAL",
-            err.to_string(),
-            json!({ "region": ctx.region, "channel": ctx.channel }),
-        );
-        return Err(ApiError(err));
-    }
+    let ctx = finance_gate_context_from_query(&q);
+    enforce_live_finance_gate_with_audit(
+        &state,
+        &ctx,
+        "FIN-03",
+        "system",
+        "finance.fin03_offers_blocked",
+        &q.receipt_id,
+        json!({ "region": ctx.region, "channel": ctx.channel }),
+    )?;
     Ok(Json(json!({ "receipt_id": q.receipt_id, "offers": [] })))
 }
 
@@ -299,24 +317,16 @@ async fn fin04_create_live_referral(
     State(state): State<AppState>,
     Json(req): Json<LiveReferralRequest>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let now = Utc::now();
     finance::reject_financial_credentials(&req.extra_fields)?;
-    let mut guard = state.platform.write().unwrap();
-    if let Err(err) =
-        finance::enforce_live_finance_gate(&guard.registry, &req.context, "FIN-04", now)
-    {
-        guard.record_audit(
-            now,
-            &req.subject_id,
-            "finance.fin04_referral_blocked",
-            "FINANCE",
-            &req.receipt_id,
-            "BLOCKED_NO_OUTBOUND_REFERRAL",
-            err.to_string(),
-            json!({ "partner_id": req.context.partner_id, "outbound_referrals": 0 }),
-        );
-        return Err(ApiError(err));
-    }
+    enforce_live_finance_gate_with_audit(
+        &state,
+        &req.context,
+        "FIN-04",
+        &req.subject_id,
+        "finance.fin04_referral_blocked",
+        &req.receipt_id,
+        json!({ "partner_id": req.context.partner_id, "outbound_referrals": 0 }),
+    )?;
     Ok((
         StatusCode::ACCEPTED,
         Json(json!({
@@ -333,24 +343,16 @@ async fn fin05_partner_handoff(
     Path(id): Path<String>,
     Json(req): Json<ReferralHandoffRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let now = Utc::now();
     finance::reject_financial_credentials(&req.payload)?;
-    let mut guard = state.platform.write().unwrap();
-    if let Err(err) =
-        finance::enforce_live_finance_gate(&guard.registry, &req.context, "FIN-05", now)
-    {
-        guard.record_audit(
-            now,
-            &req.subject_id,
-            "finance.fin05_handoff_blocked",
-            "FINANCE",
-            &id,
-            "BLOCKED_NO_OUTBOUND_REFERRAL",
-            err.to_string(),
-            json!({ "partner_id": req.context.partner_id }),
-        );
-        return Err(ApiError(err));
-    }
+    enforce_live_finance_gate_with_audit(
+        &state,
+        &req.context,
+        "FIN-05",
+        &req.subject_id,
+        "finance.fin05_handoff_blocked",
+        &id,
+        json!({ "partner_id": req.context.partner_id }),
+    )?;
     Ok(Json(
         json!({ "referral_id": id, "status": "PARTNER_HANDOFF_READY" }),
     ))
@@ -361,23 +363,15 @@ async fn fin06_withdraw_referral(
     Path(id): Path<String>,
     Json(req): Json<ReferralWithdrawRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let now = Utc::now();
-    let mut guard = state.platform.write().unwrap();
-    if let Err(err) =
-        finance::enforce_live_finance_gate(&guard.registry, &req.context, "FIN-06", now)
-    {
-        guard.record_audit(
-            now,
-            &req.actor_id,
-            "finance.fin06_withdraw_blocked",
-            "FINANCE",
-            &id,
-            "BLOCKED_NO_OUTBOUND_REFERRAL",
-            err.to_string(),
-            json!({ "reason": req.reason }),
-        );
-        return Err(ApiError(err));
-    }
+    enforce_live_finance_gate_with_audit(
+        &state,
+        &req.context,
+        "FIN-06",
+        &req.actor_id,
+        "finance.fin06_withdraw_blocked",
+        &id,
+        json!({ "reason": req.reason }),
+    )?;
     Ok(Json(
         json!({ "referral_id": id, "status": "WITHDRAWAL_REQUESTED" }),
     ))
@@ -387,26 +381,16 @@ async fn fin07_get_reconciliation(
     State(state): State<AppState>,
     Query(q): Query<FinanceOfferQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    let now = Utc::now();
-    let ctx = FinanceGateContext {
-        region: q.region,
-        channel: q.channel,
-        partner_id: q.partner_id,
-    };
-    let mut guard = state.platform.write().unwrap();
-    if let Err(err) = finance::enforce_live_finance_gate(&guard.registry, &ctx, "FIN-07", now) {
-        guard.record_audit(
-            now,
-            "ops_finance",
-            "finance.fin07_reconciliation_blocked",
-            "FINANCE",
-            &ctx.partner_id,
-            "BLOCKED_NO_OUTBOUND_REFERRAL",
-            err.to_string(),
-            json!({}),
-        );
-        return Err(ApiError(err));
-    }
+    let ctx = finance_gate_context_from_query(&q);
+    enforce_live_finance_gate_with_audit(
+        &state,
+        &ctx,
+        "FIN-07",
+        "ops_finance",
+        "finance.fin07_reconciliation_blocked",
+        &ctx.partner_id,
+        json!({}),
+    )?;
     Ok(Json(json!({ "partner_id": ctx.partner_id, "records": [] })))
 }
 
@@ -414,21 +398,15 @@ async fn fin07_sync_reconciliation(
     State(state): State<AppState>,
     Json(ctx): Json<FinanceGateContext>,
 ) -> Result<Json<Value>, ApiError> {
-    let now = Utc::now();
-    let mut guard = state.platform.write().unwrap();
-    if let Err(err) = finance::enforce_live_finance_gate(&guard.registry, &ctx, "FIN-07", now) {
-        guard.record_audit(
-            now,
-            "ops_finance",
-            "finance.fin07_sync_blocked",
-            "FINANCE",
-            &ctx.partner_id,
-            "BLOCKED_NO_OUTBOUND_REFERRAL",
-            err.to_string(),
-            json!({}),
-        );
-        return Err(ApiError(err));
-    }
+    enforce_live_finance_gate_with_audit(
+        &state,
+        &ctx,
+        "FIN-07",
+        "ops_finance",
+        "finance.fin07_sync_blocked",
+        &ctx.partner_id,
+        json!({}),
+    )?;
     Ok(Json(
         json!({ "partner_id": ctx.partner_id, "synced": true }),
     ))

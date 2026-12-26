@@ -14,14 +14,10 @@ import argparse
 import sys
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
-
-from khetraah_eval.schemas import CorpusManifest, ReviewSignoffManifest
+from khetraah_eval.schemas import CorpusManifest, ReviewSignoffManifest, StrictModel
 
 
-class FieldAudioCalibrationState(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class FieldAudioCalibrationState(StrictModel):
     synthetic_audio_only: bool
     consented_rural_recordings_count: int
     min_required_consented_recordings: int = 150
@@ -32,16 +28,12 @@ class FieldAudioCalibrationState(BaseModel):
     readback_comprehension_verified: bool = False
 
 
-class PartnerGateState(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class PartnerGateState(StrictModel):
     closed: bool = False
     evidence_summary: str
 
 
-class ReleaseGatesConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class ReleaseGatesConfig(StrictModel):
     schema_version: int = 1
     product_stage: str
     g0_reality_check: PartnerGateState
@@ -53,9 +45,7 @@ class ReleaseGatesConfig(BaseModel):
     field_audio_calibration: FieldAudioCalibrationState
 
 
-class GateEvaluationResult(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class GateEvaluationResult(StrictModel):
     g3_can_pass: bool
     g4_can_unlock: bool
     g5_can_unlock: bool
