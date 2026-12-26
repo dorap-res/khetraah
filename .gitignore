@@ -1,5 +1,16 @@
+# Rust
 /target
 **/*.rs.bk
 .env
 .env.local
 *.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.venv/
+dist/
+build/
