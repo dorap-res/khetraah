@@ -57,7 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgis/postgis:16-3.4
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_USER: khetraah_user
           POSTGRES_PASSWORD: khetraah_pass
@@ -74,10 +74,11 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Install pgvector extension in PostgreSQL container
+      - name: Install PostGIS extension in PostgreSQL container
         run: |
-          CID=$(docker ps --filter "ancestor=postgis/postgis:16-3.4" -q | head -n1)
-          docker exec "$CID" bash -c "apt-get update -qq && apt-get install -y -qq postgresql-16-pgvector"
+          CID=$(docker ps --filter "ancestor=pgvector/pgvector:pg16" -q | head -n1)
+          test -n "$CID"
+          docker exec "$CID" bash -c "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends postgresql-16-postgis-3"
 
       - name: Run SQLx migration & invariant integration tests
         env:
