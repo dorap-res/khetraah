@@ -9,10 +9,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   rust:
     runs-on: ubuntu-latest
@@ -51,3 +47,33 @@ jobs:
             ${{ runner.os }}-nextjs-${{ hashFiles('apps/web/package-lock.json') }}-
             ${{ runner.os }}-nextjs-
       - run: npm run build
+
+  db-migrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: khetraah_ci
+          POSTGRES_PASSWORD: khetraah_ci_password
+          POSTGRES_DB: khetraah_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U khetraah_ci -d khetraah_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://khetraah_ci:khetraah_ci_password@127.0.0.1:5432/khetraah_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure psql client is available
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+          fi
+      - name: Apply SQL migrations and run smoke assertions
+        run: make migrate-check
