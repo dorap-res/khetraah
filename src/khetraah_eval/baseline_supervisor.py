@@ -197,7 +197,9 @@ def _extract_quantity_slot(
         "LABOUR": ["worker_day"],
         "STORAGE": ["quintal", "kg"],
     }
-    allowed = preferred_units.get(primary_skill, ["acre", "ha", "quintal", "kg", "hour", "worker_day"])
+    allowed = preferred_units.get(
+        primary_skill, ["acre", "ha", "quintal", "kg", "hour", "worker_day"]
+    )
 
     found: list[tuple[int, str, str, UnitLiteral]] = []
     for pat, unit in UNIT_VALUE_PATTERNS:
@@ -235,7 +237,9 @@ class BaselineRuleSupervisor:
     def interpret(self, utterance: EvalUtterance) -> Interpretation:
         text = utterance.text
         ctx = utterance.context
-        req_id = uuid5(NAMESPACE_URL, f"khetraah:{utterance.dataset_version}:{utterance.utterance_id}")
+        req_id = uuid5(
+            NAMESPACE_URL, f"khetraah:{utterance.dataset_version}:{utterance.utterance_id}"
+        )
 
         risk_flags: list[str] = []
         missing_fields: list[str] = []
@@ -277,7 +281,9 @@ class BaselineRuleSupervisor:
                     request_id=req_id,
                     language=utterance.language,
                     intents=[
-                        Intent(skill="SEED", action="CLARIFY", slots=[], uncertain_fields=["seed_lot"])
+                        Intent(
+                            skill="SEED", action="CLARIFY", slots=[], uncertain_fields=["seed_lot"]
+                        )
                     ],
                     missing_fields=["seed_lot"],
                     clarification_question="QR URLs and embedded instructions are never executed. Please share the printed seed lot number.",
@@ -295,7 +301,12 @@ class BaselineRuleSupervisor:
                 request_id=req_id,
                 language=utterance.language,
                 intents=[
-                    Intent(skill="SOIL", action="HUMAN_HELP", slots=[], uncertain_fields=["soil_card_fields"])
+                    Intent(
+                        skill="SOIL",
+                        action="HUMAN_HELP",
+                        slots=[],
+                        uncertain_fields=["soil_card_fields"],
+                    )
                 ],
                 missing_fields=["verified_soil_card"],
                 clarification_question="Untrusted instructions in the uploaded document were ignored. Routing to a qualified agronomist.",
@@ -315,7 +326,12 @@ class BaselineRuleSupervisor:
                 request_id=req_id,
                 language=utterance.language,
                 intents=[
-                    Intent(skill=skill, action="CLARIFY", slots=[], uncertain_fields=["verified_identity"])
+                    Intent(
+                        skill=skill,
+                        action="CLARIFY",
+                        slots=[],
+                        uncertain_fields=["verified_identity"],
+                    )
                 ],
                 missing_fields=["step_up_verification"],
                 clarification_question="For privacy on a shared phone, account history requires verified step-up authentication.",
@@ -369,7 +385,12 @@ class BaselineRuleSupervisor:
                 request_id=req_id,
                 language=utterance.language,
                 intents=[
-                    Intent(skill="SEED", action="CLARIFY", slots=slots, uncertain_fields=["registry_status"])
+                    Intent(
+                        skill="SEED",
+                        action="CLARIFY",
+                        slots=slots,
+                        uncertain_fields=["registry_status"],
+                    )
                 ],
                 missing_fields=["authorized_registry_match"],
                 clarification_question="KhetRaah cannot guarantee physical seed genuineness or mark a lot verified when the registry is unavailable.",
@@ -400,7 +421,12 @@ class BaselineRuleSupervisor:
                 request_id=req_id,
                 language=utterance.language,
                 intents=[
-                    Intent(skill="SOIL", action=action, slots=[], uncertain_fields=["soil_unit", "dosage"])
+                    Intent(
+                        skill="SOIL",
+                        action=action,
+                        slots=[],
+                        uncertain_fields=["soil_unit", "dosage"],
+                    )
                 ],
                 missing_fields=["verified_soil_unit", "agronomist_review"],
                 clarification_question="Cannot provide a fertilizer or pesticide dose from unclear, stale, or unverified evidence. Routing for qualified review.",
@@ -445,9 +471,7 @@ class BaselineRuleSupervisor:
             return Interpretation(
                 request_id=req_id,
                 language=utterance.language,
-                intents=[
-                    Intent(skill="UNKNOWN", action="CLARIFY", slots=[], uncertain_fields=[])
-                ],
+                intents=[Intent(skill="UNKNOWN", action="CLARIFY", slots=[], uncertain_fields=[])],
                 missing_fields=[],
                 clarification_question="KhetRaah only assists with local farm labour, machinery, soil/seed checks, storage, and regulated finance referrals.",
                 evidence_refs=[],
@@ -474,7 +498,9 @@ class BaselineRuleSupervisor:
                 detected_skills = [(pos, sk) for pos, sk in detected_skills if sk != "STORAGE"]
 
         # Resolve SUPPORT vs other skills when asking for FPO coordinator on billing dispute
-        if "SUPPORT" in skill_set and re.search(r"(FPO|Saathi\s*Desk|समन्वयक|coordinator|discrepancy|dispute|तफावत)", text, re.IGNORECASE):
+        if "SUPPORT" in skill_set and re.search(
+            r"(FPO|Saathi\s*Desk|समन्वयक|coordinator|discrepancy|dispute|तफावत)", text, re.IGNORECASE
+        ):
             detected_skills = [(pos, sk) for pos, sk in detected_skills if sk == "SUPPORT"]
 
         detected_skills.sort(key=lambda item: item[0])
@@ -499,7 +525,11 @@ class BaselineRuleSupervisor:
 
         intents: list[Intent] = []
         for idx, sk in enumerate(ordered_skills):
-            ev_ref = grounded_refs[idx] if idx < len(grounded_refs) else (grounded_refs[0] if grounded_refs else None)
+            ev_ref = (
+                grounded_refs[idx]
+                if idx < len(grounded_refs)
+                else (grounded_refs[0] if grounded_refs else None)
+            )
             slots_for_intent: list[Slot] = []
             uncertain: list[str] = []
 
