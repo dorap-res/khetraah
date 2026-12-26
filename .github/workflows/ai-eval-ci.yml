@@ -37,6 +37,9 @@ jobs:
       - name: Lint with ruff
         run: ruff check src tests
 
+      - name: Format check with ruff
+        run: ruff format --check src tests
+
       - name: Run unit, schema, corpus integrity, audio & release-gate tests
         run: pytest -v
 
