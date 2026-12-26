@@ -24,10 +24,10 @@
 <footer class="foot">KhetRaah · Harvest Ledger design system · Local interactive prototype only. Proposed branding pending clearance.</footer>
 <div role="status" class="toast" id="toast"></div>
 <script>
-let role='farmer',screen='home',offline=false,lang='English',scenario='initial',machinery='CONFIRMED',labour='CONFIRMED',soil='NEEDS_CORRECTION',seed='SOURCE_UNAVAILABLE',warehouse='INQUIRY',receipt=false,referral='NOT_SUBMITTED';
+let role='farmer',screen='home',offline=false,lang='English',scenario='drafts',machinery='DRAFT',labour='DRAFT',soil='NEEDS_CORRECTION',seed='SOURCE_UNAVAILABLE',warehouse='INQUIRY',receipt=false,referral='NOT_SUBMITTED';
 let consent=false,quoteChoice='B',cleanupChoice='',referralWithdrawn=false,soilPlot='East field',soilReadback=false,seedReadback=false,intakeReadback=false,workAckConsent=false,settlementConsent=false;
 let draft='',helpDraft='',note='',support=[],outbox=[],nextDraftId=1,selectedJob='machine';
-let sampleActual=0,events=['Farmer reviewed the original plan','Provider A accepted the machine slot','Crew accepted Saturday work']; // local fictional scenario
+let sampleActual=0,events=['Farmer created 3 draft tasks (0 orders created; forecast ₹4,640)']; // local fictional scenario
 const $=id=>document.getElementById(id);
 const safe=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'₹'+n.toLocaleString('en-IN');
@@ -35,6 +35,7 @@ const navFarmer=[['home','⌂','My farm'],['plan','▤','Work plan'],['voice','�
 const navProvider=[['inbox','▤','Work inbox'],['calendar','▦','Asset & crew calendar'],['intake','▥','Warehouse intake'],['records','▧','Job records']];
 const navOps=[['queue','!','Exception queue'],['review','▧','Evidence review'],['verification','✓','Provider checks'],['audit','▤','Work record audit']];
 const pretty={
+ DRAFT:'Draft · not ordered',
  CONFIRMED:'Confirmed by provider',
  CANCELLED:'Cancelled · breakdown',
  AWAITING_PROVIDER:'Awaiting provider',
@@ -45,6 +46,7 @@ const pretty={
  REVIEW_PENDING:'Review pending',
  APPROVED:'Reviewed by adviser',
  SOURCE_UNAVAILABLE:'Source unavailable',
+ MISMATCH:'Variety / lot mismatch (SEED-04)',
  MANUAL_PENDING:'Manual review pending',
  INQUIRY:'Capacity not confirmed',
  INTAKE_REQUESTED:'Awaiting warehouse',
@@ -54,8 +56,10 @@ const pretty={
  REFERRAL_DRAFT:'Referral draft (not sent)'
 };
 const statusSeverity={
+ DRAFT:'warn',
  NEEDS_CORRECTION:'warn',
  SOURCE_UNAVAILABLE:'warn',
+ MISMATCH:'error',
  MANUAL_PENDING:'warn',
  REVIEW_PENDING:'warn',
  CANCELLED:'warn',
@@ -82,10 +86,10 @@ function goto(s){screen=s;clearConfirmFlags();render()}
 function setRole(r){role=r;screen=r==='farmer'?'home':r==='provider'?'inbox':'queue';clearConfirmFlags();render()}
 function event(s){events.unshift(s)}
 function reset(){
- scenario='initial';machinery='CONFIRMED';labour='CONFIRMED';soil='NEEDS_CORRECTION';seed='SOURCE_UNAVAILABLE';warehouse='INQUIRY';receipt=false;referral='NOT_SUBMITTED';
+ scenario='drafts';machinery='DRAFT';labour='DRAFT';soil='NEEDS_CORRECTION';seed='SOURCE_UNAVAILABLE';warehouse='INQUIRY';receipt=false;referral='NOT_SUBMITTED';
  clearConfirmFlags();quoteChoice='B';cleanupChoice='';referralWithdrawn=false;soilPlot='East field';
  draft='';helpDraft='';note='';sampleActual=0;support=[];outbox=[];nextDraftId=1;
- events=['Farmer reviewed the original plan','Provider A accepted the machine slot','Crew accepted Saturday work'];
+ events=['Farmer created 3 draft tasks (0 orders created; forecast ₹4,640)'];
  render();msg('Sample scenario reset');
 }
 function queueDraft(actionType,label,summary,targetScreen,payload={}){
@@ -108,7 +112,10 @@ function retryDraft(id){
  let item=outbox.find(d=>d.id===id);
  if(!item)return;
  let ok=false;
- if(item.actionType==='confirmReplacement'){
+ if(item.actionType==='confirmSampleOrders'){
+  if(scenario==='drafts'){ok=confirmSampleOrders(true)}
+  else msg('Sample orders already confirmed');
+ }else if(item.actionType==='confirmReplacement'){
   if(scenario==='breakdown'&&quoteChoice==='B'&&item.payload.cleanupChoice){
    cleanupChoice=item.payload.cleanupChoice;
    consent=true;
@@ -124,7 +131,7 @@ function retryDraft(id){
   if(soil==='NEEDS_CORRECTION'&&item.payload.plot==='East field'){soilPlot='East field';soilReadback=true;ok=confirmSoil(true)}
   else msg('Soil evidence state changed — review card');
  }else if(item.actionType==='seedReview'){
-  if(seed==='SOURCE_UNAVAILABLE'){seedReadback=true;ok=seedReview(true)}
+  if(seed==='SOURCE_UNAVAILABLE'||seed==='MISMATCH'){seedReadback=true;ok=seedReview(true)}
   else msg('Seed review already queued');
  }else if(item.actionType==='intakeRequest'){
   if(warehouse==='INQUIRY'){intakeReadback=true;ok=intakeRequest(true)}
@@ -148,9 +155,24 @@ function renderOutboxBanner(){
  if(!outbox.length)return '';
  return '<div class="outbox-banner" id="farmer-outbox"><div class="split"><strong>Local draft queue ('+outbox.length+')</strong>'+tag('Draft not sent','warn')+'</div><div class="tiny" style="color:var(--amber);margin-top:3px">'+(offline?'Saved on this device only. No server mutations executed while offline.':'Connection restored. Review and retry unsent drafts below.')+'</div>'+outbox.map(d=>'<div class="outbox-item"><div class="card-top"><strong class="small" style="color:var(--ink)">'+safe(d.label)+'</strong>'+tag('Draft not sent','warn')+'</div><div class="tiny">'+safe(d.summary)+'</div><div class="outbox-actions">'+button(offline?'Offline · cannot send':'Retry send','retryDraft('+d.id+')','primary',offline)+button('Discard','discardDraft('+d.id+')','secondary')+'</div></div>').join('')+'</div>';
 }
+function confirmSampleOrders(fromRetry=false){
+ if(scenario!=='drafts')return false;
+ if(offline){
+  if(role==='farmer'){
+   queueDraft('confirmSampleOrders','Confirm sample orders (₹4,640)','Machine (Provider A) + Labour (Crew A) drafts · not sent while offline.','plan');
+  }else{
+   msg('Offline: not submitted. Reconnect to confirm sample orders.');
+  }
+  return false;
+ }
+ scenario='initial';machinery='CONFIRMED';labour='CONFIRMED';
+ event('Farmer confirmed machine and labour drafts; Provider A and Crew A accepted (committed ₹4,640)');
+ render();msg('Sample orders confirmed · ₹4,640 committed');
+ return true;
+}
 function breakMachine(){
  if(offline){msg('Offline: breakdown simulation blocked until online');return}
- if(machinery!=='CONFIRMED'||scenario!=='initial'){msg('Breakdown is available on original confirmed job');return}
+ if(machinery!=='CONFIRMED'||scenario!=='initial'){msg(scenario==='drafts'?'Confirm sample orders first before simulating a breakdown':'Breakdown is available on original confirmed job');return}
  scenario='breakdown';machinery='CANCELLED';
  event('Provider A reported mechanical failure; machine cancelled; labour at risk');
  render();msg('Sample event recorded · review replacement');
@@ -174,7 +196,7 @@ function acceptMachine(){
  if(offline){msg('Offline: provider acceptance blocked until online');return}
  if(machinery!=='AWAITING_PROVIDER')return;
  machinery='CONFIRMED';scenario='replacement_accepted';
- event('Provider B accepted Friday 1–3 pm (Q-REV-2026-12-26-B2)');
+ event('Provider B accepted Fri, 1 Jan 2027, 1:00-3:00 pm IST (Q-REV-2026-12-26-B2)');
  render();msg('Sample provider acceptance recorded');
 }
 function submitMachineWork(){
@@ -232,10 +254,10 @@ function reviewSoil(){
  render();msg('Sample review outcome recorded');
 }
 function seedReview(fromRetry=false){
- if(seed!=='SOURCE_UNAVAILABLE')return false;
+ if(seed!=='SOURCE_UNAVAILABLE'&&seed!=='MISMATCH')return false;
  if(!seedReadback){msg('Confirm seed label readback before requesting manual verification');return false}
  if(offline){
-  queueDraft('seedReview','Manual seed-lot verification','Pusa Basmati 1121 · Lot SB-4421 · not sent while offline.','seed');
+  queueDraft('seedReview','Manual seed-lot verification','Lot SB-4421 (Rabi wheat plot) · not sent while offline.','seed');
   return false;
  }
  seed='MANUAL_PENDING';
@@ -243,6 +265,13 @@ function seedReview(fromRetry=false){
  clearConfirmFlags();
  render();msg('Sample manual review queued');
  return true;
+}
+function toggleSeedMismatch(){
+ if(offline){msg('Offline: seed mismatch preview toggle blocked until online');return}
+ seed=seed==='MISMATCH'?'SOURCE_UNAVAILABLE':'MISMATCH';
+ event(seed==='MISMATCH'?'Previewed SEED-04 variety/lot mismatch warning':'Returned seed check to SOURCE_UNAVAILABLE');
+ clearConfirmFlags();
+ render();
 }
 function intakeRequest(fromRetry=false){
  if(warehouse!=='INQUIRY')return false;
@@ -319,34 +348,42 @@ function saveVoiceDraft(){
  }else goto('intake-draft');
 }
 function cost(){
- let fc=scenario==='initial'?4640:4940;
- let committed=(['CONFIRMED','WORK_SUBMITTED','WORK_ACKNOWLEDGED','COMPLETED'].includes(machinery)?(scenario==='replacement_accepted'?2700:2400):0)+2240;
+ let fc=(scenario==='drafts'||scenario==='initial')?4640:4940;
+ let committed=(['CONFIRMED','WORK_SUBMITTED','WORK_ACKNOWLEDGED','COMPLETED'].includes(machinery)?(scenario==='replacement_accepted'?2700:2400):0)+(labour==='CONFIRMED'||labour==='COMPLETED'?2240:0);
  return{forecast:fc,committed,actual:sampleActual};
 }
 function appnav(){return '<nav class="appnav">'+[['home','⌂','Home'],['plan','▤','My work'],['voice','●','Speak'],['help','?','Help']].map(a=>'<button class="'+(screen===a[0]?'active':'')+'" onclick="goto(\''+a[0]+'\')"><b>'+a[1]+'</b>'+a[2]+'</button>').join('')+'</nav>'}
-function phone(body){return '<div class="phonewrap"><div class="phone"><div class="apphead"><div class="brand"><div class="mark"><span>K</span></div><div><strong>KhetRaah</strong><div class="tiny">Khed area · sample</div></div></div><button aria-label="Help and profile" class="secondary" onclick="goto(\'help\')">?</button></div><div class="plot"><span>East field · 2 acres</span><span class="small">Rabi · Wheat</span></div>'+(offline?'<div class="offline" id="offline-banner">Offline · mutations paused · farmer actions save locally as Draft not sent</div>':'')+renderOutboxBanner()+'<div class="screen">'+body+'</div>'+appnav()+'</div></div>'}
+function phone(body){return '<div class="phonewrap"><div class="phone"><div class="apphead"><div class="brand"><div class="mark"><span>K</span></div><div><strong>KhetRaah</strong><div class="tiny">Khed area · sample</div></div></div><button aria-label="Help and profile" class="secondary" onclick="goto(\'help\')">?</button></div><div class="plot"><span>East field · 2 acres (~0.81 ha)</span><span class="small">Rabi · Wheat</span></div>'+(offline?'<div class="offline" id="offline-banner">Offline · mutations paused · farmer actions save locally as Draft not sent</div>':'')+renderOutboxBanner()+'<div class="screen">'+body+'</div>'+appnav()+'</div></div>'}
 function title(t,p){return '<div class="section-title"><h2>'+t+'</h2><p>'+p+'</p></div>'}
-function costHero(){let c=cost();return '<div class="hero"><div class="small">WORK PLAN · 2 ACRES</div><h2>'+money(c.forecast)+' <span style="font-size:14px;font-weight:550;color:#d1e7d4">estimated</span></h2><div class="hero-row"><div class="hero-metric"><small>Committed</small><strong>'+money(c.committed)+'</strong></div><div class="hero-metric"><small>Actual paid</small><strong id="hero-actual-paid">'+money(c.actual)+'</strong></div><div class="hero-metric"><small>Budget</small><strong>₹5,000</strong></div></div><div class="budget" aria-label="Estimated spend versus budget"><span style="width:'+Math.min(100,c.forecast/5000*100)+'%"></span></div><p class="tiny" style="color:#d1e7d4;margin-top:7px">Estimate, not amount due · '+money(Math.max(0,5000-c.forecast))+' remaining estimate</p></div>'}
+function costHero(){let c=cost();return '<div class="hero"><div class="small">WORK PLAN · 2 ACRES (~0.81 ha)</div><h2>'+money(c.forecast)+' <span style="font-size:14px;font-weight:550;color:#d1e7d4">estimated</span></h2><div class="hero-row"><div class="hero-metric"><small>Committed</small><strong>'+money(c.committed)+'</strong></div><div class="hero-metric"><small>Actual paid</small><strong id="hero-actual-paid">'+money(c.actual)+'</strong></div><div class="hero-metric"><small>Budget</small><strong>₹5,000</strong></div></div><div class="budget" aria-label="Estimated spend versus budget"><span style="width:'+Math.min(100,c.forecast/5000*100)+'%"></span></div><p class="tiny" style="color:#d1e7d4;margin-top:7px">Estimate, not amount due · '+money(Math.max(0,5000-c.forecast))+' remaining estimate</p></div>'}
 function task(icon,name,code,time,detail,action,target,risk=false){return '<div class="task"><div class="taskdot '+(risk?'risk':'')+'">'+icon+'</div><div class="card"><div class="card-top"><h3>'+name+'</h3>'+statusTag(code)+'</div><strong class="small" style="color:var(--ink)">'+time+'</strong><p>'+detail+'</p>'+button(action,"goto('"+target+"')",'link')+'</div></div>'}
 function taskList(){
- let mtime=scenario==='initial'?'Fri, 9:00–11:00 am':'Fri, 1:00–3:00 pm (proposed / revised)';
- let mDetail=scenario==='breakdown'?'Provider A cancelled · review replacement.':scenario==='replacement_requested'?'Awaiting Provider B response.':machinery==='WORK_SUBMITTED'?'Provider B submitted work · farmer acknowledgement required.':machinery==='WORK_ACKNOWLEDGED'?'Work acknowledged · confirm settlement separately to record payment.':machinery==='COMPLETED'?'Work acknowledged and settlement confirmed (sample).':'Machine + operator · Rotavator';
+ let isA=scenario==='drafts'||scenario==='initial';
+ let mtime=isA?'Fri, 1 Jan 2027, 9:00-11:00 am IST':'Fri, 1 Jan 2027, 1:00-3:00 pm IST'+(scenario==='replacement_accepted'?'':' (proposed / revised)');
+ let mDetail=scenario==='drafts'?'Draft quote · 0 orders created · Rotavator + operator':scenario==='breakdown'?'Provider A cancelled · review replacement.':scenario==='replacement_requested'?'Awaiting Provider B response.':machinery==='WORK_SUBMITTED'?'Provider B submitted work · farmer acknowledgement required.':machinery==='WORK_ACKNOWLEDGED'?'Work acknowledged · confirm settlement separately to record payment.':machinery==='COMPLETED'?'Work acknowledged and settlement confirmed (sample).':'Machine + operator · Rotavator';
  let mAction=scenario==='breakdown'?'Review replacement':machinery==='WORK_SUBMITTED'?'Acknowledge completed work':machinery==='WORK_ACKNOWLEDGED'?'Confirm settlement':'View machine';
  return '<div class="section"><h3>Farm work timeline</h3><span class="tiny">3 tasks</span></div>'
   +task('⚙','Prepare field',machinery,mtime,mDetail,mAction,'machine',statusSeverity[machinery]==='warn')
-  +task('♟','Manual cleanup',labour,'Sat, 8:00 am–4:00 pm',scenario==='breakdown'||scenario==='replacement_requested'?'At risk · depends on field preparation.':'4 workers · after machine work','View labour','labour',scenario==='breakdown'||scenario==='replacement_requested')
+  +task('♟','Manual cleanup',labour,'Sat, 2 Jan 2027, 8:00 am-4:00 pm IST',scenario==='drafts'?'Draft quote · 4 workers · after machine work':scenario==='breakdown'||scenario==='replacement_requested'?'At risk · depends on field preparation.':'4 workers · after machine work','View labour','labour',scenario==='breakdown'||scenario==='replacement_requested')
   +task('▧','Review soil card',soil,'Before input purchase',soil==='APPROVED'?'Sample interpretation reviewed. No dose supplied.':'Check phosphorus unit and plot before review.','View evidence','soil',statusSeverity[soil]==='warn');
 }
 const services=[['labour','♟','Farm labour','Crew and wages'],['machine','⚙','Machine rental','Slots and rates'],['soil','▧','Soil card','Review report'],['seed','◇','Seed check','Trace lot record'],['warehouse','▥','Storage & finance','Intake, receipt, partner']];
 function home(){
  let greet=lang==='Marathi'?'नमस्कार':lang==='Hindi'?'नमस्ते':'Namaste';
- let banner=scenario==='breakdown'?'<div class="alert"><strong>Machine provider cancelled</strong><p>Saturday cleanup may be affected. Review an alternative before changing any booking.</p>'+button('Review replacement',"goto('machine')",'primary full')+'</div>'
+ let isA=scenario==='drafts'||scenario==='initial';
+ let banner=scenario==='breakdown'?'<div class="alert"><strong>Machine provider cancelled</strong><p>Sat, 2 Jan 2027 cleanup may be affected. Review an alternative before changing any booking.</p>'+button('Review replacement',"goto('machine')",'primary full')+'</div>'
   :scenario==='replacement_requested'?'<div class="alert"><strong>Waiting for Provider B</strong><p>Your labour booking is still confirmed but at risk.</p></div>'
   :machinery==='WORK_SUBMITTED'?'<div class="alert"><strong>Provider B submitted work completion</strong><p>Review and acknowledge completed field preparation before settlement.</p>'+button('Acknowledge completed work',"goto('machine')",'primary full')+'</div>'
   :machinery==='WORK_ACKNOWLEDGED'?'<div class="alert"><strong>Settlement confirmation pending</strong><p>Work is acknowledged. Actual paid stays ₹0 until settlement is confirmed separately.</p>'+button('Review & confirm settlement',"goto('machine')",'primary full')+'</div>':'';
- return title(greet+', Farmer A','Your next farm actions, in one place.')+banner+costHero()+'<button class="voicebar" onclick="goto(\'voice\')"><span class="mic">●</span> Speak or type a request</button><div class="section"><h3>Next action</h3><button class="link" onclick="goto(\'plan\')">View full plan</button></div><div class="card"><div class="card-top"><h3>'+(scenario==='breakdown'?'Review alternative machine':'Prepare field')+'</h3>'+statusTag(machinery)+'</div><p class="small">'+(scenario==='breakdown'?'Alternative B: +₹300 estimated.':machinery==='WORK_SUBMITTED'?'Provider B submitted 2.0 hrs · awaiting your acknowledgement.':machinery==='WORK_ACKNOWLEDGED'?'Work acknowledged · confirm settlement separately.':'Rotavator with operator · '+(scenario==='initial'?'Friday morning':'Friday afternoon'))+'</p>'+button('Open work detail',"goto('machine')",'link')+'</div><div class="section"><h3>Farm services</h3></div><div class="grid2">'+services.map(s=>'<button class="service" onclick="goto(\''+s[0]+'\')"><i>'+s[1]+'</i><span>'+s[2]+'<small>'+s[3]+'</small></span></button>').join('')+'</div>';
+ return title(greet+', Farmer A','Your next farm actions, in one place.')+banner+costHero()+'<button class="voicebar" onclick="goto(\'voice\')"><span class="mic">●</span> Speak or type a request</button><div class="section"><h3>Next action</h3><button class="link" onclick="goto(\'plan\')">View full plan</button></div><div class="card"><div class="card-top"><h3>'+(scenario==='breakdown'?'Review alternative machine':'Prepare field')+'</h3>'+statusTag(machinery)+'</div><p class="small">'+(scenario==='breakdown'?'Alternative B: +₹300 estimated · Fri, 1 Jan 2027, 1:00-3:00 pm IST.':machinery==='WORK_SUBMITTED'?'Provider B submitted 2.0 hrs · awaiting your acknowledgement.':machinery==='WORK_ACKNOWLEDGED'?'Work acknowledged · confirm settlement separately.':'Rotavator with operator · '+(isA?'Fri, 1 Jan 2027, 9:00-11:00 am IST':'Fri, 1 Jan 2027, 1:00-3:00 pm IST'))+'</p>'+button('Open work detail',"goto('machine')",'link')+'</div><div class="section"><h3>Farm services</h3></div><div class="grid2">'+services.map(s=>'<button class="service" onclick="goto(\''+s[0]+'\')"><i>'+s[1]+'</i><span>'+s[2]+'<small>'+s[3]+'</small></span></button>').join('')+'</div>';
 }
-function plan(){return title('My work plan','East field · 2 acres · sample Rabi season')+costHero()+((scenario==='breakdown'||scenario==='replacement_requested')?'<div class="alert"><strong>One linked task at risk</strong><p>Cleanup remains confirmed. Machine prerequisite must finish before it starts.</p></div>':'')+taskList()+button('Add another task',"goto('voice')",'secondary full')}
+function plan(){
+ let draftAction=scenario==='drafts'?'<div class="quiet">Draft tasks validated · 0 orders created · ₹4,640 forecast. Review quotes and confirm sample orders to commit work.</div>'
+  +(offline?'<div class="draft-inline"><div class="card-top"><strong>Offline draft mode</strong>'+tag('Draft not sent','warn')+'</div><p>Order confirmation cannot be sent while offline. Saving creates a local draft you can retry after reconnecting.</p></div>':'')
+  +renderInlineDraft('confirmSampleOrders')
+  +button(offline?'Save offline draft — Confirm sample orders':'Confirm sample orders','confirmSampleOrders()','primary full'):'';
+ return title('My work plan','East field · 2 acres (~0.81 ha) · sample Rabi season')+costHero()+draftAction+((scenario==='breakdown'||scenario==='replacement_requested')?'<div class="alert"><strong>One linked task at risk</strong><p>Cleanup remains confirmed. Machine prerequisite must finish before it starts.</p></div>':'')+taskList()+button('Add another task',"goto('voice')",'secondary full');
+}
 function machine(){
  if(screen==='replacement'){
   let canSubmit=consent&&!!cleanupChoice;
@@ -355,8 +392,8 @@ function machine(){
    +tag('Awaiting your decision','warn')
    +row('Actor role','Farmer · Account owner (Farmer A)')
    +row('Quote revision','Q-REV-2026-12-26-B2 (replaces Q-REV-A1)')
-   +row('Quote expires','Fri, 26 Dec 2026 · 12:00 pm IST')
-   +row('Date & window','Fri · 1:00–3:00 pm IST')
+   +row('Offer expires','Thu, 31 Dec 2026, 6:30 pm IST (Asia/Kolkata)')
+   +row('Date & window','Fri, 1 Jan 2027, 1:00-3:00 pm IST')
    +row('2 hours × ₹1,175','₹2,350')
    +row('Transport','₹300')
    +row('Service fee','₹50')
@@ -365,23 +402,23 @@ function machine(){
    +row('New plan forecast','₹4,940')
    +'<div class="quiet">Price estimate and slot are illustrative. Confirming requests Provider B; final acceptance and settlement are separate steps.</div>'
    +'</div>'
-   +'<div class="card"><h4>Impacted cleanup task choice (required)</h4><p class="small">Saturday manual cleanup (Crew A · Sat 8:00 am–4:00 pm) depends on Friday field preparation.</p>'
+   +'<div class="card"><h4>Impacted cleanup task choice (required)</h4><p class="small">Sat, 2 Jan 2027 manual cleanup (Crew A · 8:00 am-4:00 pm IST) depends on Friday field preparation.</p>'
    +'<div class="radio-group">'
-   +'<label class="radio-opt"><input type="radio" name="cleanup-choice" value="keep" '+(cleanupChoice==='keep'?'checked':'')+' onchange="cleanupChoice=this.value;render()"><span><strong>Keep Saturday cleanup confirmed</strong><br><span class="tiny">Retain Sat 8:00 am–4:00 pm crew assuming Fri 1–3 pm finishes on time.</span></span></label>'
+   +'<label class="radio-opt"><input type="radio" name="cleanup-choice" value="keep" '+(cleanupChoice==='keep'?'checked':'')+' onchange="cleanupChoice=this.value;render()"><span><strong>Keep Saturday cleanup confirmed</strong><br><span class="tiny">Retain Sat, 2 Jan 2027, 8:00 am-4:00 pm IST crew assuming Fri 1:00-3:00 pm finishes on time.</span></span></label>'
    +'<label class="radio-opt"><input type="radio" name="cleanup-choice" value="reschedule" '+(cleanupChoice==='reschedule'?'checked':'')+' onchange="cleanupChoice=this.value;render()"><span><strong>Flag Saturday cleanup for coordinator reschedule review</strong><br><span class="tiny">Keep booking intact while Saathi Desk checks backup crew times.</span></span></label>'
    +'</div></div>'
-   +'<label class="check"><input type="checkbox" id="replacement-consent-box" onchange="consent=this.checked;render()" '+(consent?'checked':'')+'> As Farmer (Account owner), I reviewed revision Q-REV-2026-12-26-B2 (₹2,700 estimated, expires Fri 12:00 pm IST) and my impacted cleanup task choice.</label>'
+   +'<label class="check"><input type="checkbox" id="replacement-consent-box" onchange="consent=this.checked;render()" '+(consent?'checked':'')+'> As Farmer (Account owner), I reviewed revision Q-REV-2026-12-26-B2 (₹2,700 estimated, expires Thu, 31 Dec 2026, 6:30 pm IST) and my impacted cleanup task choice.</label>'
    +(offline?'<div class="draft-inline"><div class="card-top"><strong>Offline draft mode</strong>'+tag('Draft not sent','warn')+'</div><p>Cannot send replacement request while offline. Saving creates a local draft you can retry after reconnecting.</p></div>':'')
    +renderInlineDraft('confirmReplacement')
    +'<button id="confirm-replacement" class="primary full" onclick="confirmReplacement()" '+(!canSubmit?'disabled':'')+'>'+(offline?'Save offline draft — Request Provider B':'Request Provider B')+'</button>'
    +'<div class="stack">'+button('Back to alternatives',"goto('machine')",'secondary full')+button('Ask coordinator for help',"goto('help')",'secondary full')+'</div>';
  }
- let m=machinery;
- if(scenario==='breakdown'){return title('Machine replacement','Provider A reported a breakdown.')+'<div class="alert"><strong>Manual cleanup at risk</strong><p>Original Friday slot cancelled. Saturday labour stays booked.</p></div><div class="card"><div class="card-top"><h3>Provider B · Sample CHC</h3>'+tag('Fits Friday window')+'</div><p class="small">Provider-confirmation required · Fri 1–3 pm · Rev Q-REV-2026-12-26-B2</p>'+row('Old estimate','₹2,400')+row('New estimate','₹2,700')+row('Price change','+₹300')+row('Plan forecast','₹4,940')+'<div class="quiet">Fits the stated Friday 4 pm latest finish, subject to provider acceptance.</div>'+button('Review revised quote',"goto('replacement')")+'</div><div class="card"><div class="card-top"><h3>Provider C · Sample CHC</h3>'+tag('Not feasible','warn')+'</div><p class="small">Saturday 10 am · conflicts with the stated deadline and cleanup task.</p><div class="quiet">No order will be sent to this provider.</div></div><div class="stack">'+button('Back to work plan',"goto('plan')",'secondary full')+button('Ask coordinator for help',"goto('help')",'secondary full')+'</div>'}
+ let m=machinery,isA=scenario==='drafts'||scenario==='initial';
+ if(scenario==='breakdown'){return title('Machine replacement','Provider A reported a breakdown.')+'<div class="alert"><strong>Manual cleanup at risk</strong><p>Original Fri, 1 Jan 2027, 9:00-11:00 am IST slot cancelled. Sat, 2 Jan 2027 labour stays booked.</p></div><div class="card"><div class="card-top"><h3>Provider B · Sample CHC</h3>'+tag('Fits Friday window')+'</div><p class="small">Provider-confirmation required · Fri, 1 Jan 2027, 1:00-3:00 pm IST · Rev Q-REV-2026-12-26-B2</p><p class="tiny" style="margin:4px 0 8px">Offer expires: Thu, 31 Dec 2026, 6:30 pm IST (Asia/Kolkata)</p>'+row('Old estimate','₹2,400')+row('New estimate','₹2,700')+row('Price change','+₹300')+row('Plan forecast','₹4,940')+'<div class="quiet">Fits the stated Fri, 1 Jan 2027, 4:00 pm IST latest finish, subject to provider acceptance.</div>'+button('Review revised quote',"goto('replacement')")+'</div><div class="card"><div class="card-top"><h3>Provider C · Sample CHC</h3>'+tag('Not feasible','warn')+'</div><p class="small">Sat, 2 Jan 2027, 10:00 am-12:00 pm IST · conflicts with the stated deadline and cleanup task.</p><div class="quiet">No order will be sent to this provider.</div></div><div class="stack">'+button('Back to work plan',"goto('plan')",'secondary full')+button('Ask coordinator for help',"goto('help')",'secondary full')+'</div>'}
  let workAckBlock='';
  if(m==='WORK_SUBMITTED'){
-  workAckBlock='<div class="card"><h3>Step 2 · Farmer work acknowledgement</h3><p class="small">Provider B reported field preparation complete (2.0 hrs metered on East field · 2 acres). Confirming work does not settle payment yet.</p>'
-   +row('Provider report','2.0 hrs metered · Fri 1:00–3:00 pm')
+  workAckBlock='<div class="card"><h3>Step 2 · Farmer work acknowledgement</h3><p class="small">Provider B reported field preparation complete (2.0 hrs metered on East field · 2 acres (~0.81 ha)). Confirming work does not settle payment yet.</p>'
+   +row('Provider report','2.0 hrs metered · Fri, 1 Jan 2027, 1:00-3:00 pm IST')
    +row('Actual paid so far',money(sampleActual)+' (settlement separate)')
    +'<label class="check"><input type="checkbox" id="work-ack-box" onchange="workAckConsent=this.checked;render()" '+(workAckConsent?'checked':'')+'> I acknowledge Provider B completed the 2.0-hour rotavator work on East field.</label>'
    +(offline?'<div class="draft-inline"><div class="card-top"><strong>Offline draft mode</strong>'+tag('Draft not sent','warn')+'</div><p>Work acknowledgement cannot be sent while offline.</p></div>':'')
@@ -398,16 +435,19 @@ function machine(){
    +renderInlineDraft('confirmSettlement')
    +'<button id="confirm-settlement-btn" class="primary full" onclick="confirmSettlement()" '+(!settlementConsent?'disabled':'')+'>'+(offline?'Save offline draft — Confirm settlement':'Confirm settlement ('+money(amt)+')')+'</button></div>';
  }
- return title('Prepare field','Rotavator + operator · 2 acres')
-  +'<div class="card"><div class="card-top"><h3>'+(scenario==='initial'?'Provider A':'Provider B')+' · Sample CHC</h3>'+statusTag(m)+'</div>'
-  +row('Work window',scenario==='initial'?'Fri 9–11 am':'Fri 1–3 pm')
-  +row('Estimated hours','2 hours')
-  +row('Estimated total',scenario==='initial'?'₹2,400':'₹2,700')
+ let acceptedOrDone=['CONFIRMED','WORK_SUBMITTED','WORK_ACKNOWLEDGED','COMPLETED'].includes(m);
+ return title('Prepare field','Rotavator + operator · 2 acres (~0.81 ha)')
+  +'<div class="card"><div class="card-top"><h3>'+(isA?'Provider A':'Provider B')+' · Sample CHC</h3>'+statusTag(m)+'</div>'
+  +row('Work window',isA?'Fri, 1 Jan 2027, 9:00-11:00 am IST':'Fri, 1 Jan 2027, 1:00-3:00 pm IST')
+  +row(isA?'2 hours × ₹1,025':'2 hours × ₹1,175',isA?'₹2,050':'₹2,350')
+  +row('Transport','₹300')
+  +row('Service fee','₹50')
+  +row('Estimated total',isA?'₹2,400':'₹2,700')
   +row('Actual paid',money(sampleActual))
   +'<div class="quiet">Illustrative terms; work acknowledgement and settlement confirmation are tracked separately. No live booking.</div>'
   +'<div class="statussteps">'
-  +'<div class="step done"><span></span><div><strong>1. Quote reviewed</strong><small>Farmer selected sample terms</small></div></div>'
-  +'<div class="step '+(m==='AWAITING_PROVIDER'?'current':'done')+'"><span></span><div><strong>2. Provider acceptance</strong><small>'+(m==='AWAITING_PROVIDER'?'Awaiting Provider B':'Provider confirmed slot')+'</small></div></div>'
+  +'<div class="step '+(m==='DRAFT'?'current':'done')+'"><span></span><div><strong>1. Quote reviewed</strong><small>'+(m==='DRAFT'?'Draft quote awaiting farmer confirmation':'Farmer selected sample terms')+'</small></div></div>'
+  +'<div class="step '+(m==='AWAITING_PROVIDER'?'current':acceptedOrDone?'done':'')+'"><span></span><div><strong>2. Provider acceptance</strong><small>'+(m==='DRAFT'?'Confirm sample orders to request provider':m==='AWAITING_PROVIDER'?'Awaiting Provider B':'Provider confirmed slot')+'</small></div></div>'
   +'<div class="step '+(m==='WORK_SUBMITTED'||m==='WORK_ACKNOWLEDGED'||m==='COMPLETED'?'done':m==='CONFIRMED'?'current':'')+'"><span></span><div><strong>3. Provider work submission</strong><small>'+(m==='WORK_SUBMITTED'||m==='WORK_ACKNOWLEDGED'||m==='COMPLETED'?'Provider submitted 2.0 hrs metered':'Pending field work completion')+'</small></div></div>'
   +'<div class="step '+(m==='WORK_ACKNOWLEDGED'||m==='COMPLETED'?'done':m==='WORK_SUBMITTED'?'current':'')+'"><span></span><div><strong>4. Farmer work acknowledgement</strong><small>'+(m==='WORK_ACKNOWLEDGED'||m==='COMPLETED'?'Farmer acknowledged completed work':'Required before settlement')+'</small></div></div>'
   +'<div class="step '+(m==='COMPLETED'?'done':m==='WORK_ACKNOWLEDGED'?'current':'')+'"><span></span><div><strong>5. Settlement confirmed</strong><small>'+(m==='COMPLETED'?'Actual paid: '+money(sampleActual):'Actual paid stays ₹0 until confirmed')+'</small></div></div>'
@@ -415,7 +455,7 @@ function machine(){
   +workAckBlock
   +'<div class="stack">'+button('Back to work plan',"goto('plan')",'secondary full')+button('Contact support',"goto('help')",'secondary full')+'</div>';
 }
-function labourScreen(){return title('Manual cleanup','Saturday · dependent on field preparation')+((scenario==='breakdown'||scenario==='replacement_requested')?'<div class="alert"><strong>Prerequisite at risk</strong><p>Machine preparation was disrupted. Your confirmed crew has not been automatically cancelled.</p>'+button('Review machine alternative',"goto('machine')",'secondary full')+'</div>':'')+'<div class="card"><div class="card-top"><h3>Sample crew A</h3>'+statusTag(labour)+'</div>'+row('Workers','4 adults')+row('Shift','Sat · 8 am–4 pm')+row('Wage (4 × ₹500)','₹2,000')+row('Transport','₹200')+row('Service fee','₹40')+row('Agreed total','₹2,240')+'<div class="quiet">Attendance and actual work must be acknowledged by both parties. Example price only.</div></div><div class="stack">'+button('Back to work plan',"goto('plan')",'secondary full')+button('Need to change or report an issue',"goto('help')",'secondary full')+'</div>'}
+function labourScreen(){return title('Manual cleanup','Sat, 2 Jan 2027 · dependent on field preparation')+((scenario==='breakdown'||scenario==='replacement_requested')?'<div class="alert"><strong>Prerequisite at risk</strong><p>Machine preparation was disrupted. Your confirmed crew has not been automatically cancelled.</p>'+button('Review machine alternative',"goto('machine')",'secondary full')+'</div>':'')+'<div class="card"><div class="card-top"><h3>Sample crew A</h3>'+statusTag(labour)+'</div>'+row('Workers','4 adults')+row('Shift','Sat, 2 Jan 2027, 8:00 am-4:00 pm IST')+row('Wage (4 × ₹500)','₹2,000')+row('Transport','₹200')+row('Service fee','₹40')+row('Agreed total','₹2,240')+'<div class="quiet">Attendance and actual work must be acknowledged by both parties. Example price only.</div></div><div class="stack">'+button('Back to work plan',"goto('plan')",'secondary full')+button('Need to change or report an issue',"goto('help')",'secondary full')+'</div>'}
 function soilScreen(){
  let pending=soil==='REVIEW_PENDING',approved=soil==='APPROVED';
  let readbackBlock=(!pending&&!approved)?'<div class="field"><label for="plot-confirm">Confirm plot</label><select id="plot-confirm" onchange="soilPlot=this.value;render()"><option '+(soilPlot==='East field'?'selected':'')+'>East field</option><option '+(soilPlot==='West field — mismatch'?'selected':'')+'>West field — mismatch</option></select></div>'
@@ -437,20 +477,21 @@ function soilScreen(){
   +'<div class="stack">'+button('Back to work plan',"goto('plan')",'secondary full')+button('Ask coordinator for help',"goto('help')",'secondary full')+'</div>';
 }
 function seedScreen(){
- let canRequest=seed==='SOURCE_UNAVAILABLE'&&seedReadback;
+ let canRequest=(seed==='SOURCE_UNAVAILABLE'||seed==='MISMATCH')&&seedReadback;
  return title('Seed lot check','Label evidence, not physical certification')
-  +'<div class="card"><div class="card-top"><h3>Sample seed label</h3>'+statusTag(seed)+'</div>'+row('Variety (label)','Pusa Basmati 1121')+row('Lot (label)','SB-4421')+row('Germination','92% · label only (unmeasured)')+row('Registry','Not connected')+'<div class="quiet">No authoritative lookup has been performed. A matching tag would still not establish pack contents or germination.</div></div>'
-  +(seed==='SOURCE_UNAVAILABLE'?'<div class="readback"><h4>Readback confirmation before manual verification</h4>'
-   +row('Label variety','Pusa Basmati 1121')
+  +'<div class="card"><div class="card-top"><h3>Sample seed label</h3>'+statusTag(seed)+'</div>'+row('Variety (label)','Not declared on label (Rabi wheat plot)')+row('Lot (label)','SB-4421')+row('Germination','92% · label only (unmeasured)')+row('Registry',seed==='MISMATCH'?'SEED-04 mismatch preview':'Not connected')+'<div class="quiet">No authoritative lookup has been performed. A matching tag would still not establish pack contents or germination.</div></div>'
+  +(seed==='MISMATCH'?'<div class="alert"><strong>SEED-04 mismatch warning (preview)</strong><p>Label variety or lot does not match the Rabi wheat plot record. Never mark as genuine; preserve pack evidence and escalate for verification.</p></div>':'')
+  +(seed!=='MANUAL_PENDING'?'<div class="readback"><h4>Readback confirmation before manual verification</h4>'
+   +row('Label variety','Not declared on label (Rabi wheat plot)')
    +row('Label lot ID','SB-4421')
-   +row('Source status','Source unavailable (manual pathway)')
+   +row('Source status',seed==='MISMATCH'?'Variety / lot mismatch (SEED-04 preview)':'Source unavailable (manual pathway)')
    +'</div>'
-   +'<label class="check"><input type="checkbox" id="seed-readback-box" onchange="seedReadback=this.checked;render()" '+(seedReadback?'checked':'')+'> I read back lot SB-4421 (Pusa Basmati 1121) and understand manual verification checks registry records, not physical pack contents.</label>'
+   +'<label class="check"><input type="checkbox" id="seed-readback-box" onchange="seedReadback=this.checked;render()" '+(seedReadback?'checked':'')+'> I read back lot SB-4421 (Rabi wheat plot) and understand manual verification checks registry records, not physical pack contents.</label>'
    +(offline?'<div class="draft-inline"><div class="card-top"><strong>Offline draft mode</strong>'+tag('Draft not sent','warn')+'</div><p>Manual seed verification request will save locally as Draft not sent until you reconnect.</p></div>':'')
    +renderInlineDraft('seedReview')
    +'<button id="seed-submit-btn" class="primary full" onclick="seedReview()" '+(!canRequest?'disabled':'')+'>'+(offline?'Save offline draft — Manual verification':'Request manual verification')+'</button>'
    :button('Manual review pending','seedReview()','primary full',true))
-  +'<div class="stack">'+button('Back to work plan',"goto('plan')",'secondary full')+button('Report a concern',"goto('help')",'secondary full')+'</div>';
+  +'<div class="stack">'+button(seed==='MISMATCH'?'Reset to source unavailable':'Preview SEED-04 mismatch warning','toggleSeedMismatch()','secondary full',offline)+button('Back to work plan',"goto('plan')",'secondary full')+button('Report a concern',"goto('help')",'secondary full')+'</div>';
 }
 function warehouseScreen(){
  let accepted=warehouse==='INTAKE_ACCEPTED'||receipt;
@@ -504,7 +545,7 @@ function voice(){
   +button(offline?'Save offline draft':'Review interpreted tasks','saveVoiceDraft()')
   +'<p class="tiny" style="margin-top:10px">This prototype illustrates the planned multi-intent flow using sample task cards, not a live model.</p>';
 }
-function intakeDraft(){return title('Review interpreted tasks','Sample extraction · no real booking created')+'<div class="bubble me">'+safe(draft)+'</div><div class="card"><div class="card-top"><h3>Machine preparation</h3>'+tag('Needs details','warn')+'</div><p class="small">Friday · confirm implement, exact date and duration</p></div><div class="card"><div class="card-top"><h3>Manual cleanup</h3>'+tag('Needs details','warn')+'</div><p class="small">Saturday · 4 workers · confirm shift and wage terms</p></div><div class="quiet">The displayed task plan is the fixed walkthrough; production will create independent drafts from validated intent.</div>'+button('Return to existing sample plan',"goto('plan')")+button('Edit wording',"goto('voice')",'secondary full')}
+function intakeDraft(){return title('Review interpreted tasks','Sample extraction · no real booking created')+'<div class="bubble me">'+safe(draft)+'</div><div class="card"><div class="card-top"><h3>Machine preparation</h3>'+tag('Needs details','warn')+'</div><p class="small">Fri, 1 Jan 2027 · confirm implement, exact date and duration</p></div><div class="card"><div class="card-top"><h3>Manual cleanup</h3>'+tag('Needs details','warn')+'</div><p class="small">Sat, 2 Jan 2027 · 4 workers · confirm shift and wage terms</p></div><div class="quiet">The displayed task plan is the fixed walkthrough; production will create independent drafts from validated intent.</div>'+button('Return to existing sample plan',"goto('plan')")+button('Edit wording',"goto('voice')",'secondary full')}
 function help(){
  return title('Help & profile','Get support and manage preferences.')
   +'<div class="card"><h3>Preferred language</h3><div class="field"><label for="locale">Greeting preview</label><select id="locale" onchange="lang=this.value;render()">'+['English','Hindi','Marathi'].map(l=>'<option '+(l===lang?'selected':'')+'>'+l+'</option>').join('')+'</select></div><p class="small">Full native-language translation and audio in production specification.</p></div>'
@@ -522,23 +563,24 @@ function desktopCard(name,stCodeOrLabel,desc,btn,fn,explicitSeverity,disableWhen
 }
 function renderProvider(){
  let offlineBar=offline?'<div class="desk-offline">Offline · provider actions paused until connection is restored</div>':'';
- let content='';
- if(screen==='calendar'){content='<h2>Availability calendar</h2><div class="card">'+row('Friday 9–11','Provider A · '+(scenario==='initial'?'Reserved':'Released'))+row('Friday 1–3','Provider B · '+(machinery==='AWAITING_PROVIDER'?'Held':scenario==='replacement_accepted'?'Confirmed':'Proposed'))+row('Saturday 8–4','Crew A · Confirmed')+'</div><p class="quiet">Production calendar enforces travel buffers, maintenance, crew capacity and active holds.</p>'}
+ let content='',isA=scenario==='drafts'||scenario==='initial';
+ if(screen==='calendar'){content='<h2>Availability calendar</h2><div class="card">'+row('Fri, 1 Jan 2027, 9:00-11:00 am IST','Provider A · '+(scenario==='drafts'?'Draft (not reserved)':scenario==='initial'?'Reserved':'Released'))+row('Fri, 1 Jan 2027, 1:00-3:00 pm IST','Provider B · '+(machinery==='AWAITING_PROVIDER'?'Held':scenario==='replacement_accepted'?'Confirmed':'Proposed'))+row('Sat, 2 Jan 2027, 8:00 am-4:00 pm IST','Crew A · '+(labour==='DRAFT'?'Draft (not reserved)':'Confirmed'))+'</div><p class="quiet">Production calendar enforces travel buffers, maintenance, crew capacity and active holds.</p>'}
  else if(screen==='intake'){
   let intakeDesc=warehouse==='INTAKE_ACCEPTED'?'Sample appointment accepted. Warehouse providers cannot verify or self-issue official e-NWR receipts; use the Official repository simulator in the right-hand demo panel.':warehouse==='RECEIPT_VERIFIED'?'Official repository simulator verified sample e-NWR receipt separately from warehouse intake.':'Declared quantity. Production partner records actual weighment and assay; official receipt verification is handled separately by an authorized repository.';
   content='<h2>Warehouse intake</h2>'+desktopCard('Wheat · 20 quintals',warehouse,intakeDesc,warehouse==='INTAKE_REQUESTED'?'Accept sample appointment':null,'acceptIntake()')
    +(warehouse==='INTAKE_ACCEPTED'?'<div class="quiet">Separation of duties: warehouse intake confirmation cannot directly trigger official e-NWR verification.</div>':'');
  }
- else if(screen==='records'){content='<h2>Job records</h2><div class="card">'+row('Estimated machine amount',scenario==='initial'?'₹2,400':'₹2,700')+row('Machine state',pretty[machinery])+row('Actual paid sample',money(sampleActual))+row('Labour state',pretty[labour])+'</div><p class="quiet">No real payment or invoice. Actual ledger in production must reconcile PSP or cash acknowledgements.</p>'}
+ else if(screen==='records'){content='<h2>Job records</h2><div class="card">'+row('Estimated machine amount',isA?'₹2,400':'₹2,700')+row('Machine state',pretty[machinery])+row('Actual paid sample',money(sampleActual))+row('Labour state',pretty[labour])+'</div><p class="quiet">No real payment or invoice. Actual ledger in production must reconcile PSP or cash acknowledgements.</p>'}
  else{
   let activeJobs=(['CONFIRMED','WORK_SUBMITTED','WORK_ACKNOWLEDGED'].includes(machinery)?1:0)+(labour==='CONFIRMED'?1:0);
   let pBtn=machinery==='AWAITING_PROVIDER'?'Accept sample job':machinery==='CONFIRMED'&&scenario==='replacement_accepted'?'Submit work completion':null;
   let pFn=machinery==='AWAITING_PROVIDER'?'acceptMachine()':'submitMachineWork()';
-  let pDesc=scenario==='initial'?'Fri 9–11 am · sample East field':machinery==='WORK_SUBMITTED'?'Work submitted (2.0 hrs metered). Waiting for farmer acknowledgement and separate settlement confirmation.':machinery==='WORK_ACKNOWLEDGED'?'Farmer acknowledged work. Waiting for separate settlement confirmation (Actual paid is still ₹0).':machinery==='COMPLETED'?'Work acknowledged and settlement confirmed ('+money(sampleActual)+').':'Fri 1–3 pm · revised estimate ₹2,700';
+  let pDesc=isA?'Fri, 1 Jan 2027, 9:00-11:00 am IST · sample East field (2 acres (~0.81 ha))':machinery==='WORK_SUBMITTED'?'Work submitted (2.0 hrs metered). Waiting for farmer acknowledgement and separate settlement confirmation.':machinery==='WORK_ACKNOWLEDGED'?'Farmer acknowledged work. Waiting for separate settlement confirmation (Actual paid is still ₹0).':machinery==='COMPLETED'?'Work acknowledged and settlement confirmed ('+money(sampleActual)+').':'Fri, 1 Jan 2027, 1:00-3:00 pm IST · revised estimate ₹2,700';
   content='<div class="metrics"><div class="metric"><strong>'+(machinery==='AWAITING_PROVIDER'?1:0)+'</strong><small>Awaiting acceptance</small></div><div class="metric"><strong>'+activeJobs+'</strong><small>Confirmed jobs</small></div><div class="metric"><strong>'+(scenario==='breakdown'?1:0)+'</strong><small>Disruptions</small></div></div><h2>Today’s work</h2>'
-   +desktopCard(scenario==='initial'?'Provider A · Rotavator':'Provider B · Rotavator',machinery,pDesc,pBtn,pFn)
-   +desktopCard('Crew A · Manual cleanup',labour,'Saturday 8–4 · 4 workers · after field preparation',null,'')
-   +(scenario==='initial'?button('Simulate Provider A breakdown',"breakMachine()",'danger full',offline):'');
+   +(scenario==='drafts'?'<p class="quiet">0 orders created yet. Confirm sample orders from Farmer → My work or the right panel before simulating a breakdown.</p>':'')
+   +desktopCard(isA?'Provider A · Rotavator':'Provider B · Rotavator',machinery,pDesc,pBtn,pFn)
+   +desktopCard('Crew A · Manual cleanup',labour,'Sat, 2 Jan 2027, 8:00 am-4:00 pm IST · 4 workers · after field preparation',null,'')
+   +(scenario==='initial'&&machinery==='CONFIRMED'?button('Simulate Provider A breakdown',"breakMachine()",'danger full',offline):'');
  }
  $('heading').textContent='Provider workspace';$('subheading').textContent='Manage commitments, fulfilment and actual availability.';$('content').innerHTML='<div class="desk">'+offlineBar+content+'</div>';
 }
@@ -560,8 +602,10 @@ function renderOps(){
   c='<h2>Work record history</h2>'+events.map((e,i)=>'<div class="work-card"><strong class="small">'+('Event '+(events.length-i))+'</strong><p>'+safe(e)+'</p></div>').join('');
  }else{
   let kr1041Risk=scenario==='breakdown'||scenario==='replacement_requested';
+  let kr1041Status=scenario==='drafts'?'Draft · not ordered':kr1041Risk?'Cleanup at risk':'No active disruption';
+  let kr1041Desc=scenario==='drafts'?'3 draft tasks validated (0 orders created; forecast ₹4,640). Confirm sample orders before breakdown simulation.':scenario==='breakdown'?'Provider A cancelled; B fits the deadline at +₹300. Farmer must approve.':scenario==='replacement_requested'?'Waiting for Provider B acceptance; do not silently cancel cleanup.':'Plan links machine and labour independently.';
   c='<div class="metrics"><div class="metric"><strong>'+(kr1041Risk?1:0)+'</strong><small>Dependency risks</small></div><div class="metric"><strong id="ops-evidence-count">'+openEvidenceCases+'</strong><small>Evidence cases</small></div><div class="metric"><strong>'+support.length+'</strong><small>Open help tickets</small></div></div><h2>Priority exceptions</h2>'
-   +desktopCard('KR-1041 · East field',kr1041Risk?'Cleanup at risk':'No active disruption',scenario==='breakdown'?'Provider A cancelled; B fits the deadline at +₹300. Farmer must approve.':scenario==='replacement_requested'?'Waiting for Provider B acceptance; do not silently cancel cleanup.':'Plan links machine and labour independently.',scenario==='breakdown'?'Open farmer recovery':null,"setRole('farmer');goto('machine')",kr1041Risk?'warn':'',false)
+   +desktopCard('KR-1041 · East field',kr1041Status,kr1041Desc,scenario==='breakdown'?'Open farmer recovery':null,"setRole('farmer');goto('machine')",scenario==='drafts'||kr1041Risk?'warn':'',false)
    +desktopCard('KR-1043 · soil evidence',soil,'Ambiguous unit, needs competent review.','Open review',"goto('review')",undefined,false)
    +desktopCard('KR-1044 · seed verification',seed,'Lookup unavailable; no authenticity claim.','Open review',"goto('review')",undefined,false)
    +support.map((x,i)=>desktopCard('Help ticket '+(i+1),'Open',x,null,'','warn')).join('');
@@ -569,8 +613,8 @@ function renderOps(){
  $('heading').textContent='FPO / Operations desk';$('subheading').textContent='Resolve deadline risk, evidence and grievances with an audit trail.';$('content').innerHTML='<div class="desk">'+offlineBar+c+'</div>';
 }
 function renderRight(){
- let a=role==='farmer'?'<h3>Walk through the sample</h3><p>Start with confirmed Friday machine and Saturday cleanup. Simulate the breakdown, review Provider B, then switch to Provider to accept and submit work. Return to Farmer to acknowledge work and confirm settlement separately.</p>':role==='provider'?'<h3>Partner actions</h3><p>Accept only assigned sample work. Warehouse intake and official receipt verification are intentionally separate.</p>':'<h3>Exception handling</h3><p>Review evidence and deadline risk; inspect the sample audit timeline. No model can approve these decisions.</p>';
- $('right').innerHTML='<div class="panel">'+a+button('Simulate breakdown',"breakMachine()",'secondary full',offline||scenario!=='initial'||machinery!=='CONFIRMED')+button('Reset sample scenario',"reset()",'secondary full')+'</div>'
+ let a=role==='farmer'?'<h3>Walk through the sample</h3><p>Start from validated draft tasks (0 orders created). Confirm sample orders to commit ₹4,640, then simulate the breakdown, review Provider B, switch to Provider to accept and submit work, and return to Farmer to acknowledge work and confirm settlement separately.</p>':role==='provider'?'<h3>Partner actions</h3><p>Accept only assigned sample work. Warehouse intake and official receipt verification are intentionally separate.</p>':'<h3>Exception handling</h3><p>Review evidence and deadline risk; inspect the sample audit timeline. No model can approve these decisions.</p>';
+ $('right').innerHTML='<div class="panel">'+a+button('Confirm sample orders',"confirmSampleOrders()",'primary full',offline||scenario!=='drafts')+button('Simulate breakdown',"breakMachine()",'secondary full',offline||scenario!=='initial'||machinery!=='CONFIRMED')+button('Reset sample scenario',"reset()",'secondary full')+'</div>'
   +'<div class="panel" id="official-repo-simulator"><h3>Official repository simulator</h3><p>Separate from warehouse provider intake. Simulates an authorized e-NWR repository callback after intake is accepted.</p>'+button('Simulate verified receipt source',"verifyReceipt()",'secondary full',offline||warehouse!=='INTAKE_ACCEPTED')+'</div>'
   +'<div class="panel"><h3>Connectivity</h3><p>'+(offline?'Offline · transaction actions paused. Farmer actions queue as Draft not sent.':'Online preview · local simulation only.')+'</p>'+button(offline?'Restore connection':'Test offline mode',"offline=!offline;render()",'secondary full')+'</div>'
   +'<div class="panel"><h3>Harvest Ledger</h3><p>Warm paper, field green, muted ink and explicit warning states. One action and accountable next step.</p><div class="grid2" style="margin-top:12px"><div style="height:32px;background:#164c36;border-radius:6px"></div><div style="height:32px;background:#f6f4ea;border:1px solid #cbd8c9;border-radius:6px"></div><div style="height:32px;background:#fff1d7;border-radius:6px"></div><div style="height:32px;background:#1b3026;border-radius:6px"></div></div></div>';
