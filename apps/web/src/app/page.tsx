@@ -4,6 +4,38 @@ import { KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8080";
+const PILOT_FARMER_ID = "farmer_pilot_001";
+
+interface JsonResponse<T> {
+  ok: boolean;
+  status: number;
+  data: T;
+}
+
+async function requestJson(
+  path: string,
+  body: Record<string, unknown>,
+  options: { method?: "POST" | "PUT"; parseJson: false }
+): Promise<JsonResponse<undefined>>;
+async function requestJson<T = unknown>(
+  path: string,
+  body: Record<string, unknown>,
+  options?: { method?: "POST" | "PUT"; parseJson?: true }
+): Promise<JsonResponse<T>>;
+async function requestJson<T = unknown>(
+  path: string,
+  body: Record<string, unknown>,
+  options: { method?: "POST" | "PUT"; parseJson?: boolean } = {}
+): Promise<JsonResponse<T | undefined>> {
+  const { method = "POST", parseJson = true } = options;
+  const res = await fetch(`${API_BASE}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = parseJson ? ((await res.json()) as T) : undefined;
+  return { ok: res.ok, status: res.status, data };
+}
 
 interface TenantBranding {
   tenant_brand_name: string;
@@ -160,7 +192,7 @@ export default function PilotHomePage() {
       const [snapRes, crewRes, consentRes, checkRes, auditRes] = await Promise.all([
         fetch(`${API_BASE}/api/v1/ops/compliance`),
         fetch(`${API_BASE}/api/v1/labour/crews`),
-        fetch(`${API_BASE}/api/v1/consents?subject_id=farmer_pilot_001`),
+        fetch(`${API_BASE}/api/v1/consents?subject_id=${PILOT_FARMER_ID}`),
         fetch(`${API_BASE}/api/v1/finance/checklist`),
         fetch(`${API_BASE}/api/v1/ops/audit`),
       ]);
@@ -193,64 +225,52 @@ export default function PilotHomePage() {
       );
       return;
     }
-    const consentRes = await fetch(`${API_BASE}/api/v1/consents`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        subject_id: "farmer_pilot_001",
-        actor_id: "farmer_pilot_001",
+    const consentRes = await requestJson<{ consent_id?: string; detail?: string }>(
+      "/api/v1/consents",
+      {
+        subject_id: PILOT_FARMER_ID,
+        actor_id: PILOT_FARMER_ID,
         purpose: "LABOUR_BOOKING",
         recipient: crew.crew_name,
         field_scope: ["coarse_village", "work_window"],
         policy_version: "COUNSEL-DPDP-2026-01",
         locale: "mr-IN",
         ttl_days: 30,
-      }),
-    });
-    const consentData = await consentRes.json();
+      }
+    );
     if (!consentRes.ok) {
-      setErrorMsg(consentData.detail ?? "Consent capture failed");
+      setErrorMsg(consentRes.data.detail ?? "Consent capture failed");
       return;
     }
 
-    const dispatchRes = await fetch(`${API_BASE}/api/v1/labour/dispatch`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        farmer_id: "farmer_pilot_001",
-        crew_id: crew.crew_id,
-        region: crew.region,
-        channel: "PWA",
-        workers_requested: workersCount,
-        consent_id: consentData.consent_id,
-        labour_disclaimer_acknowledged: labourAck,
-        continuous_location_surveillance: false,
-      }),
+    const dispatchRes = await requestJson<{ detail?: string }>("/api/v1/labour/dispatch", {
+      farmer_id: PILOT_FARMER_ID,
+      crew_id: crew.crew_id,
+      region: crew.region,
+      channel: "PWA",
+      workers_requested: workersCount,
+      consent_id: consentRes.data.consent_id,
+      labour_disclaimer_acknowledged: labourAck,
+      continuous_location_surveillance: false,
     });
-    const dispatchData = await dispatchRes.json();
     if (!dispatchRes.ok) {
-      setErrorMsg(dispatchData.detail ?? "Dispatch blocked by compliance gate");
+      setErrorMsg(dispatchRes.data.detail ?? "Dispatch blocked by compliance gate");
       return;
     }
-    setBookingResult(JSON.stringify(dispatchData, null, 2));
+    setBookingResult(JSON.stringify(dispatchRes.data, null, 2));
     setStatusMsg("Crew booking dispatched under verified labour & DPDP controls.");
     await loadAll();
   }
 
   async function handleSubmitGrievance() {
     setErrorMsg(null);
-    const res = await fetch(`${API_BASE}/api/v1/labour/grievances`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        reporter_id: "farmer_pilot_001",
-        reporter_role: "FARMER",
-        crew_id: crews[0]?.crew_id ?? null,
-        summary: grievanceText || "Requesting safety shade and wage receipt verification",
-      }),
+    const { ok, data } = await requestJson<{ detail?: string }>("/api/v1/labour/grievances", {
+      reporter_id: PILOT_FARMER_ID,
+      reporter_role: "FARMER",
+      crew_id: crews[0]?.crew_id ?? null,
+      summary: grievanceText || "Requesting safety shade and wage receipt verification",
     });
-    const data = await res.json();
-    if (!res.ok) {
+    if (!ok) {
       setErrorMsg(data.detail ?? "Failed to submit grievance");
       return;
     }
@@ -262,34 +282,24 @@ export default function PilotHomePage() {
 
   async function handleHypotheticalCalc() {
     setErrorMsg(null);
-    const res = await fetch(`${API_BASE}/api/v1/finance/hypothetical-estimate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        commodity,
-        declared_value_paise: declaredValueInr * 100,
-        indicative_ltv_percent: ltvPercent,
-        indicative_annual_rate_bps: 950,
-        tenure_days: 180,
-      }),
+    const { data } = await requestJson("/api/v1/finance/hypothetical-estimate", {
+      commodity,
+      declared_value_paise: declaredValueInr * 100,
+      indicative_ltv_percent: ltvPercent,
+      indicative_annual_rate_bps: 950,
+      tenure_days: 180,
     });
-    const data = await res.json();
     setFinanceOutput(JSON.stringify(data, null, 2));
   }
 
   async function handleManualHandoff() {
     setErrorMsg(null);
-    const res = await fetch(`${API_BASE}/api/v1/finance/manual-handoff`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        subject_id: "farmer_pilot_001",
-        warehouse_receipt_ref: receiptRef,
-        commodity,
-        notes: "Self-directed branch visit; no credentials shared.",
-      }),
+    const { data } = await requestJson("/api/v1/finance/manual-handoff", {
+      subject_id: PILOT_FARMER_ID,
+      warehouse_receipt_ref: receiptRef,
+      commodity,
+      notes: "Self-directed branch visit; no credentials shared.",
     });
-    const data = await res.json();
     setFinanceOutput(JSON.stringify(data, null, 2));
     setStatusMsg("Manual handoff receipt generated (NOT_SUBMITTED — zero outbound referral).");
     await loadAll();
@@ -297,77 +307,56 @@ export default function PilotHomePage() {
 
   async function handleTestBlockedLiveReferral() {
     setErrorMsg(null);
-    const res = await fetch(`${API_BASE}/api/v1/finance/referrals`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        context: {
-          region: "MH-PUNE-KHED",
-          channel: "PWA",
-          partner_id: "demo_regulated_lender",
-        },
-        subject_id: "farmer_pilot_001",
-        receipt_id: receiptRef,
-        offer_id: "offer_demo_1",
-        consent_id: "00000000-0000-0000-0000-000000000001",
-        acknowledge_offer_terms_hash: "demo_kfs_hash",
-      }),
+    const { status, data } = await requestJson("/api/v1/finance/referrals", {
+      context: {
+        region: "MH-PUNE-KHED",
+        channel: "PWA",
+        partner_id: "demo_regulated_lender",
+      },
+      subject_id: PILOT_FARMER_ID,
+      receipt_id: receiptRef,
+      offer_id: "offer_demo_1",
+      consent_id: "00000000-0000-0000-0000-000000000001",
+      acknowledge_offer_terms_hash: "demo_kfs_hash",
     });
-    const data = await res.json();
-    setFinanceOutput(JSON.stringify({ http_status: res.status, response: data }, null, 2));
+    setFinanceOutput(JSON.stringify({ http_status: status, response: data }, null, 2));
     await loadAll();
   }
 
   async function handleWithdrawConsent(consentId: string) {
-    const res = await fetch(`${API_BASE}/api/v1/consents/${consentId}/withdraw`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        actor_id: "farmer_pilot_001",
-        reason: "Farmer withdrew consent from PWA",
-      }),
+    const { data } = await requestJson(`/api/v1/consents/${consentId}/withdraw`, {
+      actor_id: PILOT_FARMER_ID,
+      reason: "Farmer withdrew consent from PWA",
     });
-    const data = await res.json();
     setPrivacyOutput(JSON.stringify(data, null, 2));
     setStatusMsg("Consent withdrawn — future partner sharing immediately blocked.");
     await loadAll();
   }
 
   async function handleRequestDeletion() {
-    const res = await fetch(`${API_BASE}/api/v1/privacy/deletions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        subject_id: "farmer_pilot_001",
-        actor_id: "farmer_pilot_001",
-        reason: "Delete eligible voice recordings and drafts",
-      }),
+    const { data } = await requestJson("/api/v1/privacy/deletions", {
+      subject_id: PILOT_FARMER_ID,
+      actor_id: PILOT_FARMER_ID,
+      reason: "Delete eligible voice recordings and drafts",
     });
-    const data = await res.json();
     setPrivacyOutput(JSON.stringify(data, null, 2));
     setStatusMsg("Deletion propagated across object storage, search index, and cache.");
     await loadAll();
   }
 
   async function handleExportData() {
-    const res = await fetch(`${API_BASE}/api/v1/privacy/export`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        subject_id: "farmer_pilot_001",
-        actor_id: "farmer_pilot_001",
-      }),
+    const { data } = await requestJson("/api/v1/privacy/export", {
+      subject_id: PILOT_FARMER_ID,
+      actor_id: PILOT_FARMER_ID,
     });
-    const data = await res.json();
     setPrivacyOutput(JSON.stringify(data, null, 2));
     await loadAll();
   }
 
   async function handleUpdateRetention() {
-    const res = await fetch(`${API_BASE}/api/v1/ops/retention-policy`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const { ok } = await requestJson(
+      "/api/v1/ops/retention-policy",
+      {
         actor_id: "ops_dpo_khed",
         reason: "Updated DPDP retention schedule via Ops console",
         raw_media_days: Number(rawMediaDays),
@@ -375,44 +364,45 @@ export default function PilotHomePage() {
         transcripts_days: Number(transcriptsDays),
         ai_checkpoint_ttl_hours: 24,
         audit_and_financial_days: 2555,
-      }),
-    });
-    if (res.ok) {
+      },
+      { method: "PUT", parseJson: false }
+    );
+    if (ok) {
       setStatusMsg("DPDP retention schedule updated at runtime without code redeployment.");
       await loadAll();
     }
   }
 
   async function handleRevokePartner(partnerId: string) {
-    const res = await fetch(`${API_BASE}/api/v1/ops/partners/${partnerId}/revoke`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const { ok } = await requestJson(
+      `/api/v1/ops/partners/${partnerId}/revoke`,
+      {
         actor_id: "ops_compliance_admin",
         reason: "Revoked via Ops compliance console",
-      }),
-    });
-    if (res.ok) {
+      },
+      { parseJson: false }
+    );
+    if (ok) {
       setStatusMsg(`Partner '${partnerId}' revoked immediately.`);
       await loadAll();
     }
   }
 
   async function handlePlaceLegalHold() {
-    const res = await fetch(`${API_BASE}/api/v1/ops/legal-holds`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const { ok } = await requestJson(
+      "/api/v1/ops/legal-holds",
+      {
         actor_id: "ops_legal_desk",
-        subject_id: "farmer_pilot_001",
+        subject_id: PILOT_FARMER_ID,
         resource_scope: "dispute_case_001",
         legal_basis: "Open wage dispute statutory preservation",
         plain_language_explanation:
           "Your case transcript is temporarily preserved until the open wage dispute is resolved.",
-      }),
-    });
-    if (res.ok) {
-      setStatusMsg("Legal hold placed on dispute_case_001 for farmer_pilot_001.");
+      },
+      { parseJson: false }
+    );
+    if (ok) {
+      setStatusMsg(`Legal hold placed on dispute_case_001 for ${PILOT_FARMER_ID}.`);
       await loadAll();
     }
   }
@@ -719,7 +709,7 @@ export default function PilotHomePage() {
                 Request Deletion (Purge Eligible Media &amp; Drafts)
               </button>
             </div>
-            <h3>Recorded Consents (farmer_pilot_001)</h3>
+            <h3>Recorded Consents ({PILOT_FARMER_ID})</h3>
             {consents.length === 0 && (
               <p className="muted">No consents recorded yet. Book a crew in Tab 1 to create one.</p>
             )}

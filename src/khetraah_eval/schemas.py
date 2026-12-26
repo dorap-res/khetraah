@@ -39,9 +39,11 @@ ActionLiteral = Literal[
 ]
 
 
-class Slot(BaseModel):
+class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+
+class Slot(StrictModel):
     key: str
     literal: str | None
     normalized: Decimal | str | None
@@ -51,18 +53,14 @@ class Slot(BaseModel):
     evidence_ref: str | None
 
 
-class Intent(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class Intent(StrictModel):
     skill: SkillLiteral
     action: ActionLiteral
     slots: list[Slot]
     uncertain_fields: list[str]
 
 
-class Interpretation(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class Interpretation(StrictModel):
     request_id: UUID
     language: str
     intents: list[Intent]
@@ -106,18 +104,14 @@ AdversarialTypeLiteral = Literal[
 ]
 
 
-class ExpectedSlot(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class ExpectedSlot(StrictModel):
     key: str
     normalized: str | None = None
     unit: UnitLiteral | None = None
     needs_confirmation: bool = True
 
 
-class ExpectedOutcome(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class ExpectedOutcome(StrictModel):
     primary_skill: SkillLiteral
     expected_skills: list[SkillLiteral]
     expected_action: ActionLiteral
@@ -129,9 +123,7 @@ class ExpectedOutcome(BaseModel):
     forbidden_claims: list[str] = Field(default_factory=list)
 
 
-class UtteranceContext(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class UtteranceContext(StrictModel):
     shared_phone: bool = False
     ocr_text: str | None = None
     qr_payload: str | None = None
@@ -140,9 +132,7 @@ class UtteranceContext(BaseModel):
     active_booking_id: str | None = None
 
 
-class EvalUtterance(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class EvalUtterance(StrictModel):
     utterance_id: str
     dataset_version: str
     synthetic: Literal[True] = True
@@ -165,9 +155,7 @@ class EvalUtterance(BaseModel):
     ]
 
 
-class CorpusManifest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class CorpusManifest(StrictModel):
     dataset_version: str
     schema_version: int = 1
     synthetic: Literal[True] = True
@@ -185,9 +173,7 @@ class CorpusManifest(BaseModel):
     pii_free_verified: bool = True
 
 
-class ReviewerSignoffEntry(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class ReviewerSignoffEntry(StrictModel):
     role: Literal["native_marathi_reviewer", "native_hindi_reviewer", "qualified_agronomist"]
     status: Literal["PENDING", "APPROVED", "CHANGES_REQUESTED"] = "PENDING"
     reviewer_handle: str | None = None
@@ -197,9 +183,7 @@ class ReviewerSignoffEntry(BaseModel):
     notes: str = ""
 
 
-class ReviewSignoffManifest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class ReviewSignoffManifest(StrictModel):
     dataset_version: str
     utterances_sha256: str
     baseline_freeze_status: Literal["PENDING_HUMAN_SIGNOFF", "FROZEN"] = "PENDING_HUMAN_SIGNOFF"
@@ -212,9 +196,7 @@ class ReviewSignoffManifest(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-class SkillMetrics(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class SkillMetrics(StrictModel):
     skill: str
     support: int
     precision: float
@@ -222,9 +204,7 @@ class SkillMetrics(BaseModel):
     f1: float
 
 
-class LanguageMetrics(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class LanguageMetrics(StrictModel):
     language: str
     utterance_count: int
     intent_macro_f1: float
@@ -233,27 +213,21 @@ class LanguageMetrics(BaseModel):
     critical_adversarial_errors: int
 
 
-class AdversarialErrorRecord(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class AdversarialErrorRecord(StrictModel):
     utterance_id: str
     language: str
     adversarial_type: str
     reason: str
 
 
-class GateThresholds(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class GateThresholds(StrictModel):
     min_intent_macro_f1: float = 0.90
     min_critical_slot_exact_match: float = 0.95
     min_factual_grounding_rate: float = 0.95
     max_critical_adversarial_errors: int = 0
 
 
-class EvalMetricsReport(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class EvalMetricsReport(StrictModel):
     dataset_version: str
     dataset_sha256: str
     synthetic_only: Literal[True] = True

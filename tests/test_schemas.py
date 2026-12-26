@@ -4,9 +4,58 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
-from khetraah_eval.schemas import Intent, Interpretation, Slot
+from khetraah_eval.audio import AudioClipRecord, AudioEvalResult, AudioManifest
+from khetraah_eval.gates import (
+    FieldAudioCalibrationState,
+    GateEvaluationResult,
+    PartnerGateState,
+    ReleaseGatesConfig,
+)
+from khetraah_eval.schemas import (
+    AdversarialErrorRecord,
+    CorpusManifest,
+    EvalMetricsReport,
+    EvalUtterance,
+    ExpectedOutcome,
+    ExpectedSlot,
+    GateThresholds,
+    Intent,
+    Interpretation,
+    LanguageMetrics,
+    ReviewerSignoffEntry,
+    ReviewSignoffManifest,
+    SkillMetrics,
+    Slot,
+    StrictModel,
+    UtteranceContext,
+)
+
+ALL_STRICT_MODELS: list[type[StrictModel]] = [
+    Slot,
+    Intent,
+    Interpretation,
+    ExpectedSlot,
+    ExpectedOutcome,
+    UtteranceContext,
+    EvalUtterance,
+    CorpusManifest,
+    ReviewerSignoffEntry,
+    ReviewSignoffManifest,
+    SkillMetrics,
+    LanguageMetrics,
+    AdversarialErrorRecord,
+    GateThresholds,
+    EvalMetricsReport,
+    AudioClipRecord,
+    AudioManifest,
+    AudioEvalResult,
+    FieldAudioCalibrationState,
+    PartnerGateState,
+    ReleaseGatesConfig,
+    GateEvaluationResult,
+]
 
 
 def test_interpretation_accepts_valid_section_6_2_payload() -> None:
@@ -84,3 +133,22 @@ def test_slot_rejects_unstandardized_local_unit_in_unit_field() -> None:
             needs_confirmation=True,
             evidence_ref=None,
         )
+
+
+def test_all_strict_models_count() -> None:
+    assert len(ALL_STRICT_MODELS) == 22
+
+
+@pytest.mark.parametrize("model_cls", ALL_STRICT_MODELS, ids=lambda cls: cls.__name__)
+def test_all_models_inherit_strict_extra_forbid(model_cls: type[StrictModel]) -> None:
+    assert issubclass(model_cls, StrictModel)
+    assert issubclass(model_cls, BaseModel)
+    assert model_cls.model_config.get("extra") == "forbid"
+
+    with pytest.raises(ValidationError) as exc_info:
+        model_cls.model_validate({"unexpected_field": "should_fail"})
+
+    assert any(
+        err["type"] == "extra_forbidden" and err["loc"] == ("unexpected_field",)
+        for err in exc_info.value.errors()
+    )
