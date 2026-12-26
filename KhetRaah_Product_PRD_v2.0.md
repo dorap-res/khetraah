@@ -232,7 +232,7 @@ If three nearby farmers need the same compatible asset within a declared window,
 | MAC-05 R0 | Hold, confirm, provider acceptance, expiry, competing requests use DB range constraint, accepted asset lock | Two simultaneous same-slot commands; exactly one feasible reservation; expired hold released |
 | MAC-06 R0 | Check-in, optional coarse consented location/job code, meter/area evidence, pre/post checklist, breakdown/safety reporting, final settlement review | Meter exceeds agreed cap, no auto-charge; review delta or dispute |
 | MAC-07 R0 | Cancellation/rebooking recovery into plan impact; provider options compare delta/travel/time, no silent substitution | Thursday breakdown scenario preserved and reconsent |
-| MAC-08 R1 | Route-batch proposal and feasibility proof, individual opt-in, distance/transport cost allocation, no leakage and per-job order | Three jobs share INR 450 dispatch; exit of one tested, no silent confirmed price increase |
+| MAC-08 R0 | Route-batch proposal and feasibility proof (pulled from Phase 5 into Phase 2 machinery-first wedge), individual opt-in, distance/transport cost allocation, no leakage, per-cluster kill switch and per-job order | Three jobs share INR 450 dispatch; exit of one tested, no silent confirmed price increase |
 | MAC-09 R1 | Partner fleet calendar, service zones, upcoming runs, utilization, blocked slots, invoice and maintenance; verified FARMS referral if permitted | Owner manages own asset only, directory doesn't create live slot |
 
 ## 9. Soil (Mitti): evidence review, not model prescription
@@ -418,10 +418,10 @@ Buildbook specifies Rust/Python/Next.js architecture, database constraints, API/
 |---|---|
 | 0 — 2 weeks discovery | Research, selected FPO and villages, legal/source/channel assumptions, budget and local wage/safety policy; verified provider list, baseline task timing |
 | 1 — 3 weeks foundations | Rust identity/consent, event/outbox, plan/task and case state, Next PWA, Telegram and adapter contract, Python voice, upload, audit and human help; one real test case in staging |
-| 2 — 4 weeks execution | Labour and machine search, capacity/slot and quotes, holds, acceptance, disruption/replan, fulfilment and payments sandbox; concurrency and full job tests |
+| 2 — 4 weeks execution | Machinery-first (`Yantra`) cluster rollout with `MAC-08` shared route batching pulled forward from Phase 5 (`route_batches`, `batch_members`, `dispatch_allocations`, exact paise allocation, per-cluster kill switch, and Section 13.3 category-segmented telemetry); `Mazdoor` labour remains gated by cluster feature flag until machinery seasonal contribution turns positive; capacity/slot and quotes, holds, acceptance, disruption/replan, fulfilment and payments sandbox; concurrency and full job tests |
 | 3 — 3 weeks evidence | Soil card extraction/correction/review, seed label/authorized lookup, qualified evidence, local-language QA, plan integration |
 | 4 — 3 weeks storage/finance | Real permitted warehouse intake/deposit/receipt and regulated lender sandbox/certified partner referral; approval gate and truthful unavailable |
-| 5 — 3 weeks operations & R1 | FPO/delegate, batch routes, partner calendars, grievance, reconciliation, source publish, data rights, accessibility, messaging approvals/flags, analytics |
+| 5 — 3 weeks operations & R1 | FPO/delegate, partner calendars, grievance, reconciliation, source publish, data rights, accessibility, messaging approvals/flags, analytics (labour `Mazdoor` unlocked per cluster only after positive machinery contribution) |
 | 6 — 2 weeks hardening and assisted pilot | Load/failure/security/privacy/field usability, 30–50 pilot users, measured outcomes, incident/restore rehearsal; G5 expansion conditional |
 
 Estimated 20 weeks after discovery access; not an unconditional schedule. Staffing proposal: product/founder, product designer/field researcher, 3 Rust/domain engineers, 1–2 Python AI engineers, 2 Next.js engineers, QA/SRE/security (shared), FPO operations lead, local support, qualified agronomist, native-language reviewers, finance/compliance/partner liaison. Commercial cost based on actual staffing, not generic forecast.
