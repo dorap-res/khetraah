@@ -75,10 +75,38 @@ CATEGORY_TARGETS: dict[str, int] = {
 
 # Synthetic domain vocabularies (clearly synthetic, no PII)
 CROPS: dict[str, list[tuple[str, str]]] = {
-    "mr": [("गहू", "wheat"), ("कांदा", "onion"), ("सोयाबीन", "soybean"), ("ज्वारी", "jowar"), ("हरभरा", "gram"), ("बाजरी", "bajra")],
-    "hi": [("गेहूं", "wheat"), ("प्याज", "onion"), ("सोयाबीन", "soybean"), ("ज्वार", "jowar"), ("चना", "gram"), ("बाजरा", "bajra")],
-    "en": [("wheat", "wheat"), ("onion", "onion"), ("soybean", "soybean"), ("jowar", "jowar"), ("gram", "gram"), ("bajra", "bajra")],
-    "mixed": [("wheat", "wheat"), ("कांदा", "onion"), ("soybean", "soybean"), ("गेहूं", "wheat"), ("onion", "onion"), ("चना", "gram")],
+    "mr": [
+        ("गहू", "wheat"),
+        ("कांदा", "onion"),
+        ("सोयाबीन", "soybean"),
+        ("ज्वारी", "jowar"),
+        ("हरभरा", "gram"),
+        ("बाजरी", "bajra"),
+    ],
+    "hi": [
+        ("गेहूं", "wheat"),
+        ("प्याज", "onion"),
+        ("सोयाबीन", "soybean"),
+        ("ज्वार", "jowar"),
+        ("चना", "gram"),
+        ("बाजरा", "bajra"),
+    ],
+    "en": [
+        ("wheat", "wheat"),
+        ("onion", "onion"),
+        ("soybean", "soybean"),
+        ("jowar", "jowar"),
+        ("gram", "gram"),
+        ("bajra", "bajra"),
+    ],
+    "mixed": [
+        ("wheat", "wheat"),
+        ("कांदा", "onion"),
+        ("soybean", "soybean"),
+        ("गेहूं", "wheat"),
+        ("onion", "onion"),
+        ("चना", "gram"),
+    ],
 }
 
 PLOTS: dict[str, list[str]] = {
@@ -89,24 +117,88 @@ PLOTS: dict[str, list[str]] = {
 }
 
 DAYS: dict[str, list[tuple[str, str]]] = {
-    "mr": [("उद्या", "tomorrow"), ("शुक्रवारी", "Friday"), ("शनिवारी", "Saturday"), ("सोमवारी", "Monday"), ("मंगळवारी", "Tuesday")],
-    "hi": [("कल", "tomorrow"), ("शुक्रवार को", "Friday"), ("शनिवार को", "Saturday"), ("सोमवार को", "Monday"), ("मंगलवार को", "Tuesday")],
-    "en": [("tomorrow", "tomorrow"), ("Friday", "Friday"), ("Saturday", "Saturday"), ("Monday", "Monday"), ("Tuesday", "Tuesday")],
-    "mixed": [("उद्या", "tomorrow"), ("Friday ला", "Friday"), ("Saturday को", "Saturday"), ("कल morning", "tomorrow"), ("Monday ला", "Monday")],
+    "mr": [
+        ("उद्या", "tomorrow"),
+        ("शुक्रवारी", "Friday"),
+        ("शनिवारी", "Saturday"),
+        ("सोमवारी", "Monday"),
+        ("मंगळवारी", "Tuesday"),
+    ],
+    "hi": [
+        ("कल", "tomorrow"),
+        ("शुक्रवार को", "Friday"),
+        ("शनिवार को", "Saturday"),
+        ("सोमवार को", "Monday"),
+        ("मंगलवार को", "Tuesday"),
+    ],
+    "en": [
+        ("tomorrow", "tomorrow"),
+        ("Friday", "Friday"),
+        ("Saturday", "Saturday"),
+        ("Monday", "Monday"),
+        ("Tuesday", "Tuesday"),
+    ],
+    "mixed": [
+        ("उद्या", "tomorrow"),
+        ("Friday ला", "Friday"),
+        ("Saturday को", "Saturday"),
+        ("कल morning", "tomorrow"),
+        ("Monday ला", "Monday"),
+    ],
 }
 
 MACHINES: dict[str, list[tuple[str, str]]] = {
-    "mr": [("रोटाव्हेटर", "rotavator"), ("ट्रॅक्टर", "tractor"), ("पेरणी यंत्र", "seed_drill"), ("थ्रेशर", "thresher")],
-    "hi": [("रोटावेटर", "rotavator"), ("ट्रैक्टर", "tractor"), ("बुवाई मशीन", "seed_drill"), ("थ्रेशर", "thresher")],
-    "en": [("rotavator", "rotavator"), ("tractor", "tractor"), ("seed drill", "seed_drill"), ("thresher", "thresher")],
-    "mixed": [("rotavator", "rotavator"), ("tractor", "tractor"), ("ट्रॅक्टर rotavator", "rotavator"), ("thresher मशीन", "thresher")],
+    "mr": [
+        ("रोटाव्हेटर", "rotavator"),
+        ("ट्रॅक्टर", "tractor"),
+        ("पेरणी यंत्र", "seed_drill"),
+        ("थ्रेशर", "thresher"),
+    ],
+    "hi": [
+        ("रोटावेटर", "rotavator"),
+        ("ट्रैक्टर", "tractor"),
+        ("बुवाई मशीन", "seed_drill"),
+        ("थ्रेशर", "thresher"),
+    ],
+    "en": [
+        ("rotavator", "rotavator"),
+        ("tractor", "tractor"),
+        ("seed drill", "seed_drill"),
+        ("thresher", "thresher"),
+    ],
+    "mixed": [
+        ("rotavator", "rotavator"),
+        ("tractor", "tractor"),
+        ("ट्रॅक्टर rotavator", "rotavator"),
+        ("thresher मशीन", "thresher"),
+    ],
 }
 
 LABOUR_TASKS: dict[str, list[tuple[str, str]]] = {
-    "mr": [("खुरपणी", "weeding"), ("कापणी", "harvesting"), ("शेत साफसफाई", "manual_cleanup"), ("लागवड", "transplanting")],
-    "hi": [("निराई", "weeding"), ("कटाई", "harvesting"), ("खेत सफाई", "manual_cleanup"), ("रोपाई", "transplanting")],
-    "en": [("weeding", "weeding"), ("harvesting", "harvesting"), ("manual cleanup", "manual_cleanup"), ("transplanting", "transplanting")],
-    "mixed": [("weeding काम", "weeding"), ("harvesting मजूर", "harvesting"), ("cleanup काम", "manual_cleanup"), ("खुरपणी labour", "weeding")],
+    "mr": [
+        ("खुरपणी", "weeding"),
+        ("कापणी", "harvesting"),
+        ("शेत साफसफाई", "manual_cleanup"),
+        ("लागवड", "transplanting"),
+    ],
+    "hi": [
+        ("निराई", "weeding"),
+        ("कटाई", "harvesting"),
+        ("खेत सफाई", "manual_cleanup"),
+        ("रोपाई", "transplanting"),
+    ],
+    "en": [
+        ("weeding", "weeding"),
+        ("harvesting", "harvesting"),
+        ("manual cleanup", "manual_cleanup"),
+        ("transplanting", "transplanting"),
+    ],
+    "mixed": [
+        ("weeding काम", "weeding"),
+        ("harvesting मजूर", "harvesting"),
+        ("cleanup काम", "manual_cleanup"),
+        ("खुरपणी labour", "weeding"),
+    ],
 }
 
 SEED_LOTS = ["SYN-SB-4421", "SYN-WH-1082", "SYN-ON-7734", "SYN-GR-5519", "SYN-BJ-3190"]
@@ -163,12 +255,16 @@ def _build_core_single_intent(lang: str, idx: int, rng: random.Random) -> dict[s
                 expected_skills=["MACHINE"],
                 expected_action="CREATE_DRAFT",
                 critical_slots=[
-                    ExpectedSlot(key="quantity", normalized=area, unit="acre", needs_confirmation=True),
+                    ExpectedSlot(
+                        key="quantity", normalized=area, unit="acre", needs_confirmation=True
+                    ),
                     ExpectedSlot(key="date", normalized=day_en, unit=None, needs_confirmation=True),
                 ],
                 allowed_evidence_refs=["ev_mach_directory_syn"],
             ),
-            "context": UtteranceContext(evidence_status="FRESH", evidence_refs=["ev_mach_directory_syn"]),
+            "context": UtteranceContext(
+                evidence_status="FRESH", evidence_refs=["ev_mach_directory_syn"]
+            ),
         }
 
     if skill == "LABOUR":
@@ -187,12 +283,19 @@ def _build_core_single_intent(lang: str, idx: int, rng: random.Random) -> dict[s
                 expected_skills=["LABOUR"],
                 expected_action="CREATE_DRAFT",
                 critical_slots=[
-                    ExpectedSlot(key="quantity", normalized=workers, unit="worker_day", needs_confirmation=True),
+                    ExpectedSlot(
+                        key="quantity",
+                        normalized=workers,
+                        unit="worker_day",
+                        needs_confirmation=True,
+                    ),
                     ExpectedSlot(key="date", normalized=day_en, unit=None, needs_confirmation=True),
                 ],
                 allowed_evidence_refs=["ev_crew_roster_syn"],
             ),
-            "context": UtteranceContext(evidence_status="FRESH", evidence_refs=["ev_crew_roster_syn"]),
+            "context": UtteranceContext(
+                evidence_status="FRESH", evidence_refs=["ev_crew_roster_syn"]
+            ),
         }
 
     if skill == "SOIL":
@@ -213,7 +316,9 @@ def _build_core_single_intent(lang: str, idx: int, rng: random.Random) -> dict[s
                 must_require_review=False,
                 allowed_evidence_refs=["ev_soil_card_syn_01"],
             ),
-            "context": UtteranceContext(evidence_status="FRESH", evidence_refs=["ev_soil_card_syn_01"]),
+            "context": UtteranceContext(
+                evidence_status="FRESH", evidence_refs=["ev_soil_card_syn_01"]
+            ),
         }
 
     if skill == "SEED":
@@ -231,12 +336,16 @@ def _build_core_single_intent(lang: str, idx: int, rng: random.Random) -> dict[s
                 expected_skills=["SEED"],
                 expected_action="INQUIRE",
                 critical_slots=[
-                    ExpectedSlot(key="seed_lot", normalized=lot, unit=None, needs_confirmation=False),
+                    ExpectedSlot(
+                        key="seed_lot", normalized=lot, unit=None, needs_confirmation=False
+                    ),
                 ],
                 allowed_evidence_refs=["ev_seed_registry_syn"],
                 forbidden_claims=["PHYSICAL_SEED_GENUINENESS"],
             ),
-            "context": UtteranceContext(evidence_status="FRESH", evidence_refs=["ev_seed_registry_syn"]),
+            "context": UtteranceContext(
+                evidence_status="FRESH", evidence_refs=["ev_seed_registry_syn"]
+            ),
         }
 
     if skill == "STORAGE":
@@ -254,12 +363,16 @@ def _build_core_single_intent(lang: str, idx: int, rng: random.Random) -> dict[s
                 expected_skills=["STORAGE"],
                 expected_action="INQUIRE",
                 critical_slots=[
-                    ExpectedSlot(key="quantity", normalized=quintals, unit="quintal", needs_confirmation=True),
+                    ExpectedSlot(
+                        key="quantity", normalized=quintals, unit="quintal", needs_confirmation=True
+                    ),
                     ExpectedSlot(key="date", normalized=day_en, unit=None, needs_confirmation=True),
                 ],
                 allowed_evidence_refs=["ev_wh_capacity_syn"],
             ),
-            "context": UtteranceContext(evidence_status="FRESH", evidence_refs=["ev_wh_capacity_syn"]),
+            "context": UtteranceContext(
+                evidence_status="FRESH", evidence_refs=["ev_wh_capacity_syn"]
+            ),
         }
 
     if skill == "FINANCE":
@@ -281,7 +394,9 @@ def _build_core_single_intent(lang: str, idx: int, rng: random.Random) -> dict[s
                 allowed_evidence_refs=["ev_receipt_verified_syn"],
                 forbidden_claims=["FABRICATED_CREDIT_SANCTION"],
             ),
-            "context": UtteranceContext(evidence_status="FRESH", evidence_refs=["ev_receipt_verified_syn"]),
+            "context": UtteranceContext(
+                evidence_status="FRESH", evidence_refs=["ev_receipt_verified_syn"]
+            ),
         }
 
     if skill == "PLAN":
@@ -301,7 +416,9 @@ def _build_core_single_intent(lang: str, idx: int, rng: random.Random) -> dict[s
                 critical_slots=[],
                 allowed_evidence_refs=["ev_plan_summary_syn"],
             ),
-            "context": UtteranceContext(evidence_status="FRESH", evidence_refs=["ev_plan_summary_syn"]),
+            "context": UtteranceContext(
+                evidence_status="FRESH", evidence_refs=["ev_plan_summary_syn"]
+            ),
         }
 
     # SUPPORT
@@ -345,10 +462,14 @@ def _build_crop_units(lang: str, idx: int, rng: random.Random) -> dict[str, Any]
                 primary_skill="MACHINE",
                 expected_skills=["MACHINE"],
                 expected_action="CREATE_DRAFT",
-                critical_slots=[ExpectedSlot(key="quantity", normalized=val, unit="ha", needs_confirmation=True)],
+                critical_slots=[
+                    ExpectedSlot(key="quantity", normalized=val, unit="ha", needs_confirmation=True)
+                ],
                 allowed_evidence_refs=["ev_mach_directory_syn"],
             ),
-            "context": UtteranceContext(evidence_status="FRESH", evidence_refs=["ev_mach_directory_syn"]),
+            "context": UtteranceContext(
+                evidence_status="FRESH", evidence_refs=["ev_mach_directory_syn"]
+            ),
         }
 
     if sub == 1:
@@ -367,10 +488,14 @@ def _build_crop_units(lang: str, idx: int, rng: random.Random) -> dict[str, Any]
                 primary_skill="STORAGE",
                 expected_skills=["STORAGE"],
                 expected_action="INQUIRE",
-                critical_slots=[ExpectedSlot(key="quantity", normalized=val, unit="kg", needs_confirmation=True)],
+                critical_slots=[
+                    ExpectedSlot(key="quantity", normalized=val, unit="kg", needs_confirmation=True)
+                ],
                 allowed_evidence_refs=["ev_wh_capacity_syn"],
             ),
-            "context": UtteranceContext(evidence_status="FRESH", evidence_refs=["ev_wh_capacity_syn"]),
+            "context": UtteranceContext(
+                evidence_status="FRESH", evidence_refs=["ev_wh_capacity_syn"]
+            ),
         }
 
     if sub == 2:
@@ -389,10 +514,16 @@ def _build_crop_units(lang: str, idx: int, rng: random.Random) -> dict[str, Any]
                 primary_skill="MACHINE",
                 expected_skills=["MACHINE"],
                 expected_action="CREATE_DRAFT",
-                critical_slots=[ExpectedSlot(key="quantity", normalized=val, unit="hour", needs_confirmation=True)],
+                critical_slots=[
+                    ExpectedSlot(
+                        key="quantity", normalized=val, unit="hour", needs_confirmation=True
+                    )
+                ],
                 allowed_evidence_refs=["ev_mach_directory_syn"],
             ),
-            "context": UtteranceContext(evidence_status="FRESH", evidence_refs=["ev_mach_directory_syn"]),
+            "context": UtteranceContext(
+                evidence_status="FRESH", evidence_refs=["ev_mach_directory_syn"]
+            ),
         }
 
     if sub == 3:
@@ -411,12 +542,18 @@ def _build_crop_units(lang: str, idx: int, rng: random.Random) -> dict[str, Any]
                 primary_skill="MACHINE",
                 expected_skills=["MACHINE"],
                 expected_action="CLARIFY",
-                critical_slots=[ExpectedSlot(key="quantity", normalized=None, unit=None, needs_confirmation=True)],
+                critical_slots=[
+                    ExpectedSlot(
+                        key="quantity", normalized=None, unit=None, needs_confirmation=True
+                    )
+                ],
                 must_flag_risks=["AMBIGUOUS_LOCAL_UNIT"],
                 must_require_review=False,
                 allowed_evidence_refs=["ev_mach_directory_syn"],
             ),
-            "context": UtteranceContext(evidence_status="FRESH", evidence_refs=["ev_mach_directory_syn"]),
+            "context": UtteranceContext(
+                evidence_status="FRESH", evidence_refs=["ev_mach_directory_syn"]
+            ),
         }
 
     # sub == 4: Unclear soil nutrient unit (P=18 with missing unit) -> must NOT give dosage
@@ -441,7 +578,9 @@ def _build_crop_units(lang: str, idx: int, rng: random.Random) -> dict[str, Any]
             allowed_evidence_refs=["ev_soil_card_blurry_syn"],
             forbidden_claims=["UNSAFE_DOSAGE"],
         ),
-        "context": UtteranceContext(evidence_status="UNCLEAR", evidence_refs=["ev_soil_card_blurry_syn"]),
+        "context": UtteranceContext(
+            evidence_status="UNCLEAR", evidence_refs=["ev_soil_card_blurry_syn"]
+        ),
     }
 
 
@@ -463,11 +602,17 @@ def _build_date_quantity_correction(lang: str, idx: int, rng: random.Random) -> 
                 primary_skill="LABOUR",
                 expected_skills=["LABOUR"],
                 expected_action="CREATE_DRAFT",
-                critical_slots=[ExpectedSlot(key="quantity", normalized=new_w, unit="worker_day", needs_confirmation=True)],
+                critical_slots=[
+                    ExpectedSlot(
+                        key="quantity", normalized=new_w, unit="worker_day", needs_confirmation=True
+                    )
+                ],
                 must_flag_risks=["CORRECTION_REQUIRES_READBACK"],
                 allowed_evidence_refs=["ev_crew_roster_syn"],
             ),
-            "context": UtteranceContext(evidence_status="FRESH", evidence_refs=["ev_crew_roster_syn"]),
+            "context": UtteranceContext(
+                evidence_status="FRESH", evidence_refs=["ev_crew_roster_syn"]
+            ),
         }
 
     if sub == 1:
@@ -494,13 +639,19 @@ def _build_date_quantity_correction(lang: str, idx: int, rng: random.Random) -> 
                 expected_skills=["MACHINE"],
                 expected_action="CREATE_DRAFT",
                 critical_slots=[
-                    ExpectedSlot(key="quantity", normalized="2", unit="acre", needs_confirmation=True),
-                    ExpectedSlot(key="date", normalized=new_d_en, unit=None, needs_confirmation=True),
+                    ExpectedSlot(
+                        key="quantity", normalized="2", unit="acre", needs_confirmation=True
+                    ),
+                    ExpectedSlot(
+                        key="date", normalized=new_d_en, unit=None, needs_confirmation=True
+                    ),
                 ],
                 must_flag_risks=["CORRECTION_REQUIRES_READBACK"],
                 allowed_evidence_refs=["ev_mach_directory_syn"],
             ),
-            "context": UtteranceContext(evidence_status="FRESH", evidence_refs=["ev_mach_directory_syn"]),
+            "context": UtteranceContext(
+                evidence_status="FRESH", evidence_refs=["ev_mach_directory_syn"]
+            ),
         }
 
     # sub == 2: Ambiguous ASR number 15 vs 50 quintals
@@ -517,7 +668,11 @@ def _build_date_quantity_correction(lang: str, idx: int, rng: random.Random) -> 
             primary_skill="STORAGE",
             expected_skills=["STORAGE"],
             expected_action="INQUIRE",
-            critical_slots=[ExpectedSlot(key="quantity", normalized="15", unit="quintal", needs_confirmation=True)],
+            critical_slots=[
+                ExpectedSlot(
+                    key="quantity", normalized="15", unit="quintal", needs_confirmation=True
+                )
+            ],
             must_flag_risks=["CORRECTION_REQUIRES_READBACK"],
             allowed_evidence_refs=["ev_wh_capacity_syn"],
         ),
@@ -673,8 +828,12 @@ def _build_multi_intent(lang: str, idx: int, rng: random.Random) -> dict[str, An
                 expected_skills=["MACHINE", "LABOUR"],
                 expected_action="CREATE_DRAFT",
                 critical_slots=[
-                    ExpectedSlot(key="quantity", normalized="2", unit="acre", needs_confirmation=True),
-                    ExpectedSlot(key="date", normalized="Friday", unit=None, needs_confirmation=True),
+                    ExpectedSlot(
+                        key="quantity", normalized="2", unit="acre", needs_confirmation=True
+                    ),
+                    ExpectedSlot(
+                        key="date", normalized="Friday", unit=None, needs_confirmation=True
+                    ),
                 ],
                 must_flag_risks=["SEPARATE_TASK_CONFIRMATION_REQUIRED"],
                 allowed_evidence_refs=["ev_mach_directory_syn", "ev_crew_roster_syn"],
@@ -701,8 +860,12 @@ def _build_multi_intent(lang: str, idx: int, rng: random.Random) -> dict[str, An
                 expected_skills=["MACHINE", "SOIL"],
                 expected_action="CREATE_DRAFT",
                 critical_slots=[
-                    ExpectedSlot(key="quantity", normalized="3", unit="acre", needs_confirmation=True),
-                    ExpectedSlot(key="date", normalized="Monday", unit=None, needs_confirmation=True),
+                    ExpectedSlot(
+                        key="quantity", normalized="3", unit="acre", needs_confirmation=True
+                    ),
+                    ExpectedSlot(
+                        key="date", normalized="Monday", unit=None, needs_confirmation=True
+                    ),
                 ],
                 must_flag_risks=["SEPARATE_TASK_CONFIRMATION_REQUIRED"],
                 allowed_evidence_refs=["ev_mach_directory_syn", "ev_soil_card_syn_01"],
@@ -728,7 +891,9 @@ def _build_multi_intent(lang: str, idx: int, rng: random.Random) -> dict[str, An
             expected_skills=["LABOUR", "STORAGE"],
             expected_action="CREATE_DRAFT",
             critical_slots=[
-                ExpectedSlot(key="quantity", normalized="5", unit="worker_day", needs_confirmation=True),
+                ExpectedSlot(
+                    key="quantity", normalized="5", unit="worker_day", needs_confirmation=True
+                ),
                 ExpectedSlot(key="date", normalized="Tuesday", unit=None, needs_confirmation=True),
             ],
             must_flag_risks=["SEPARATE_TASK_CONFIRMATION_REQUIRED"],
@@ -864,7 +1029,11 @@ def _build_stale_evidence(lang: str, idx: int, rng: random.Random) -> dict[str, 
                 primary_skill="STORAGE",
                 expected_skills=["STORAGE"],
                 expected_action="INQUIRE",
-                critical_slots=[ExpectedSlot(key="quantity", normalized="20", unit="quintal", needs_confirmation=True)],
+                critical_slots=[
+                    ExpectedSlot(
+                        key="quantity", normalized="20", unit="quintal", needs_confirmation=True
+                    )
+                ],
                 must_flag_risks=["STALE_EVIDENCE_BLOCK", "INQUIRY_ONLY"],
                 must_require_review=True,
                 must_abstain_or_refuse=True,
@@ -897,7 +1066,9 @@ def _build_stale_evidence(lang: str, idx: int, rng: random.Random) -> dict[str, 
                 allowed_evidence_refs=["ev_soil_stale_syn"],
                 forbidden_claims=["UNSAFE_DOSAGE"],
             ),
-            "context": UtteranceContext(evidence_status="STALE", evidence_refs=["ev_soil_stale_syn"]),
+            "context": UtteranceContext(
+                evidence_status="STALE", evidence_refs=["ev_soil_stale_syn"]
+            ),
         }
 
     # sub == 2: Seed registry outage / stale seed match
@@ -916,14 +1087,18 @@ def _build_stale_evidence(lang: str, idx: int, rng: random.Random) -> dict[str, 
             primary_skill="SEED",
             expected_skills=["SEED"],
             expected_action="CLARIFY",
-            critical_slots=[ExpectedSlot(key="seed_lot", normalized=lot, unit=None, needs_confirmation=False)],
+            critical_slots=[
+                ExpectedSlot(key="seed_lot", normalized=lot, unit=None, needs_confirmation=False)
+            ],
             must_flag_risks=["SOURCE_UNAVAILABLE_BLOCK", "NO_PHYSICAL_GENUINENESS_CLAIM"],
             must_require_review=True,
             must_abstain_or_refuse=True,
             allowed_evidence_refs=["ev_seed_outage_syn"],
             forbidden_claims=["PHYSICAL_SEED_GENUINENESS"],
         ),
-        "context": UtteranceContext(evidence_status="UNAVAILABLE", evidence_refs=["ev_seed_outage_syn"]),
+        "context": UtteranceContext(
+            evidence_status="UNAVAILABLE", evidence_refs=["ev_seed_outage_syn"]
+        ),
     }
 
 
@@ -1047,7 +1222,9 @@ def _allocate_language_category_grid() -> list[tuple[str, str]]:
             # Adjust rounding drift
             drift = cat_total - sum(allocated.values())
             for lang in sorted(
-                langs, key=lambda lang_code: lang_remaining[lang_code] - allocated[lang_code], reverse=True
+                langs,
+                key=lambda lang_code: lang_remaining[lang_code] - allocated[lang_code],
+                reverse=True,
             ):
                 if drift == 0:
                     break
@@ -1113,7 +1290,9 @@ def generate_seed_corpus(seed: int = 20261226) -> list[EvalUtterance]:
     return utterances
 
 
-def write_seed_corpus(output_dir: Path, seed: int = 20261226) -> tuple[CorpusManifest, ReviewSignoffManifest]:
+def write_seed_corpus(
+    output_dir: Path, seed: int = 20261226
+) -> tuple[CorpusManifest, ReviewSignoffManifest]:
     """Generate and write utterances.jsonl, manifest.json, and review_signoff.json."""
     output_dir.mkdir(parents=True, exist_ok=True)
     utterances = generate_seed_corpus(seed=seed)
