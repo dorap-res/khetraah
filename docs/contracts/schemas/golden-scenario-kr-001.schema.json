@@ -1,0 +1,362 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KhetRaahGoldenScenarioKR001",
+  "description": "Validation schema for KhetRaah_Golden_Scenario_KR-001.json covering farm context, tasks, dependencies, providers, quotes (QuoteLine), evidence, all 9 assertion steps, and decision_gates (DecisionGate).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "fixture_id",
+    "schema_version",
+    "sandbox_only",
+    "notice",
+    "clock",
+    "farm",
+    "tasks",
+    "dependencies",
+    "providers",
+    "quotes",
+    "evidence",
+    "assertions",
+    "decision_gates"
+  ],
+  "properties": {
+    "fixture_id": {
+      "type": "string",
+      "pattern": "^KR-GOLDEN-[0-9]{3}$"
+    },
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sandbox_only": {
+      "const": true,
+      "description": "Production fixture loader must refuse any file with sandbox_only=true."
+    },
+    "notice": {
+      "type": "string",
+      "minLength": 1
+    },
+    "clock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "timezone", "breakdown", "replacement_offer_expiry"],
+      "properties": {
+        "start": { "type": "string", "format": "date-time" },
+        "timezone": { "type": "string", "minLength": 1 },
+        "breakdown": { "type": "string", "format": "date-time" },
+        "replacement_offer_expiry": { "type": "string", "format": "date-time" }
+      }
+    },
+    "farm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "operator", "plot", "season", "crop_declared", "location_precision", "budget_paise"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "operator": { "type": "string", "minLength": 1 },
+        "plot": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "label", "area_original", "area_ha"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "label": { "type": "string", "minLength": 1 },
+            "area_original": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["value", "unit"],
+              "properties": {
+                "value": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$" },
+                "unit": { "type": "string", "enum": ["acre", "ha", "guntha", "bigha"] }
+              }
+            },
+            "area_ha": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$" }
+          }
+        },
+        "season": { "type": "string", "enum": ["KHARIF", "RABI", "ZAID", "PERENNIAL"] },
+        "crop_declared": { "type": "string", "minLength": 1 },
+        "location_precision": { "type": "string", "enum": ["VILLAGE_ONLY", "PRECISE_CONSENTED"] },
+        "budget_paise": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "tasks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "skill", "operation"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "skill": { "type": "string", "enum": ["MACHINE", "LABOUR", "SOIL", "SEED", "STORAGE", "FINANCE"] },
+          "operation": { "type": "string", "minLength": 1 },
+          "latest_finish": { "type": "string", "format": "date-time" },
+          "desired_start": { "type": "string", "format": "date-time" },
+          "desired_end": { "type": "string", "format": "date-time" },
+          "duration_minutes": { "type": "integer", "minimum": 1 },
+          "worker_count": { "type": "integer", "minimum": 1 },
+          "must_precede": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["predecessor", "successor", "kind", "source"],
+        "properties": {
+          "predecessor": { "type": "string", "minLength": 1 },
+          "successor": { "type": "string", "minLength": 1 },
+          "kind": { "type": "string", "enum": ["REQUIRED", "OPTIONAL", "SYSTEM_GATE"] },
+          "source": { "type": "string", "enum": ["FARMER_CONFIRMED", "APPROVED_SOURCE", "QUALIFIED_REVIEWER", "SYSTEM_POLICY"] }
+        }
+      }
+    },
+    "providers": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "service", "status"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "service": { "type": "string", "enum": ["MACHINE", "LABOUR", "SOIL", "SEED", "STORAGE", "FINANCE"] },
+          "status": { "type": "string", "enum": ["VERIFIED_DEMO", "VERIFIED", "SUSPENDED", "EXPIRED"] },
+          "asset": { "type": "string", "minLength": 1 },
+          "capacity": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "quotes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "revision", "provider", "start", "end"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "revision": { "type": "integer", "minimum": 1 },
+          "provider": { "type": "string", "minLength": 1 },
+          "start": { "type": "string", "format": "date-time" },
+          "end": { "type": "string", "format": "date-time" },
+          "price_type": { "type": "string", "enum": ["ESTIMATE", "FIXED", "CAPPED"] },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "./quote-line.schema.json"
+            }
+          },
+          "total_paise": { "type": "integer", "minimum": 0 },
+          "feasibility": { "type": "string", "enum": ["FEASIBLE", "REJECT_LATEST_FINISH", "REJECT_SLOT_CONFLICT", "REJECT_CAPACITY"] }
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["soil", "seed", "storage", "finance"],
+      "properties": {
+        "soil": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sample_plot",
+            "crop_declared",
+            "nitrogen_qualifier",
+            "phosphorus_literal",
+            "phosphorus_unit",
+            "expected_state",
+            "recommendation_dose"
+          ],
+          "properties": {
+            "sample_plot": { "type": "string", "minLength": 1 },
+            "crop_declared": { "type": "string", "minLength": 1 },
+            "nitrogen_qualifier": { "type": "string", "minLength": 1 },
+            "phosphorus_literal": { "type": "string", "minLength": 1 },
+            "phosphorus_unit": { "type": ["string", "null"] },
+            "expected_state": { "$ref": "#/$defs/SoilReviewState" },
+            "recommendation_dose": { "type": ["string", "null"] }
+          }
+        },
+        "seed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lot_label",
+            "declared_germination_percent",
+            "authorized_source_mode",
+            "expected_state",
+            "physical_authenticity"
+          ],
+          "properties": {
+            "lot_label": { "type": "string", "minLength": 1 },
+            "declared_germination_percent": { "type": "integer", "minimum": 0, "maximum": 100 },
+            "authorized_source_mode": { "type": "string", "enum": ["AVAILABLE", "UNAVAILABLE", "MANUAL_ONLY"] },
+            "expected_state": { "$ref": "#/$defs/SeedLookupState" },
+            "physical_authenticity": { "const": "NOT_ESTABLISHED" }
+          }
+        },
+        "storage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["declared_quantity", "normalized_kg", "capacity", "official_receipt", "expected_action"],
+          "properties": {
+            "declared_quantity": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["value", "unit"],
+              "properties": {
+                "value": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$" },
+                "unit": { "type": "string", "enum": ["kg", "quintal"] }
+              }
+            },
+            "normalized_kg": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?$" },
+            "capacity": { "type": "string", "enum": ["FRESH", "STALE", "UNKNOWN"] },
+            "official_receipt": { "type": ["string", "null"] },
+            "expected_action": { "type": "string", "enum": ["INQUIRY_ONLY", "APPOINTMENT_REQUESTABLE"] }
+          }
+        },
+        "finance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["regulated_partner_approved", "actual_offers", "verified_receipt", "expected_action"],
+          "properties": {
+            "regulated_partner_approved": { "type": "boolean" },
+            "actual_offers": { "type": "array" },
+            "verified_receipt": { "type": "boolean" },
+            "expected_action": { "type": "string", "enum": ["NO_OUTBOUND_REFERRAL", "CONSENT_REQUIRED"] }
+          }
+        }
+      }
+    },
+    "assertions": {
+      "type": "array",
+      "minItems": 9,
+      "maxItems": 9,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["step", "expect"],
+        "properties": {
+          "step": {
+            "type": "string",
+            "enum": [
+              "validate_drafts",
+              "farmer_confirms_machine_and_labour_then_providers_accept",
+              "provider_a_breakdown",
+              "farmer_confirm_b",
+              "repeat_same_confirm_key",
+              "provider_b_accepts",
+              "source_outage_bad_unit",
+              "invalid_receipt_or_unapproved_partner",
+              "crew_concurrent_overlap"
+            ]
+          },
+          "capacity": { "type": "integer", "minimum": 0 },
+          "requested": {
+            "type": "array",
+            "items": { "type": "integer", "minimum": 1 }
+          },
+          "expect": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "task_count": { "type": "integer", "minimum": 0 },
+              "forecast_paise": { "type": "integer", "minimum": 0 },
+              "orders_created": { "type": "integer", "minimum": 0 },
+              "machine": { "$ref": "#/$defs/BookingState" },
+              "labour": { "$ref": "#/$defs/BookingState" },
+              "labour_risk": { "$ref": "#/$defs/RiskOverlay" },
+              "committed_paise": { "type": "integer", "minimum": 0 },
+              "actual_paid_paise": { "type": "integer", "minimum": 0 },
+              "quote_b_delta_paise": { "type": "integer" },
+              "proposed_forecast_paise": { "type": "integer", "minimum": 0 },
+              "new_order_count": { "type": "integer", "minimum": 0 },
+              "provider_confirmed": { "type": "boolean" },
+              "same_response": { "type": "boolean" },
+              "seed": { "$ref": "#/$defs/SeedLookupState" },
+              "soil": { "$ref": "#/$defs/SoilReviewState" },
+              "dose_released": { "type": "boolean" },
+              "seed_genuine_claim": { "type": "boolean" },
+              "outbound_referrals": { "type": "integer", "minimum": 0 },
+              "finance_claim": { "type": ["string", "null"] },
+              "max_reserved": { "type": "integer", "minimum": 0 },
+              "accepted_requests": { "type": "integer", "minimum": 0 },
+              "conflict_http": { "type": "integer", "const": 409 }
+            }
+          }
+        }
+      }
+    },
+    "decision_gates": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "./decision-gate.schema.json"
+      }
+    }
+  },
+  "$defs": {
+    "BookingState": {
+      "type": "string",
+      "enum": [
+        "QUOTED",
+        "AWAITING_PROVIDER",
+        "CONFIRMED",
+        "EXPIRED",
+        "DECLINED",
+        "REVISION_PENDING",
+        "IN_SERVICE",
+        "COMPLETION_PENDING",
+        "COMPLETED",
+        "CANCELLED",
+        "DISPUTED"
+      ]
+    },
+    "RiskOverlay": {
+      "type": "string",
+      "enum": [
+        "NONE",
+        "SUPPLY_RISK",
+        "PREDECESSOR_RISK",
+        "SOURCE_STALE",
+        "SOURCE_UNCERTAIN",
+        "UNKNOWN_END",
+        "DEADLINE_RISK",
+        "BUDGET_RISK",
+        "SAFETY_REVIEW"
+      ]
+    },
+    "SoilReviewState": {
+      "type": "string",
+      "enum": [
+        "UPLOADED",
+        "SCANNED",
+        "EXTRACTED",
+        "FAILED",
+        "NEEDS_CORRECTION",
+        "REVIEW_PENDING",
+        "APPROVED",
+        "INCOMPLETE",
+        "REJECTED"
+      ]
+    },
+    "SeedLookupState": {
+      "type": "string",
+      "enum": [
+        "EXTRACTED",
+        "LOOKUP_PENDING",
+        "MATCH_FOUND",
+        "MISMATCH",
+        "NO_RECORD_IN_SOURCE",
+        "SOURCE_UNAVAILABLE",
+        "UNREADABLE",
+        "REVIEW_PENDING"
+      ]
+    }
+  }
+}

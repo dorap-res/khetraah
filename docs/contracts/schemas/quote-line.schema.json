@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://khetraah.example.invalid/contracts/v2.1/schemas/quote-line.schema.json",
+  "title": "QuoteLine",
+  "description": "Canonical KhetRaah quote line carrying both typed kind and human-readable label with integer paise currency and decimal string quantities.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "label",
+    "amount_paise"
+  ],
+  "properties": {
+    "kind": {
+      "type": "string",
+      "enum": [
+        "EQUIPMENT",
+        "WAGE",
+        "TRANSPORT",
+        "SERVICE_FEE",
+        "TAX",
+        "ADDON",
+        "STORAGE_FEE",
+        "ASSAY_FEE"
+      ],
+      "description": "Canonical line item category."
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-readable localized/display label for the quote line."
+    },
+    "rate_paise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unit rate in integer INR paise."
+    },
+    "quantity": {
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]+)?$",
+      "description": "Exact decimal quantity encoded as a string (never float)."
+    },
+    "basis": {
+      "type": "string",
+      "enum": [
+        "worker_day",
+        "hour",
+        "acre",
+        "job",
+        "fixed"
+      ],
+      "description": "Billing basis for rate_paise * quantity."
+    },
+    "minimum_paise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Explicit minimum charge in integer paise, if applicable."
+    },
+    "cap_paise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Pre-authorized cap in integer paise, if agreed."
+    },
+    "tax_rule_version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Pinned tax/fee calculation rule version."
+    },
+    "recipient": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Beneficiary/recipient reference for this line item."
+    },
+    "included": {
+      "type": "boolean",
+      "description": "Whether this item is included in the base quote or itemized separately."
+    },
+    "amount_paise": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Deterministic line total in integer INR paise."
+    }
+  }
+}

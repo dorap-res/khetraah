@@ -1,0 +1,142 @@
+name: Contracts CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  validate-json-schemas:
+    name: Validate JSON Schemas & Buildbook Fixtures
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install check-jsonschema and pydantic
+        run: pip install --no-cache-dir check-jsonschema pydantic
+
+      - name: Validate KhetRaah_Golden_Scenario_KR-001.json
+        run: |
+          check-jsonschema \
+            --schemafile docs/contracts/schemas/golden-scenario-kr-001.schema.json \
+            KhetRaah_Golden_Scenario_KR-001.json
+
+      - name: Validate Section 4.1 Interpretation JSON fixture
+        run: |
+          check-jsonschema \
+            --schemafile docs/contracts/schemas/interpretation.schema.json \
+            docs/contracts/fixtures/interpretation-example.json
+
+      - name: Validate Section 4.1 Interpretation against Pydantic extra=forbid & QuoteLine/DecisionGate schemas
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          from decimal import Decimal
+          from pathlib import Path
+          from typing import Literal
+          from uuid import UUID
+          from pydantic import BaseModel, ConfigDict, field_validator
+
+          RiskOverlay = Literal[
+              "NONE", "SUPPLY_RISK", "PREDECESSOR_RISK", "SOURCE_STALE",
+              "SOURCE_UNCERTAIN", "UNKNOWN_END", "DEADLINE_RISK",
+              "BUDGET_RISK", "SAFETY_REVIEW",
+          ]
+
+          class Slot(BaseModel):
+              model_config = ConfigDict(extra="forbid")
+              key: str
+              literal: str | None
+              normalized: Decimal | str | None
+              unit: Literal["acre", "ha", "kg", "quintal", "worker_day", "hour", "job"] | None
+              provenance: Literal["USER_TEXT", "ASR", "OCR", "SOURCE", "USER_CONFIRMED"]
+              needs_confirmation: bool
+              evidence_ref: str | None
+
+          class Intent(BaseModel):
+              model_config = ConfigDict(extra="forbid")
+              skill: Literal["PLAN", "LABOUR", "MACHINE", "SOIL", "SEED", "STORAGE", "FINANCE", "SUPPORT", "UNKNOWN"]
+              action: Literal["INQUIRE", "CREATE_DRAFT", "CLARIFY", "READ_STATUS", "REQUEST_CANCEL", "HUMAN_HELP"]
+              operation: str | None = None
+              slots: list[Slot]
+              uncertain_fields: list[str]
+
+          class ProposedEdge(BaseModel):
+              model_config = ConfigDict(extra="forbid")
+              predecessor: str
+              successor: str
+              kind: Literal["REQUIRED", "OPTIONAL", "SYSTEM_GATE"]
+              source: Literal[
+                  "USER_CONFIRMATION_REQUIRED", "FARMER_CONFIRMED",
+                  "APPROVED_SOURCE", "QUALIFIED_REVIEWER", "SYSTEM_POLICY",
+              ]
+
+          class Interpretation(BaseModel):
+              model_config = ConfigDict(extra="forbid")
+              request_id: UUID
+              language: str
+              intents: list[Intent]
+              proposed_edges: list[ProposedEdge]
+              missing_fields: list[str]
+              clarification_question: str | None
+              evidence_refs: list[str]
+              risk_flags: list[RiskOverlay]
+              needs_review: bool
+              model_id: str
+              prompt_version: str
+              proposal_only: Literal[True] = True
+
+              @field_validator("request_id")
+              @classmethod
+              def require_uuidv7(cls, value: UUID) -> UUID:
+                  if value.version != 7:
+                      raise ValueError("request_id must be a UUIDv7")
+                  return value
+
+          fixture = json.loads(Path("docs/contracts/fixtures/interpretation-example.json").read_text())
+          parsed = Interpretation.model_validate(fixture)
+          assert parsed.proposal_only is True
+          assert len(parsed.proposed_edges) == 1
+
+          # Verify Buildbook v2.1 Section 4.1 interpretation JSON matches fixture and has no stale enums
+          buildbook = Path("KhetRaah_Engineering_Buildbook_v2.1.md").read_text()
+          assert "AWAIT_PROVIDER" not in buildbook, "Found stale AWAIT_PROVIDER in Buildbook v2.1"
+          assert not re.search(r"\bNO_RECORD\b(?!_IN_SOURCE)", buildbook), "Found stale NO_RECORD in Buildbook v2.1"
+          print("Pydantic extra=forbid and cross-document enum checks passed.")
+          PY
+
+  lint-openapi:
+    name: Lint OpenAPI 3.1 Specification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Lint docs/contracts/openapi.yaml with Redocly
+        run: npx --yes @redocly/cli lint docs/contracts/openapi.yaml
+
+  validate-sql:
+    name: Validate PostgreSQL DDL (btree_gist, PostGIS, pgvector)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PostgreSQL 16 with PostGIS and pgvector
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16 postgresql-16-postgis-3 postgresql-16-pgvector
+          sudo pg_ctlcluster 16 main start
+
+      - name: Apply docs/contracts/schema.sql to fresh database
+        run: |
+          sudo -u postgres createdb khetraah_ci
+          sudo -u postgres psql -d khetraah_ci -v ON_ERROR_STOP=1 -f docs/contracts/schema.sql

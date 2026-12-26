@@ -1,0 +1,3169 @@
+openapi: 3.1.0
+info:
+  title: KhetRaah HTTP API Contract
+  version: 2.1.0
+  summary: Reconciled v2.1 language-neutral HTTP API contract for KhetRaah.
+  description: |
+    Canonical OpenAPI 3.1.0 specification covering all 22 endpoint groups from
+    `KhetRaah_Engineering_Buildbook_v2.1.md` Section 4.
+
+    ## Safety & Financial Invariants
+    - **No autonomous AI commitments:** AI interpretation outputs carry `proposal_only: true` and never execute bookings, payments, or referrals.
+    - **Integer INR paise currency:** All monetary amounts are integers in INR paise (`*_paise`); quantities use exact decimal strings.
+    - **No generic status PATCH:** State transitions on bookings, intakes, soil reviews, seed checks, referrals, and support cases use explicit action sub-resources (`POST .../{action}`).
+
+    ## Cursor Pagination Envelope
+    All collection endpoints accept `cursor` (opaque token) and `limit` (`1..100`, default `20`) with allowlisted filters, returning `{ items, next_cursor, has_more, limit }`.
+
+    ## Unified RFC 9457 Error Contract
+    All 4xx and 5xx error responses return `application/problem+json` conforming to `ProblemDetail` (`type`, `title`, `status`, `code`, `detail`, `trace_id`, `retryable`, `retry_after`, `next`, `field_errors`).
+
+    ## Idempotency & RFC 8785 JCS Canonicalization (`request_sha256`)
+    Externally retryable write endpoints require the `Idempotency-Key` header.
+    1. Validate the JSON request body against the operation's schema (including `expected_revision`/`expected_version`, `terms_hash`, `acknowledged_total_paise`, and `consent_id` where applicable).
+    2. Serialize the validated JSON body using **RFC 8785 JSON Canonicalization Scheme (JCS)**: UTF-8 encoding, object keys sorted lexicographically by UTF-16 code units, no insignificant whitespace, and deterministic number formatting (all currency values are integer paise; decimal quantities are strings).
+    3. Compute lowercase hexadecimal SHA-256 over the JCS byte sequence to produce `request_sha256` (64 hex characters).
+    4. Key the idempotency ledger by `(actor_id, operation, idem_key)` in `request_idempotency`.
+    5. If `(actor_id, operation, idem_key)` already exists with the same `request_sha256`, replay the persisted HTTP status code and JSON body without re-executing side effects.
+    6. If `(actor_id, operation, idem_key)` already exists with a different `request_sha256`, reject with `409 Conflict` (`code: "IDEMPOTENCY_KEY_REUSED"`).
+  contact:
+    name: KhetRaah Engineering
+    url: https://khetraah.example.invalid/docs
+  license:
+    name: Proprietary - Pre-Pilot Specification
+    identifier: LicenseRef-KhetRaah-Spec
+
+servers:
+  - url: https://api.khetraah.example.invalid/api/v1
+    description: Placeholder India-region TLS API base URL (no live deployment)
+
+security:
+  - sessionCookie: []
+    csrfHeader: []
+  - bearerAuth: []
+
+tags:
+  - name: 01-Auth
+    description: OTP authentication and session lifecycle
+  - name: 02-Profile-Identity
+    description: Account profile and verified channel identity links
+  - name: 03-Consents-Privacy
+    description: Append-only consent ledger and DPDP data rights requests
+  - name: 04-Farms-Plots-Seasons
+    description: Farm, plot, and season management
+  - name: 05-Conversations-Jobs
+    description: Asynchronous inbound message intake and job status polling
+  - name: 06-Media
+    description: Presigned quarantine upload, scan completion, and scoped retrieval
+  - name: 07-Plans-Revisions
+    description: Dependency-aware work plans, revisions, and decision gates
+  - name: 08-Options-Quotes
+    description: Task provider option search and immutable quote snapshots
+  - name: 09-Quote-Confirm
+    description: Explicit farmer quote confirmation creating AWAITING_PROVIDER holds
+  - name: 10-Bookings
+    description: Explicit booking lifecycle commands (no generic status PATCH)
+  - name: 11-Providers
+    description: Verified provider crews, machines, availability, maintenance, and rate cards
+  - name: 12-Batches
+    description: Shared route-batch proposals and per-farmer opt-in quotes
+  - name: 13-Soil
+    description: Soil Health Card OCR extraction, correction, and qualified review
+  - name: 14-Seed
+    description: Seed pack label extraction and authorized registry lookup
+  - name: 15-Warehouses-Receipts
+    description: Warehouse options, intake appointments, assay, and authoritative official receipts
+  - name: 16-Finance-Referrals
+    description: Verified regulated lender offers and consented referrals
+  - name: 17-Payments-Cash
+    description: Service invoice PSP checkout, refunds, and two-party cash acknowledgement
+  - name: 18-Support
+    description: Support, grievance, and dispute case workflows
+  - name: 19-Ops
+    description: Operations queues, audit logs, and dual-control governance decisions
+  - name: 20-Webhooks
+    description: Signed partner, channel, and PSP inbound webhooks
+  - name: 21-Health-Metrics
+    description: Liveness, readiness, and protected operational metrics
+  - name: 22-Internal-AI
+    description: Private scoped AI orchestration and read-only tool endpoints
+
+paths:
+  # =========================================================================
+  # 1. Auth
+  # =========================================================================
+  /auth/otp/request:
+    post:
+      operationId: requestOtp
+      summary: Request OTP challenge
+      description: Issues a rate-limited, expiring OTP challenge scoped to a specific authentication or linking purpose.
+      tags: [01-Auth]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [contact, channel, purpose, locale]
+              properties:
+                contact: { type: string, minLength: 4 }
+                channel: { type: string, enum: [SMS, TELEGRAM, PWA] }
+                purpose: { type: string, enum: [LOGIN, LINK_IDENTITY, STEP_UP] }
+                locale: { type: string, example: mr-IN }
+      responses:
+        '202':
+          description: OTP challenge queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [challenge_id, expires_at, attempt_budget]
+                properties:
+                  challenge_id: { $ref: '#/components/schemas/UuidV7' }
+                  expires_at: { type: string, format: date-time }
+                  attempt_budget: { type: integer, minimum: 1 }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/otp/verify:
+    post:
+      operationId: verifyOtp
+      summary: Verify OTP challenge
+      description: Verifies an unexpired OTP challenge and establishes a secure HttpOnly SameSite session.
+      tags: [01-Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [challenge_id, code]
+              properties:
+                challenge_id: { $ref: '#/components/schemas/UuidV7' }
+                code: { type: string, minLength: 4, maxLength: 10 }
+      responses:
+        '200':
+          description: Authenticated session created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account_id, session_id, expires_at]
+                properties:
+                  account_id: { $ref: '#/components/schemas/UuidV7' }
+                  session_id: { $ref: '#/components/schemas/UuidV7' }
+                  expires_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /auth/logout:
+    post:
+      operationId: logoutSession
+      summary: Revoke current session
+      description: Terminates the authenticated session and invalidates CSRF tokens.
+      tags: [01-Auth]
+      responses:
+        '204':
+          description: Session revoked
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # =========================================================================
+  # 2. Profile & Identity Links
+  # =========================================================================
+  /me:
+    get:
+      operationId: getMe
+      summary: Get authenticated account profile
+      description: Returns the caller's canonical account profile, locale, and linked channel summary.
+      tags: [02-Profile-Identity]
+      responses:
+        '200':
+          description: Current account profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountProfile'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      operationId: updateMe
+      summary: Update account profile preferences
+      description: Updates non-authoritative user preferences (locale, voice preference, display name).
+      tags: [02-Profile-Identity]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                locale: { type: string }
+                spoken_locale: { type: string }
+                voice_readback_enabled: { type: boolean }
+                expected_version: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountProfile'
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /identity-links:
+    post:
+      operationId: createIdentityLink
+      summary: Initiate verified channel identity link
+      description: Starts an expiring explicit-grant challenge to link an external channel identity (no inferred phone merge).
+      tags: [02-Profile-Identity]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [channel, external_subject_ref, purpose]
+              properties:
+                channel: { type: string, enum: [TELEGRAM, WHATSAPP, ARATTAI] }
+                external_subject_ref: { type: string, minLength: 1 }
+                purpose: { type: string, minLength: 1 }
+      responses:
+        '201':
+          description: Link challenge created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [link_id, status, expires_at]
+                properties:
+                  link_id: { $ref: '#/components/schemas/UuidV7' }
+                  status: { type: string, enum: [PENDING_VERIFICATION] }
+                  expires_at: { type: string, format: date-time }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /identity-links/{id}/verify:
+    post:
+      operationId: verifyIdentityLink
+      summary: Complete channel identity link verification
+      description: Confirms a pending identity link challenge using a one-time verification code.
+      tags: [02-Profile-Identity]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [verification_code]
+              properties:
+                verification_code: { type: string, minLength: 4 }
+      responses:
+        '200':
+          description: Identity linked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [link_id, status]
+                properties:
+                  link_id: { $ref: '#/components/schemas/UuidV7' }
+                  status: { type: string, enum: [VERIFIED] }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /identity-links/{id}:
+    delete:
+      operationId: revokeIdentityLink
+      summary: Revoke linked channel identity
+      description: Immediately revokes a linked channel identity and invalidates active channel sessions.
+      tags: [02-Profile-Identity]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '204':
+          description: Identity link revoked
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # =========================================================================
+  # 3. Consents & Privacy
+  # =========================================================================
+  /consents:
+    get:
+      operationId: listConsents
+      summary: List consent events
+      description: Returns a cursor-paginated list of append-only consent events for the authenticated subject.
+      tags: [03-Consents-Privacy]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: purpose
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Paginated consent events
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/CursorPageMeta'
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: '#/components/schemas/ConsentEvent' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: grantConsent
+      summary: Record explicit consent grant
+      description: Appends an immutable purpose- and recipient-scoped consent event attributed to the authenticated user.
+      tags: [03-Consents-Privacy]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purpose, recipient_ref, fields, policy_version, locale]
+              properties:
+                purpose: { type: string, minLength: 1 }
+                recipient_ref: { type: string, minLength: 1 }
+                fields:
+                  type: array
+                  minItems: 1
+                  items: { type: string }
+                policy_version: { type: string, minLength: 1 }
+                locale: { type: string }
+                expires_at: { type: [string, 'null'], format: date-time }
+      responses:
+        '201':
+          description: Consent event recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsentEvent'
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /consents/{id}/withdraw:
+    post:
+      operationId: withdrawConsent
+      summary: Withdraw consent
+      description: Appends a consent withdrawal event blocking future sharing under the specified consent.
+      tags: [03-Consents-Privacy]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: { type: string }
+      responses:
+        '200':
+          description: Consent withdrawn
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsentEvent'
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /privacy/requests:
+    post:
+      operationId: createPrivacyRequest
+      summary: Submit DPDP data rights request
+      description: Creates an auditable data export, correction, erasure, or grievance request respecting lawful retention holds.
+      tags: [03-Consents-Privacy]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request_type]
+              properties:
+                request_type: { type: string, enum: [EXPORT, CORRECTION, ERASURE, GRIEVANCE] }
+                details: { type: string }
+      responses:
+        '202':
+          description: Data rights case created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [request_id, status]
+                properties:
+                  request_id: { $ref: '#/components/schemas/UuidV7' }
+                  status: { type: string, enum: [OPEN, LEGAL_HOLD_REVIEW] }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  # =========================================================================
+  # 4. Farms, Plots & Seasons
+  # =========================================================================
+  /farms:
+    get:
+      operationId: listFarms
+      summary: List farms
+      description: Lists farms operated or owned by the authenticated account or scoped delegate.
+      tags: [04-Farms-Plots-Seasons]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated farms
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/CursorPageMeta'
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: '#/components/schemas/Farm' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: createFarm
+      summary: Create farm
+      description: Creates a farm record separating owner vs operator without requiring land title proof.
+      tags: [04-Farms-Plots-Seasons]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [village_code, relation_role]
+              properties:
+                village_code: { type: string, minLength: 1 }
+                relation_role: { type: string, enum: [OWNER_OPERATOR, TENANT_OPERATOR, SHARE_CROPPER] }
+                label: { type: string }
+      responses:
+        '201':
+          description: Farm created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Farm'
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /plots:
+    get:
+      operationId: listPlots
+      summary: List plots
+      description: Returns plots scoped to the caller's authorized farms.
+      tags: [04-Farms-Plots-Seasons]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: farm_id
+          in: query
+          schema: { $ref: '#/components/schemas/UuidV7' }
+      responses:
+        '200':
+          description: Paginated plots
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/CursorPageMeta'
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: '#/components/schemas/Plot' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: createPlot
+      summary: Create plot
+      description: Creates a plot storing original area/unit and normalized hectares; precise GPS requires explicit consent.
+      tags: [04-Farms-Plots-Seasons]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [farm_id, label, area_original, location_precision]
+              properties:
+                farm_id: { $ref: '#/components/schemas/UuidV7' }
+                label: { type: string, minLength: 1 }
+                area_original: { $ref: '#/components/schemas/QuantityValue' }
+                location_precision: { type: string, enum: [VILLAGE_ONLY, PRECISE_CONSENTED] }
+                precise_location_consent_id: { type: [string, 'null'] }
+      responses:
+        '201':
+          description: Plot created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plot'
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /plots/{id}:
+    patch:
+      operationId: updatePlot
+      summary: Update plot metadata
+      description: Updates plot nickname, area declaration, or consented location precision with optimistic locking.
+      tags: [04-Farms-Plots-Seasons]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expected_version]
+              properties:
+                expected_version: { type: integer, minimum: 1 }
+                label: { type: string }
+                area_original: { $ref: '#/components/schemas/QuantityValue' }
+                location_precision: { type: string, enum: [VILLAGE_ONLY, PRECISE_CONSENTED] }
+      responses:
+        '200':
+          description: Plot updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Plot'
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /seasons:
+    get:
+      operationId: listSeasons
+      summary: List crop seasons
+      description: Lists farm-plot crop seasons.
+      tags: [04-Farms-Plots-Seasons]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: plot_id
+          in: query
+          schema: { $ref: '#/components/schemas/UuidV7' }
+      responses:
+        '200':
+          description: Paginated seasons
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/CursorPageMeta'
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: '#/components/schemas/Season' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: createSeason
+      summary: Create crop season
+      description: Declares a crop season on a plot.
+      tags: [04-Farms-Plots-Seasons]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [plot_id, season_kind, year]
+              properties:
+                plot_id: { $ref: '#/components/schemas/UuidV7' }
+                season_kind: { type: string, enum: [KHARIF, RABI, ZAID, PERENNIAL] }
+                year: { type: integer, minimum: 2020, maximum: 2100 }
+                crop_declared: { type: [string, 'null'] }
+      responses:
+        '201':
+          description: Season created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Season'
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  # =========================================================================
+  # 5. Conversations & Jobs
+  # =========================================================================
+  /conversations/{id}/messages:
+    post:
+      operationId: postConversationMessage
+      summary: Enqueue inbound farmer message
+      description: Accepts text/voice/media message and queues asynchronous read-only AI interpretation; never executes a business action directly.
+      tags: [05-Conversations-Jobs]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [client_event_id, kind, locale]
+              properties:
+                client_event_id: { type: string, minLength: 1 }
+                kind: { type: string, enum: [text, voice, media, button] }
+                text: { type: [string, 'null'] }
+                attachment_ref: { type: [string, 'null'] }
+                locale: { type: string }
+                plan_id: { type: [string, 'null'] }
+      responses:
+        '202':
+          description: Message accepted and queued for interpretation
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [job_id, state, poll_after_ms, business_action_executed]
+                properties:
+                  job_id: { type: string }
+                  state: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED] }
+                  poll_after_ms: { type: integer, minimum: 100 }
+                  business_action_executed: { const: false }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /jobs/{id}:
+    get:
+      operationId: getJobStatus
+      summary: Poll asynchronous job status
+      description: Returns current job state and, when completed, the proposal-only interpretation or extraction result.
+      tags: [05-Conversations-Jobs]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Job status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job_id, state, business_action_executed]
+                properties:
+                  job_id: { type: string }
+                  state: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED, DLQ] }
+                  business_action_executed: { const: false }
+                  interpretation:
+                    oneOf:
+                      - $ref: '#/components/schemas/Interpretation'
+                      - type: 'null'
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # =========================================================================
+  # 6. Media
+  # =========================================================================
+  /media/init:
+    post:
+      operationId: initMediaUpload
+      summary: Initialize quarantined media upload
+      description: Issues a short-lived presigned upload URL into quarantine storage with strict MIME/size bounds.
+      tags: [06-Media]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purpose, mime_type, size_bytes]
+              properties:
+                purpose: { type: string, enum: [VOICE_NOTE, SOIL_CARD, SEED_LABEL, COMPLETION_PROOF, SUPPORT_EVIDENCE] }
+                mime_type: { type: string }
+                size_bytes: { type: integer, minimum: 1, maximum: 26214400 }
+      responses:
+        '201':
+          description: Presigned upload initialized
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [media_id, upload_url, expires_at, scan_state]
+                properties:
+                  media_id: { $ref: '#/components/schemas/UuidV7' }
+                  upload_url: { type: string, format: uri }
+                  expires_at: { type: string, format: date-time }
+                  scan_state: { type: string, enum: [PENDING_UPLOAD] }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /media/{id}/complete:
+    post:
+      operationId: completeMediaUpload
+      summary: Finalize upload and trigger antivirus/sanitization scan
+      description: Marks upload complete and enqueues AV/MIME/EXIF-strip scanning before media can be accessed.
+      tags: [06-Media]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [sha256]
+              properties:
+                sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
+      responses:
+        '202':
+          description: Scan queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [media_id, scan_state]
+                properties:
+                  media_id: { $ref: '#/components/schemas/UuidV7' }
+                  scan_state: { type: string, enum: [QUARANTINED, SCANNING, CLEAN, REJECTED] }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /media/{id}:
+    get:
+      operationId: getMedia
+      summary: Get scoped media metadata and short-lived download URL
+      description: Returns metadata and a short-lived signed URL only for CLEAN, purpose-authorized media.
+      tags: [06-Media]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Media metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [media_id, scan_state, mime_type]
+                properties:
+                  media_id: { $ref: '#/components/schemas/UuidV7' }
+                  scan_state: { type: string, enum: [PENDING_UPLOAD, QUARANTINED, SCANNING, CLEAN, REJECTED, DELETED] }
+                  mime_type: { type: string }
+                  signed_url: { type: [string, 'null'], format: uri }
+                  signed_url_expires_at: { type: [string, 'null'], format: date-time }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # =========================================================================
+  # 7. Plans & Revisions
+  # =========================================================================
+  /plans:
+    get:
+      operationId: listPlans
+      summary: List work plans
+      description: Returns cursor-paginated work plans scoped to the authenticated farmer or delegate.
+      tags: [07-Plans-Revisions]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: plot_id
+          in: query
+          schema: { $ref: '#/components/schemas/UuidV7' }
+      responses:
+        '200':
+          description: Paginated plans
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/CursorPageMeta'
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: '#/components/schemas/WorkPlan' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: createPlan
+      summary: Create work plan
+      description: Creates a new farm-season work plan with optional budget ceiling in integer paise.
+      tags: [07-Plans-Revisions]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [plot_id, season_id]
+              properties:
+                plot_id: { $ref: '#/components/schemas/UuidV7' }
+                season_id: { $ref: '#/components/schemas/UuidV7' }
+                budget_paise: { type: [integer, 'null'], minimum: 0 }
+      responses:
+        '201':
+          description: Plan created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkPlan'
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /plans/{id}:
+    get:
+      operationId: getPlan
+      summary: Get work plan projection
+      description: Returns canonical plan revision, cost envelope, tasks with risk overlays, and decision gates.
+      tags: [07-Plans-Revisions]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Plan projection
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkPlan'
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /plans/{id}/tasks:
+    post:
+      operationId: addPlanTasks
+      summary: Add draft tasks, dependencies, and decision gates to a plan
+      description: Validates DAG acyclicity and appends tasks/dependencies/decision_gates into a new draft revision.
+      tags: [07-Plans-Revisions]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expected_revision, tasks]
+              properties:
+                expected_revision: { type: integer, minimum: 1 }
+                tasks:
+                  type: array
+                  minItems: 1
+                  items: { $ref: '#/components/schemas/PlanTaskDraft' }
+                dependencies:
+                  type: array
+                  items: { $ref: '#/components/schemas/ProposedEdge' }
+                decision_gates:
+                  type: array
+                  items: { $ref: '#/components/schemas/DecisionGate' }
+      responses:
+        '201':
+          description: Plan tasks added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkPlan'
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /plans/{id}/revisions/{rev}/accept:
+    post:
+      operationId: acceptPlanRevision
+      summary: Accept proposed plan revision metadata
+      description: Accepts a proposed plan revision hash after reviewing deltas; individual bookings still require separate ConfirmQuote calls.
+      tags: [07-Plans-Revisions]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - name: rev
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision_hash]
+              properties:
+                revision_hash: { type: string, minLength: 1 }
+      responses:
+        '200':
+          description: Revision accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkPlan'
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # =========================================================================
+  # 8. Task Options & Quotes
+  # =========================================================================
+  /tasks/{id}/options:
+    get:
+      operationId: listTaskOptions
+      summary: List feasible provider options for a task
+      description: Returns hard-filtered, transparently ranked provider quotes with source freshness and infeasible-option explanations.
+      tags: [08-Options-Quotes]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: sort
+          in: query
+          schema: { type: string, enum: [recommended, price_asc, earliest_finish] }
+      responses:
+        '200':
+          description: Paginated task options
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/CursorPageMeta'
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: '#/components/schemas/QuoteSnapshot' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: searchTaskOptions
+      summary: Trigger fresh provider option search
+      description: Evaluates typed scope constraints against verified providers and returns current options or honest NOT_AVAILABLE.
+      tags: [08-Options-Quotes]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                radius_km: { type: number, minimum: 1, maximum: 100 }
+                widened_radius_consent_id: { type: [string, 'null'] }
+      responses:
+        '200':
+          description: Search completed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/CursorPageMeta'
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: '#/components/schemas/QuoteSnapshot' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /quotes/{id}:
+    get:
+      operationId: getQuote
+      summary: Get immutable quote snapshot
+      description: Returns an immutable quote snapshot including itemized QuoteLine entries (both kind and label), total_paise, terms_hash, and expiry.
+      tags: [08-Options-Quotes]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Immutable quote snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuoteSnapshot'
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # =========================================================================
+  # 9. Quote Confirmation
+  # =========================================================================
+  /quotes/{id}/confirm:
+    post:
+      operationId: confirmQuote
+      summary: Confirm quote and place hold (AWAITING_PROVIDER)
+      description: Atomically acquires a slot/capacity hold and creates a booking in AWAITING_PROVIDER state. Requires explicit consent, expected_revision, terms_hash, acknowledged_total_paise, and Idempotency-Key.
+      tags: [09-Quote-Confirm]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - expected_revision
+                - terms_hash
+                - acknowledged_total_paise
+                - plan_revision
+                - confirm_scope
+                - consent_id
+              properties:
+                expected_revision: { type: integer, minimum: 1 }
+                terms_hash: { type: string, minLength: 1 }
+                acknowledged_total_paise: { type: integer, minimum: 0 }
+                plan_revision: { type: integer, minimum: 1 }
+                confirm_scope: { type: string, minLength: 1 }
+                consent_id: { type: string, minLength: 1 }
+      responses:
+        '201':
+          description: Booking created in AWAITING_PROVIDER state with active hold
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingActionResult'
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  # =========================================================================
+  # 10. Bookings (Explicit action endpoints; no generic status PATCH)
+  # =========================================================================
+  /bookings/{id}/accept:
+    post:
+      operationId: acceptBooking
+      summary: Provider accepts AWAITING_PROVIDER booking
+      description: Transitions booking from AWAITING_PROVIDER to CONFIRMED if hold is unexpired and provider is verified.
+      tags: [10-Bookings]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingCommandRequest' }
+      responses:
+        '200':
+          description: Booking confirmed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingActionResult' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bookings/{id}/decline:
+    post:
+      operationId: declineBooking
+      summary: Provider declines AWAITING_PROVIDER booking
+      description: Transitions booking to DECLINED and releases held capacity exactly once.
+      tags: [10-Bookings]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingCommandRequest' }
+      responses:
+        '200':
+          description: Booking declined
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingActionResult' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bookings/{id}/reschedule:
+    post:
+      operationId: rescheduleBooking
+      summary: Propose booking reschedule
+      description: Transitions CONFIRMED booking to REVISION_PENDING while preserving prior commitment until explicit consent.
+      tags: [10-Bookings]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingCommandRequest' }
+      responses:
+        '200':
+          description: Reschedule proposal recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingActionResult' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bookings/{id}/cancel:
+    post:
+      operationId: cancelBooking
+      summary: Cancel booking or report breakdown
+      description: Transitions booking to CANCELLED (or COMPLETION_PENDING if partial work occurred), releases future slots, and triggers plan impact recomputation.
+      tags: [10-Bookings]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingCommandRequest' }
+      responses:
+        '200':
+          description: Booking cancelled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingActionResult' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bookings/{id}/arrive:
+    post:
+      operationId: arriveBooking
+      summary: Record verified arrival / start of service
+      description: Transitions CONFIRMED booking to IN_SERVICE via job code or approved manual check-in.
+      tags: [10-Bookings]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingCommandRequest' }
+      responses:
+        '200':
+          description: Service started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingActionResult' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bookings/{id}/complete:
+    post:
+      operationId: completeBooking
+      summary: Submit work completion evidence
+      description: Transitions IN_SERVICE booking to COMPLETION_PENDING with actual attendance/meter quantity and evidence; never completes unilaterally.
+      tags: [10-Bookings]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingCommandRequest' }
+      responses:
+        '200':
+          description: Completion evidence recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingActionResult' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bookings/{id}/acknowledge:
+    post:
+      operationId: acknowledgeBooking
+      summary: Mutually acknowledge completion
+      description: Records second-party acknowledgement transitioning COMPLETION_PENDING to COMPLETED; variances above cap require explicit confirmation.
+      tags: [10-Bookings]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingCommandRequest' }
+      responses:
+        '200':
+          description: Completion acknowledged
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingActionResult' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /bookings/{id}/dispute:
+    post:
+      operationId: disputeBooking
+      summary: Open booking dispute
+      description: Transitions an eligible booking to DISPUTED while preserving all prior immutable facts and evidence.
+      tags: [10-Bookings]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingCommandRequest' }
+      responses:
+        '200':
+          description: Dispute opened
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BookingActionResult' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # =========================================================================
+  # 11. Providers
+  # =========================================================================
+  /providers/crews:
+    get:
+      operationId: listProviderCrews
+      summary: List provider crews
+      description: Lists labour crews owned by the authenticated verified provider organisation.
+      tags: [11-Providers]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated crews
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericCursorPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    post:
+      operationId: createProviderCrew
+      summary: Register labour crew
+      description: Registers a crew with skills, service zone, and verified adult/safety declarations.
+      tags: [11-Providers]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, max_capacity]
+              properties:
+                name: { type: string }
+                max_capacity: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: Crew registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /providers/machines:
+    get:
+      operationId: listProviderMachines
+      summary: List provider machinery assets
+      description: Lists registered machinery assets scoped to the provider organisation.
+      tags: [11-Providers]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated machines
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericCursorPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    post:
+      operationId: createProviderMachine
+      summary: Register machinery asset
+      description: Registers an equipment asset, compatible operations/implements, and service zone.
+      tags: [11-Providers]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [asset_code, operations]
+              properties:
+                asset_code: { type: string }
+                operations:
+                  type: array
+                  items: { type: string }
+      responses:
+        '201':
+          description: Machine registered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /providers/availability:
+    get:
+      operationId: listProviderAvailability
+      summary: List provider shift and availability slots
+      description: Returns non-overlapping crew capacity slots or machine availability windows.
+      tags: [11-Providers]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated availability slots
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericCursorPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    post:
+      operationId: createProviderAvailability
+      summary: Publish provider availability slot
+      description: Creates a non-overlapping crew shift slot or machine availability window enforced by btree_gist.
+      tags: [11-Providers]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [resource_id, start, end]
+              properties:
+                resource_id: { $ref: '#/components/schemas/UuidV7' }
+                start: { type: string, format: date-time }
+                end: { type: string, format: date-time }
+                capacity: { type: integer, minimum: 0 }
+      responses:
+        '201':
+          description: Availability slot published
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /providers/maintenance:
+    get:
+      operationId: listProviderMaintenance
+      summary: List machine maintenance blocks
+      description: Returns maintenance exclusion windows for provider equipment.
+      tags: [11-Providers]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated maintenance blocks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericCursorPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    post:
+      operationId: createProviderMaintenance
+      summary: Schedule machine maintenance exclusion block
+      description: Inserts a MAINTENANCE claim into the machine_claims exclusion ledger.
+      tags: [11-Providers]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [machine_id, start, end]
+              properties:
+                machine_id: { $ref: '#/components/schemas/UuidV7' }
+                start: { type: string, format: date-time }
+                end: { type: string, format: date-time }
+                reason: { type: string }
+      responses:
+        '201':
+          description: Maintenance block created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /providers/rate-cards:
+    get:
+      operationId: listProviderRateCards
+      summary: List provider rate cards
+      description: Lists effective rate cards for the provider organisation.
+      tags: [11-Providers]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated rate cards
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericCursorPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+    post:
+      operationId: createProviderRateCard
+      summary: Publish provider rate card
+      description: Publishes a versioned rate card with integer paise rates and explicit billing basis.
+      tags: [11-Providers]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation, basis, rate_paise]
+              properties:
+                operation: { type: string }
+                basis: { $ref: '#/components/schemas/QuoteBasis' }
+                rate_paise: { type: integer, minimum: 0 }
+      responses:
+        '201':
+          description: Rate card published
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+
+  # =========================================================================
+  # 12. Route Batches
+  # =========================================================================
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /batches:
+    post:
+      operationId: createRouteBatch
+      summary: Create shared route-batch proposal
+      description: Proposes a feasible route batch (max 5 jobs initially) with exact largest-remainder dispatch fee allocation in integer paise.
+      tags: [12-Batches]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [machine_id, dispatch_fee_paise, allocation_mode]
+              properties:
+                machine_id: { $ref: '#/components/schemas/UuidV7' }
+                dispatch_fee_paise: { type: integer, minimum: 0 }
+                allocation_mode: { type: string, enum: [EQUAL, DISTANCE_WEIGHTED, QUANTITY_WEIGHTED] }
+      responses:
+        '201':
+          description: Batch proposal created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /batches/{id}:
+    get:
+      operationId: getRouteBatch
+      summary: Get scoped route batch view
+      description: Returns batch details scoped so farmers see only their own charges/window and never other farmers' locations or IDs.
+      tags: [12-Batches]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Scoped batch summary
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /batches/{id}/members/{task}/propose:
+    post:
+      operationId: proposeBatchMember
+      summary: Propose allocated batch quote to a member task
+      description: Issues an individual opt-in quote to a farmer task; each farmer confirms independently.
+      tags: [12-Batches]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - name: task
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [allocated_dispatch_paise]
+              properties:
+                allocated_dispatch_paise: { type: integer, minimum: 0 }
+      responses:
+        '201':
+          description: Member quote proposed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuoteSnapshot' }
+
+  # =========================================================================
+  # 13. Soil Reports & Review
+  # =========================================================================
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /soil/reports:
+    post:
+      operationId: createSoilReport
+      summary: Create soil report from scanned media
+      description: Associates clean Soil Health Card media with a declared plot/crop and enqueues OCR extraction.
+      tags: [13-Soil]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [plot_id, media_id, crop_declared]
+              properties:
+                plot_id: { $ref: '#/components/schemas/UuidV7' }
+                media_id: { $ref: '#/components/schemas/UuidV7' }
+                crop_declared: { type: string }
+      responses:
+        '202':
+          description: Soil report queued for extraction
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SoilReport' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /soil/{id}:
+    get:
+      operationId: getSoilReport
+      summary: Get soil report and review state
+      description: Returns extracted measurements, original units, provenance, and review state (NEEDS_CORRECTION before submission, REVIEW_PENDING during qualified review).
+      tags: [13-Soil]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Soil report details
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SoilReport' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /soil/{id}/correct:
+    post:
+      operationId: correctSoilReport
+      summary: Append user/reviewer field correction
+      description: Appends an immutable field correction (e.g., clarifying ambiguous phosphorus unit or plot) without overwriting original OCR evidence.
+      tags: [13-Soil]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version, corrections]
+              properties:
+                expected_version: { type: integer, minimum: 1 }
+                corrections:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [field_key, literal, unit]
+                    properties:
+                      field_key: { type: string }
+                      literal: { type: string }
+                      unit: { type: [string, 'null'] }
+      responses:
+        '200':
+          description: Correction appended
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SoilReport' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /soil/{id}/submit-review:
+    post:
+      operationId: submitSoilReview
+      summary: Submit soil report for qualified human review
+      description: Transitions soil report from EXTRACTED or NEEDS_CORRECTION to REVIEW_PENDING.
+      tags: [13-Soil]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version]
+              properties:
+                expected_version: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Submitted for review
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SoilReport' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /soil/{id}/decision:
+    post:
+      operationId: decideSoilReview
+      summary: Record qualified reviewer decision
+      description: Qualified reviewer transitions REVIEW_PENDING to APPROVED, INCOMPLETE, or REJECTED with source citation.
+      tags: [13-Soil]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_version, decision, reason]
+              properties:
+                expected_version: { type: integer, minimum: 1 }
+                decision: { type: string, enum: [APPROVED, INCOMPLETE, REJECTED] }
+                reason: { type: string }
+                source_id: { type: [string, 'null'] }
+      responses:
+        '200':
+          description: Review decision recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SoilReport' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # =========================================================================
+  # 14. Seed Checks
+  # =========================================================================
+  /seed/checks:
+    post:
+      operationId: createSeedCheck
+      summary: Create seed pack verification check
+      description: Submits scanned seed label media or manual lot identifiers for authorized registry lookup; never certifies physical genuineness.
+      tags: [14-Seed]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                media_id: { type: [string, 'null'] }
+                lot_label: { type: [string, 'null'] }
+      responses:
+        '202':
+          description: Seed check created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeedCheck' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /seed/{id}:
+    get:
+      operationId: getSeedCheck
+      summary: Get seed check result
+      description: Returns typed seed lookup status (MATCH_FOUND, MISMATCH, NO_RECORD_IN_SOURCE, SOURCE_UNAVAILABLE, UNREADABLE, REVIEW_PENDING) with physical_authenticity always NOT_ESTABLISHED.
+      tags: [14-Seed]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Seed check state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeedCheck' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /seed/{id}/recheck:
+    post:
+      operationId: recheckSeed
+      summary: Re-query authorized seed registry
+      description: Refreshes stale or unavailable seed lookup against permitted source.
+      tags: [14-Seed]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Recheck queued
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeedCheck' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /seed/{id}/review:
+    post:
+      operationId: reviewSeedCheck
+      summary: Submit manual verification or reviewer note
+      description: Records officer review or complaint routing for a seed check.
+      tags: [14-Seed]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note: { type: string }
+      responses:
+        '200':
+          description: Review recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeedCheck' }
+
+  # =========================================================================
+  # 15. Warehouses, Intakes & Official Receipts
+  # =========================================================================
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /warehouses/options:
+    get:
+      operationId: listWarehouseOptions
+      summary: List verified warehouse options
+      description: Returns registered warehouses with capacity freshness timestamps; stale capacity is marked inquiry-only.
+      tags: [15-Warehouses-Receipts]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: commodity
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Paginated warehouse options
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericCursorPage' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /intakes:
+    post:
+      operationId: createWarehouseIntake
+      summary: Request warehouse intake appointment
+      description: Submits declared commodity and quantity (distinct from measured weight/grade).
+      tags: [15-Warehouses-Receipts]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [warehouse_id, commodity, declared_quantity]
+              properties:
+                warehouse_id: { $ref: '#/components/schemas/UuidV7' }
+                commodity: { type: string }
+                declared_quantity: { $ref: '#/components/schemas/QuantityValue' }
+      responses:
+        '201':
+          description: Intake requested
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /intakes/{id}/accept:
+    post:
+      operationId: acceptWarehouseIntake
+      summary: Warehouse accepts intake appointment
+      description: Partner confirms intake slot and fee terms.
+      tags: [15-Warehouses-Receipts]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Appointment confirmed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /intakes/{id}/assay:
+    post:
+      operationId: recordWarehouseAssay
+      summary: Record measured weighment and assay evidence
+      description: Records actual measured weight and grade separately from farmer-declared quantity.
+      tags: [15-Warehouses-Receipts]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [measured_kg, grade]
+              properties:
+                measured_kg: { type: string, pattern: '^[0-9]+(\.[0-9]+)?$' }
+                grade: { type: string }
+      responses:
+        '200':
+          description: Assay recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /intakes/{id}/decision:
+    post:
+      operationId: decideWarehouseIntake
+      summary: Accept or reject deposit after assay
+      description: Transitions intake to DEPOSIT_ACCEPTED or REJECTED.
+      tags: [15-Warehouses-Receipts]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [DEPOSIT_ACCEPTED, REJECTED] }
+      responses:
+        '200':
+          description: Intake decision recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /receipts/{id}:
+    get:
+      operationId: getOfficialReceipt
+      summary: Get authoritative official receipt status
+      description: Returns repository-verified official receipt reference and pledge/lien status; KhetRaah never issues receipts locally.
+      tags: [15-Warehouses-Receipts]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Official receipt status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # =========================================================================
+  # 16. Finance Offers & Referrals
+  # =========================================================================
+  /finance/offers:
+    get:
+      operationId: listFinanceOffers
+      summary: List verified regulated lender offers for a receipt
+      description: Returns actual live offers with APR, fees, KFS hash, and validity from approved regulated entities only.
+      tags: [16-Finance-Referrals]
+      parameters:
+        - name: receipt_id
+          in: query
+          required: true
+          schema: { type: string }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated verified offers
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericCursorPage' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /referrals:
+    post:
+      operationId: createFinanceReferral
+      summary: Submit consented regulated lender referral
+      description: Submits a minimal consented referral for a verified receipt and live KFS-backed offer; platform never handles funds or underwrites.
+      tags: [16-Finance-Referrals]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - receipt_id
+                - offer_id
+                - offer_version
+                - consent_id
+                - recipient_ref
+                - acknowledge_offer_terms_hash
+              properties:
+                receipt_id: { type: string }
+                offer_id: { type: string }
+                offer_version: { type: integer, minimum: 1 }
+                consent_id: { type: string }
+                recipient_ref: { type: string }
+                acknowledge_offer_terms_hash: { type: string }
+      responses:
+        '202':
+          description: Referral queued for submission
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [referral_id, status, partner_confirmed, funds_handled_by_platform]
+                properties:
+                  referral_id: { type: string }
+                  status: { type: string, enum: [SUBMISSION_PENDING, SUBMITTED, DELIVERY_UNKNOWN] }
+                  partner_confirmed: { const: false }
+                  funds_handled_by_platform: { const: false }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /referrals/{id}:
+    get:
+      operationId: getFinanceReferral
+      summary: Get lender referral status
+      description: Returns partner-reported referral status; KhetRaah never fabricates sanction or disbursement.
+      tags: [16-Finance-Referrals]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Referral status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /referrals/{id}/withdraw:
+    post:
+      operationId: withdrawFinanceReferral
+      summary: Request referral withdrawal
+      description: Transitions referral to WITHDRAWAL_REQUESTED and notifies the regulated partner.
+      tags: [16-Finance-Referrals]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Withdrawal requested
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+
+  # =========================================================================
+  # 17. Payments & Cash Acknowledgement
+  # =========================================================================
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /payments/checkout:
+    post:
+      operationId: createPaymentCheckout
+      summary: Initiate PSP checkout for eligible service invoice
+      description: Creates an idempotent PSP payment intent in integer paise for a confirmed/completed service invoice (never lending funds).
+      tags: [17-Payments-Cash]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invoice_id, amount_paise]
+              properties:
+                invoice_id: { $ref: '#/components/schemas/UuidV7' }
+                amount_paise: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: Payment intent created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /payments/{id}:
+    get:
+      operationId: getPayment
+      summary: Get payment status
+      description: Returns canonical payment status reconciled from signed PSP events.
+      tags: [17-Payments-Cash]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Payment details
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /payments/{id}/refunds:
+    post:
+      operationId: createPaymentRefund
+      summary: Request authorized payment refund
+      description: Initiates a dual-control refund reversal posting balanced journal entries.
+      tags: [17-Payments-Cash]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount_paise, reason]
+              properties:
+                amount_paise: { type: integer, minimum: 1 }
+                reason: { type: string }
+      responses:
+        '202':
+          description: Refund initiated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /cash/ack:
+    post:
+      operationId: acknowledgeCashSettlement
+      summary: Record two-party cash settlement acknowledgement
+      description: Records farmer or provider acknowledgement of direct cash payment, distinct from digital PSP settlement.
+      tags: [17-Payments-Cash]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [invoice_id, amount_paise, party]
+              properties:
+                invoice_id: { $ref: '#/components/schemas/UuidV7' }
+                amount_paise: { type: integer, minimum: 1 }
+                party: { type: string, enum: [FARMER, PROVIDER] }
+      responses:
+        '200':
+          description: Cash acknowledgement recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+
+  # =========================================================================
+  # 18. Support Cases
+  # =========================================================================
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /support/cases:
+    post:
+      operationId: createSupportCase
+      summary: Open support or grievance case
+      description: Opens a scoped support, safety, or dispute case with SLA tracking.
+      tags: [18-Support]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category, summary]
+              properties:
+                category: { type: string }
+                summary: { type: string }
+                task_id: { type: [string, 'null'] }
+      responses:
+        '201':
+          description: Case opened
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /support/cases/{id}:
+    get:
+      operationId: getSupportCase
+      summary: Get support case
+      description: Returns scoped case details, SLA state, and audit-preserved notes.
+      tags: [18-Support]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: Support case
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /support/cases/{id}/assign:
+    post:
+      operationId: assignSupportCase
+      summary: Assign support case owner
+      description: Assigns or transfers a case with explicit reason and audit trail.
+      tags: [18-Support]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assignee_id, reason]
+              properties:
+                assignee_id: { $ref: '#/components/schemas/UuidV7' }
+                reason: { type: string }
+      responses:
+        '200':
+          description: Case assigned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /support/cases/{id}/review:
+    post:
+      operationId: reviewSupportCase
+      summary: Record support review decision
+      description: Records an evidence-backed review or resolution decision.
+      tags: [18-Support]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reason]
+              properties:
+                decision: { type: string, enum: [REVIEW, WAITING_PARTY, RESOLVED, CLOSED] }
+                reason: { type: string }
+      responses:
+        '200':
+          description: Case updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /support/cases/{id}/appeal:
+    post:
+      operationId: appealSupportCase
+      summary: Appeal resolved support case
+      description: Transitions RESOLVED case to APPEALED for independent dual-control review.
+      tags: [18-Support]
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string }
+      responses:
+        '200':
+          description: Appeal opened
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+
+  # =========================================================================
+  # 19. Operations & Governance
+  # =========================================================================
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /ops/queues:
+    get:
+      operationId: listOpsQueues
+      summary: List operations exception queues
+      description: Returns cursor-paginated exception, verification, and review queues scoped by operator role.
+      tags: [19-Ops]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: queue_type
+          in: query
+          schema: { type: string, enum: [EXCEPTIONS, VERIFICATION, SOIL_REVIEW, DISPUTES, RECONCILIATION] }
+      responses:
+        '200':
+          description: Paginated queue items
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericCursorPage' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ops/audit:
+    get:
+      operationId: listOpsAudit
+      summary: Query immutable audit events
+      description: Returns cursor-paginated append-only audit records for authorized compliance/ops roles.
+      tags: [19-Ops]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Paginated audit events
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericCursorPage' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ops/source/decide:
+    post:
+      operationId: decideOpsSource
+      summary: Approve or revoke knowledge/evidence source
+      description: Dual-control publication or revocation of approved agronomy/registry sources.
+      tags: [19-Ops]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source_id, decision, reason]
+              properties:
+                source_id: { $ref: '#/components/schemas/UuidV7' }
+                decision: { type: string, enum: [APPROVE, REVOKE] }
+                reason: { type: string }
+      responses:
+        '200':
+          description: Source governance decision applied
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ops/provider/decide:
+    post:
+      operationId: decideOpsProvider
+      summary: Verify, suspend, or reinstate provider
+      description: Dual-control verification/suspension decision for providers with expiry enforcement.
+      tags: [19-Ops]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider_id, decision, reason]
+              properties:
+                provider_id: { $ref: '#/components/schemas/UuidV7' }
+                decision: { type: string, enum: [VERIFY, SUSPEND, REJECT] }
+                reason: { type: string }
+      responses:
+        '200':
+          description: Provider governance decision applied
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ops/feature-flags/decide:
+    post:
+      operationId: decideOpsFeatureFlags
+      summary: Update category/region/channel capability flags
+      description: Dual-control toggle for partner/channel/region capability gates and emergency pause switches.
+      tags: [19-Ops]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [flag_key, enabled, reason]
+              properties:
+                flag_key: { type: string }
+                enabled: { type: boolean }
+                reason: { type: string }
+      responses:
+        '200':
+          description: Feature flag decision applied
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # =========================================================================
+  # 20. Webhooks
+  # =========================================================================
+  /webhooks/{provider}:
+    post:
+      operationId: receiveProviderWebhook
+      summary: Receive signed partner/channel/PSP webhook
+      description: Validates raw-body signature and timestamp, deduplicates via inbound_events (provider, external_id), quarantines payload hash mismatches, and durably ACKs before async processing.
+      tags: [20-Webhooks]
+      security:
+        - webhookSignature: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '202':
+          description: Webhook durably accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted, event_id]
+                properties:
+                  accepted: { type: boolean }
+                  event_id: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # =========================================================================
+  # 21. Health & Metrics
+  # =========================================================================
+  /health/live:
+    get:
+      operationId: getHealthLive
+      summary: Liveness probe
+      description: Confirms API process liveness without querying downstream dependencies.
+      tags: [21-Health-Metrics]
+      security: []
+      responses:
+        '200':
+          description: Process alive
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
+
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /health/ready:
+    get:
+      operationId: getHealthReady
+      summary: Readiness probe
+      description: Reports database and dependency readiness, separating third-party outages from owned API health.
+      tags: [21-Health-Metrics]
+      security: []
+      responses:
+        '200':
+          description: Service ready
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, checks]
+                properties:
+                  status: { type: string, enum: [ready, degraded] }
+                  checks: { type: object }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /metrics:
+    get:
+      operationId: getMetrics
+      summary: Protected operational metrics
+      description: Exposes low-cardinality Prometheus/OpenTelemetry metrics (no PII or account labels).
+      tags: [21-Health-Metrics]
+      security:
+        - internalServiceAuth: []
+      responses:
+        '200':
+          description: Metrics exposition text
+          content:
+            text/plain:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # =========================================================================
+  # 22. Internal AI & Read-Only Tools (Private Service Auth)
+  # =========================================================================
+  /internal/ai/interpret:
+    post:
+      operationId: internalAiInterpret
+      summary: Run proposal-only multi-intent interpretation
+      description: Private service endpoint invoked by Rust worker; returns strict Interpretation payload with proposal_only=true.
+      tags: [22-Internal-AI]
+      security:
+        - internalServiceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id, locale]
+              properties:
+                request_id: { $ref: '#/components/schemas/UuidV7' }
+                locale: { type: string }
+                text: { type: [string, 'null'] }
+                media_refs:
+                  type: array
+                  items: { type: string }
+      responses:
+        '200':
+          description: Proposal-only interpretation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Interpretation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+
+  /internal/ai/extract:
+    post:
+      operationId: internalAiExtract
+      summary: Extract structured document fields (OCR)
+      description: Private service endpoint extracting literal values, units, regions, and confidence from CLEAN media only.
+      tags: [22-Internal-AI]
+      security:
+        - internalServiceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id, media_id, document_kind]
+              properties:
+                request_id: { $ref: '#/components/schemas/UuidV7' }
+                media_id: { $ref: '#/components/schemas/UuidV7' }
+                document_kind: { type: string, enum: [SOIL_CARD, SEED_LABEL] }
+      responses:
+        '200':
+          description: Extracted fields with provenance
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenericResource' }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /internal/ai/compose:
+    post:
+      operationId: internalAiCompose
+      summary: Compose bounded localized explanation
+      description: Generates explanatory copy strictly grounded in canonical values and source refs provided by Rust.
+      tags: [22-Internal-AI]
+      security:
+        - internalServiceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id, locale, template_key, canonical_values]
+              properties:
+                request_id: { $ref: '#/components/schemas/UuidV7' }
+                locale: { type: string }
+                template_key: { type: string }
+                canonical_values: { type: object }
+      responses:
+        '200':
+          description: Composed localized text
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [text, proposal_only]
+                properties:
+                  text: { type: string }
+                  proposal_only: { const: true }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /internal/ai/stt:
+    post:
+      operationId: internalAiStt
+      summary: Speech-to-text transcription
+      description: Transcribes scoped clean voice media with language detection and confidence.
+      tags: [22-Internal-AI]
+      security:
+        - internalServiceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id, media_id, locale]
+              properties:
+                request_id: { $ref: '#/components/schemas/UuidV7' }
+                media_id: { $ref: '#/components/schemas/UuidV7' }
+                locale: { type: string }
+      responses:
+        '200':
+          description: Transcript result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transcript, locale]
+                properties:
+                  transcript: { type: string }
+                  locale: { type: string }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /internal/ai/tts:
+    post:
+      operationId: internalAiTts
+      summary: Text-to-speech synthesis
+      description: Synthesizes audio strictly from Rust-validated text; never recalculates amounts or dates.
+      tags: [22-Internal-AI]
+      security:
+        - internalServiceAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id, locale, validated_text]
+              properties:
+                request_id: { $ref: '#/components/schemas/UuidV7' }
+                locale: { type: string }
+                validated_text: { type: string }
+      responses:
+        '200':
+          description: Audio synthesis reference
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [media_id, locale]
+                properties:
+                  media_id: { $ref: '#/components/schemas/UuidV7' }
+                  locale: { type: string }
+
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /internal/tools/{name}:
+    post:
+      operationId: invokeInternalReadTool
+      summary: Invoke allowlisted scoped read-only tool
+      description: Private read-only tool gateway invoked by Python AI with short-lived account/task/purpose-scoped token.
+      tags: [22-Internal-AI]
+      security:
+        - internalServiceAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - get_context
+              - retrieve_plan_summary
+              - search_crews
+              - get_quote_snapshot
+              - search_equipment
+              - compatible_options
+              - plan_impact
+              - approved_soil_source
+              - review_status
+              - seed_lookup_status
+              - authorized_evidence
+              - verified_warehouse
+              - intake_status
+              - authorized_receipt
+              - actual_lender_offers
+              - evidence_refs
+              - evaluate_policy
+              - review_requirements
+              - localized_templates
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Scoped read tool output
+          content:
+            application/json:
+              schema: { type: object }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: khetraah_session
+      description: Secure HttpOnly SameSite session cookie
+    csrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: CSRF token required on cookie-authenticated mutations
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Scoped OAuth or partner service bearer token
+    internalServiceAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Short-lived internal service token scoped to account, task, purpose, and tool budget
+    webhookSignature:
+      type: apiKey
+      in: header
+      name: X-Webhook-Signature
+      description: Constant-time HMAC/signature verified over raw request body with timestamp replay check
+
+  parameters:
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, minLength: 1 }
+      description: Canonical resource identifier (UUIDv7 in production)
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 8, maxLength: 128 }
+      description: |
+        Client-generated idempotency key scoped to `(actor_id, operation, idem_key)`.
+        Server canonicalizes the request body via RFC 8785 JCS and compares SHA-256 (`request_sha256`).
+        Reusing a key with a differing payload returns 409 `IDEMPOTENCY_KEY_REUSED`.
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema: { type: string }
+      description: Opaque pagination cursor returned by a previous page
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+      description: Maximum items per page (hard cap 100 rows)
+
+  responses:
+    Unauthorized:
+      description: Authentication required or invalid credentials
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    Forbidden:
+      description: Insufficient role, tenant, relation, or purpose authorization
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    NotFound:
+      description: Resource not found or not visible within caller scope
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    Conflict:
+      description: Version conflict, slot/capacity exclusion conflict (23P01), or idempotency key reuse
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    UnprocessableEntity:
+      description: Validation failure, missing/invalid consent, stale quote, or policy guard denial
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    TooManyRequests:
+      description: Rate limit exceeded
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    ServiceUnavailable:
+      description: Upstream partner or dependency unavailable
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+
+  schemas:
+    UuidV7:
+      type: string
+      format: uuid
+      pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+      description: Canonical UUIDv7 identifier
+
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [field, code, message]
+      properties:
+        field: { type: string }
+        code: { type: string }
+        message: { type: string }
+
+    ProblemDetail:
+      type: object
+      additionalProperties: false
+      description: Unified RFC 9457 Problem Details error response.
+      required:
+        - type
+        - title
+        - status
+        - code
+        - detail
+        - trace_id
+        - retryable
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        code: { type: string }
+        detail: { type: string }
+        trace_id: { type: string }
+        retryable: { type: boolean }
+        retry_after: { type: [integer, 'null'], minimum: 0 }
+        next: { type: [string, 'null'] }
+        field_errors:
+          oneOf:
+            - type: array
+              items: { $ref: '#/components/schemas/FieldError' }
+            - type: 'null'
+
+    CursorPageMeta:
+      type: object
+      required: [next_cursor, has_more, limit]
+      properties:
+        next_cursor: { type: [string, 'null'] }
+        has_more: { type: boolean }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+
+    GenericCursorPage:
+      allOf:
+        - $ref: '#/components/schemas/CursorPageMeta'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items: { type: object }
+
+    GenericResource:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+
+    QuantityValue:
+      type: object
+      additionalProperties: false
+      required: [value, unit]
+      properties:
+        value: { type: string, pattern: '^[0-9]+(\.[0-9]+)?$' }
+        unit: { type: string, enum: [acre, ha, kg, quintal, worker_day, hour, job] }
+
+    BookingState:
+      type: string
+      enum:
+        - QUOTED
+        - AWAITING_PROVIDER
+        - CONFIRMED
+        - EXPIRED
+        - DECLINED
+        - REVISION_PENDING
+        - IN_SERVICE
+        - COMPLETION_PENDING
+        - COMPLETED
+        - CANCELLED
+        - DISPUTED
+
+    RiskOverlay:
+      type: string
+      enum:
+        - NONE
+        - SUPPLY_RISK
+        - PREDECESSOR_RISK
+        - SOURCE_STALE
+        - SOURCE_UNCERTAIN
+        - UNKNOWN_END
+        - DEADLINE_RISK
+        - BUDGET_RISK
+        - SAFETY_REVIEW
+
+    SoilReviewState:
+      type: string
+      enum:
+        - UPLOADED
+        - SCANNED
+        - EXTRACTED
+        - FAILED
+        - NEEDS_CORRECTION
+        - REVIEW_PENDING
+        - APPROVED
+        - INCOMPLETE
+        - REJECTED
+
+    SeedLookupState:
+      type: string
+      enum:
+        - EXTRACTED
+        - LOOKUP_PENDING
+        - MATCH_FOUND
+        - MISMATCH
+        - NO_RECORD_IN_SOURCE
+        - SOURCE_UNAVAILABLE
+        - UNREADABLE
+        - REVIEW_PENDING
+
+    QuoteBasis:
+      type: string
+      enum: [worker_day, hour, acre, job, fixed]
+
+    QuoteLine:
+      type: object
+      additionalProperties: false
+      required: [kind, label, amount_paise]
+      properties:
+        kind:
+          type: string
+          enum: [EQUIPMENT, WAGE, TRANSPORT, SERVICE_FEE, TAX, ADDON, STORAGE_FEE, ASSAY_FEE]
+        label: { type: string, minLength: 1 }
+        rate_paise: { type: integer, minimum: 0 }
+        quantity: { type: string, pattern: '^[0-9]+(\.[0-9]+)?$' }
+        basis: { $ref: '#/components/schemas/QuoteBasis' }
+        minimum_paise: { type: integer, minimum: 0 }
+        cap_paise: { type: integer, minimum: 0 }
+        tax_rule_version: { type: string }
+        recipient: { type: string }
+        included: { type: boolean }
+        amount_paise: { type: integer, minimum: 0 }
+
+    DecisionGate:
+      type: object
+      additionalProperties: false
+      required: [required_evidence_task, blocks_decision, source, scope]
+      properties:
+        required_evidence_task: { type: string, minLength: 1 }
+        blocks_decision:
+          type: string
+          enum: [INPUT_PURCHASE_DECISION, SEED_SOWING_DECISION, FINANCE_REFERRAL_DECISION, STORAGE_RELEASE_DECISION]
+        source:
+          type: string
+          enum: [FARMER_CONFIRMED, APPROVED_SOURCE, QUALIFIED_REVIEWER, SYSTEM_POLICY]
+        scope:
+          type: string
+          enum: [OUTSIDE_WORK_TASK_DAG, WITHIN_WORK_TASK_DAG]
+        waivable: { type: boolean }
+
+    Slot:
+      type: object
+      additionalProperties: false
+      required: [key, literal, normalized, unit, provenance, needs_confirmation, evidence_ref]
+      properties:
+        key: { type: string, minLength: 1 }
+        literal: { type: [string, 'null'] }
+        normalized: { type: [string, 'null'] }
+        unit:
+          type: [string, 'null']
+          enum: [acre, ha, kg, quintal, worker_day, hour, job, null]
+        provenance: { type: string, enum: [USER_TEXT, ASR, OCR, SOURCE, USER_CONFIRMED] }
+        needs_confirmation: { type: boolean }
+        evidence_ref: { type: [string, 'null'] }
+
+    Intent:
+      type: object
+      additionalProperties: false
+      required: [skill, action, operation, slots, uncertain_fields]
+      properties:
+        skill: { type: string, enum: [PLAN, LABOUR, MACHINE, SOIL, SEED, STORAGE, FINANCE, SUPPORT, UNKNOWN] }
+        action: { type: string, enum: [INQUIRE, CREATE_DRAFT, CLARIFY, READ_STATUS, REQUEST_CANCEL, HUMAN_HELP] }
+        operation: { type: [string, 'null'] }
+        slots:
+          type: array
+          items: { $ref: '#/components/schemas/Slot' }
+        uncertain_fields:
+          type: array
+          items: { type: string }
+
+    ProposedEdge:
+      type: object
+      additionalProperties: false
+      required: [predecessor, successor, kind, source]
+      properties:
+        predecessor: { type: string, minLength: 1 }
+        successor: { type: string, minLength: 1 }
+        kind: { type: string, enum: [REQUIRED, OPTIONAL, SYSTEM_GATE] }
+        source:
+          type: string
+          enum: [USER_CONFIRMATION_REQUIRED, FARMER_CONFIRMED, APPROVED_SOURCE, QUALIFIED_REVIEWER, SYSTEM_POLICY]
+
+    Interpretation:
+      type: object
+      additionalProperties: false
+      required:
+        - request_id
+        - language
+        - intents
+        - proposed_edges
+        - missing_fields
+        - clarification_question
+        - evidence_refs
+        - risk_flags
+        - needs_review
+        - model_id
+        - prompt_version
+        - proposal_only
+      properties:
+        request_id: { $ref: '#/components/schemas/UuidV7' }
+        language: { type: string }
+        intents:
+          type: array
+          items: { $ref: '#/components/schemas/Intent' }
+        proposed_edges:
+          type: array
+          items: { $ref: '#/components/schemas/ProposedEdge' }
+        missing_fields:
+          type: array
+          items: { type: string }
+        clarification_question: { type: [string, 'null'] }
+        evidence_refs:
+          type: array
+          items: { type: string }
+        risk_flags:
+          type: array
+          items: { $ref: '#/components/schemas/RiskOverlay' }
+        needs_review: { type: boolean }
+        model_id: { type: string }
+        prompt_version: { type: string }
+        proposal_only: { const: true }
+
+    AccountProfile:
+      type: object
+      required: [account_id, status, locale, version]
+      properties:
+        account_id: { $ref: '#/components/schemas/UuidV7' }
+        status: { type: string, enum: [ACTIVE, SUSPENDED, CLOSED] }
+        locale: { type: string }
+        version: { type: integer, minimum: 1 }
+
+    ConsentEvent:
+      type: object
+      required: [consent_id, purpose, recipient_ref, fields, policy_version, state, occurred_at]
+      properties:
+        consent_id: { $ref: '#/components/schemas/UuidV7' }
+        purpose: { type: string }
+        recipient_ref: { type: string }
+        fields:
+          type: array
+          items: { type: string }
+        policy_version: { type: string }
+        state: { type: string, enum: [GRANTED, WITHDRAWN, EXPIRED] }
+        occurred_at: { type: string, format: date-time }
+
+    Farm:
+      type: object
+      required: [farm_id, village_code, relation_role]
+      properties:
+        farm_id: { $ref: '#/components/schemas/UuidV7' }
+        village_code: { type: string }
+        relation_role: { type: string }
+
+    Plot:
+      type: object
+      required: [plot_id, farm_id, label, area_original, area_ha, location_precision, version]
+      properties:
+        plot_id: { $ref: '#/components/schemas/UuidV7' }
+        farm_id: { $ref: '#/components/schemas/UuidV7' }
+        label: { type: string }
+        area_original: { $ref: '#/components/schemas/QuantityValue' }
+        area_ha: { type: string }
+        location_precision: { type: string, enum: [VILLAGE_ONLY, PRECISE_CONSENTED] }
+        version: { type: integer, minimum: 1 }
+
+    Season:
+      type: object
+      required: [season_id, plot_id, season_kind, year]
+      properties:
+        season_id: { $ref: '#/components/schemas/UuidV7' }
+        plot_id: { $ref: '#/components/schemas/UuidV7' }
+        season_kind: { type: string, enum: [KHARIF, RABI, ZAID, PERENNIAL] }
+        year: { type: integer }
+        crop_declared: { type: [string, 'null'] }
+
+    PlanTaskDraft:
+      type: object
+      required: [skill, operation]
+      properties:
+        skill: { type: string, enum: [MACHINE, LABOUR, SOIL, SEED, STORAGE, FINANCE] }
+        operation: { type: string }
+        desired_start: { type: [string, 'null'], format: date-time }
+        latest_finish: { type: [string, 'null'], format: date-time }
+
+    WorkPlan:
+      type: object
+      required: [plan_id, revision, status, cost, tasks, decision_gates]
+      properties:
+        plan_id: { type: string }
+        revision: { type: integer, minimum: 1 }
+        status: { type: string, enum: [DRAFT, PARTIALLY_COMMITTED, COMMITTED, COMPLETED, CANCELLED] }
+        cost:
+          type: object
+          required: [forecast_paise, committed_paise, actual_paid_paise, forecast_is_estimate]
+          properties:
+            forecast_paise: { type: integer, minimum: 0 }
+            committed_paise: { type: integer, minimum: 0 }
+            actual_paid_paise: { type: integer, minimum: 0 }
+            budget_paise: { type: [integer, 'null'], minimum: 0 }
+            forecast_is_estimate: { type: boolean }
+        tasks:
+          type: array
+          items:
+            type: object
+            required: [id, type, state, risk]
+            properties:
+              id: { type: string }
+              type: { type: string }
+              state: { type: string }
+              risk: { $ref: '#/components/schemas/RiskOverlay' }
+              next: { type: [string, 'null'] }
+              quote_delta_paise: { type: [integer, 'null'] }
+        decision_gates:
+          type: array
+          items: { $ref: '#/components/schemas/DecisionGate' }
+
+    QuoteSnapshot:
+      type: object
+      required: [quote_id, revision, task_id, provider_ref, state, lines, total_paise, currency, price_type, terms_version, terms_hash, expires_at]
+      properties:
+        quote_id: { type: string }
+        revision: { type: integer, minimum: 1 }
+        task_id: { type: string }
+        provider_ref: { type: string }
+        state: { type: string, enum: [OFFERED, CONFIRMED, EXPIRED, SUPERSEDED] }
+        lines:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/QuoteLine' }
+        total_paise: { type: integer, minimum: 0 }
+        currency: { const: INR }
+        price_type: { type: string, enum: [ESTIMATE, FIXED, CAPPED] }
+        terms_version: { type: string }
+        terms_hash: { type: string }
+        expires_at: { type: string, format: date-time }
+
+    BookingCommandRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_version]
+      properties:
+        expected_version: { type: integer, minimum: 1 }
+        reason: { type: [string, 'null'] }
+        job_code: { type: [string, 'null'] }
+        actual_quantity: { type: [string, 'null'] }
+        evidence_refs:
+          type: array
+          items: { type: string }
+
+    BookingActionResult:
+      type: object
+      required: [booking_id, status, version, provider_confirmed]
+      properties:
+        booking_id: { type: string }
+        status: { $ref: '#/components/schemas/BookingState' }
+        hold_expires_at: { type: [string, 'null'], format: date-time }
+        version: { type: integer, minimum: 1 }
+        provider_confirmed: { type: boolean }
+        next: { type: [string, 'null'] }
+
+    SoilReport:
+      type: object
+      required: [report_id, plot_id, state, version]
+      properties:
+        report_id: { type: string }
+        plot_id: { type: string }
+        state: { $ref: '#/components/schemas/SoilReviewState' }
+        recommendation_dose: { type: [string, 'null'] }
+        version: { type: integer, minimum: 1 }
+
+    SeedCheck:
+      type: object
+      required: [check_id, status, authoritative_match, physical_authenticity]
+      properties:
+        check_id: { type: string }
+        status: { $ref: '#/components/schemas/SeedLookupState' }
+        authoritative_match: { type: boolean }
+        physical_authenticity: { const: NOT_ESTABLISHED }
+        next: { type: [string, 'null'] }

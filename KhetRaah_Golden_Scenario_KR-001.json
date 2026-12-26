@@ -95,6 +95,7 @@
       "lines": [
         {
           "kind": "EQUIPMENT",
+          "label": "Equipment + operator",
           "rate_paise": 102500,
           "quantity": "2",
           "basis": "hour",
@@ -102,10 +103,12 @@
         },
         {
           "kind": "TRANSPORT",
+          "label": "Transport",
           "amount_paise": 30000
         },
         {
           "kind": "SERVICE_FEE",
+          "label": "Service fee",
           "amount_paise": 5000
         }
       ],
@@ -121,6 +124,7 @@
       "lines": [
         {
           "kind": "WAGE",
+          "label": "Crew wage (4 workers x 1 day)",
           "rate_paise": 50000,
           "quantity": "4",
           "basis": "worker_day",
@@ -128,10 +132,12 @@
         },
         {
           "kind": "TRANSPORT",
+          "label": "Crew transport",
           "amount_paise": 20000
         },
         {
           "kind": "SERVICE_FEE",
+          "label": "Service fee",
           "amount_paise": 4000
         }
       ],
@@ -147,6 +153,7 @@
       "lines": [
         {
           "kind": "EQUIPMENT",
+          "label": "Equipment + operator",
           "rate_paise": 117500,
           "quantity": "2",
           "basis": "hour",
@@ -154,10 +161,12 @@
         },
         {
           "kind": "TRANSPORT",
+          "label": "Transport",
           "amount_paise": 30000
         },
         {
           "kind": "SERVICE_FEE",
+          "label": "Service fee",
           "amount_paise": 5000
         }
       ],

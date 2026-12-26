@@ -1,0 +1,100 @@
+{
+  "request_id": "019b5a00-0010-7000-8000-000000000010",
+  "language": "mr-IN",
+  "intents": [
+    {
+      "skill": "MACHINE",
+      "action": "CREATE_DRAFT",
+      "operation": "ROTAVATOR",
+      "slots": [
+        {
+          "key": "plot_ref",
+          "literal": "East field",
+          "normalized": "plot_demo_east",
+          "unit": null,
+          "provenance": "USER_CONFIRMED",
+          "needs_confirmation": false,
+          "evidence_ref": "med_demo_001"
+        },
+        {
+          "key": "area",
+          "literal": "2 acres",
+          "normalized": "2",
+          "unit": "acre",
+          "provenance": "ASR",
+          "needs_confirmation": false,
+          "evidence_ref": "med_demo_001"
+        },
+        {
+          "key": "window_local",
+          "literal": "Friday morning",
+          "normalized": null,
+          "unit": null,
+          "provenance": "ASR",
+          "needs_confirmation": true,
+          "evidence_ref": "med_demo_001"
+        }
+      ],
+      "uncertain_fields": [
+        "date",
+        "duration"
+      ]
+    },
+    {
+      "skill": "LABOUR",
+      "action": "CREATE_DRAFT",
+      "operation": "MANUAL_CLEANUP",
+      "slots": [
+        {
+          "key": "requested_day",
+          "literal": "Saturday",
+          "normalized": null,
+          "unit": null,
+          "provenance": "ASR",
+          "needs_confirmation": true,
+          "evidence_ref": "med_demo_001"
+        }
+      ],
+      "uncertain_fields": [
+        "shift",
+        "worker_count"
+      ]
+    },
+    {
+      "skill": "SOIL",
+      "action": "CREATE_DRAFT",
+      "operation": "READ_CARD",
+      "slots": [],
+      "uncertain_fields": [
+        "media",
+        "crop"
+      ]
+    }
+  ],
+  "proposed_edges": [
+    {
+      "predecessor": "MACHINE:ROTAVATOR",
+      "successor": "LABOUR:MANUAL_CLEANUP",
+      "kind": "REQUIRED",
+      "source": "USER_CONFIRMATION_REQUIRED"
+    }
+  ],
+  "missing_fields": [
+    "machine.date",
+    "machine.duration",
+    "labour.shift",
+    "labour.worker_count",
+    "soil.media"
+  ],
+  "clarification_question": "Which Friday date and time window for the rotavator, and how many workers for Saturday cleanup?",
+  "evidence_refs": [
+    "med_demo_001"
+  ],
+  "risk_flags": [
+    "SOURCE_UNCERTAIN"
+  ],
+  "needs_review": false,
+  "model_id": "sarvam-105b-v2026-12",
+  "prompt_version": "intake-v2.1.0",
+  "proposal_only": true
+}

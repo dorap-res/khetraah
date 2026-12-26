@@ -1,0 +1,260 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://khetraah.example.invalid/contracts/v2.1/schemas/interpretation.schema.json",
+  "title": "Interpretation",
+  "description": "Strict AI interpretation proposal contract (Buildbook v2.1 Sections 4.1 & 6.2). Maps 1:1 to Pydantic ConfigDict(extra='forbid'). AI outputs are strictly proposal_only=true and never execute business commitments.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "request_id",
+    "language",
+    "intents",
+    "proposed_edges",
+    "missing_fields",
+    "clarification_question",
+    "evidence_refs",
+    "risk_flags",
+    "needs_review",
+    "model_id",
+    "prompt_version",
+    "proposal_only"
+  ],
+  "properties": {
+    "request_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "description": "Canonical UUIDv7 request identifier."
+    },
+    "language": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-[A-Z]{2})?$",
+      "description": "BCP-47 language/locale tag (e.g. mr-IN, hi-IN, en-IN)."
+    },
+    "intents": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Intent"
+      },
+      "description": "Parsed multi-intent proposals; each intent yields an independently confirmable draft."
+    },
+    "proposed_edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProposedEdge"
+      },
+      "description": "Proposed task dependency edges satisfying PL-02; require explicit confirmation before becoming active DAG edges."
+    },
+    "missing_fields": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Critical missing fields across intents that must be clarified or confirmed."
+    },
+    "clarification_question": {
+      "type": ["string", "null"],
+      "description": "Optional localized clarification question for the farmer when required slots are missing or uncertain."
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Scoped media/evidence reference IDs observed during interpretation. Model cannot invent evidence IDs."
+    },
+    "risk_flags": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/RiskOverlay"
+      },
+      "description": "Unified risk overlay flags detected during interpretation."
+    },
+    "needs_review": {
+      "type": "boolean",
+      "description": "True when qualified human/ops review is required before proceeding."
+    },
+    "model_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Pinned model identifier that generated this proposal."
+    },
+    "prompt_version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Pinned prompt template version."
+    },
+    "proposal_only": {
+      "const": true,
+      "description": "Invariant safety flag: AI interpretation outputs are strictly proposals and never execute business actions."
+    }
+  },
+  "$defs": {
+    "RiskOverlay": {
+      "type": "string",
+      "enum": [
+        "NONE",
+        "SUPPLY_RISK",
+        "PREDECESSOR_RISK",
+        "SOURCE_STALE",
+        "SOURCE_UNCERTAIN",
+        "UNKNOWN_END",
+        "DEADLINE_RISK",
+        "BUDGET_RISK",
+        "SAFETY_REVIEW"
+      ]
+    },
+    "Slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "literal",
+        "normalized",
+        "unit",
+        "provenance",
+        "needs_confirmation",
+        "evidence_ref"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "literal": {
+          "type": ["string", "null"]
+        },
+        "normalized": {
+          "type": ["string", "null"],
+          "description": "Normalized canonical string or exact decimal string (never floating point)."
+        },
+        "unit": {
+          "type": ["string", "null"],
+          "enum": [
+            "acre",
+            "ha",
+            "kg",
+            "quintal",
+            "worker_day",
+            "hour",
+            "job",
+            null
+          ]
+        },
+        "provenance": {
+          "type": "string",
+          "enum": [
+            "USER_TEXT",
+            "ASR",
+            "OCR",
+            "SOURCE",
+            "USER_CONFIRMED"
+          ]
+        },
+        "needs_confirmation": {
+          "type": "boolean"
+        },
+        "evidence_ref": {
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "Intent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "skill",
+        "action",
+        "operation",
+        "slots",
+        "uncertain_fields"
+      ],
+      "properties": {
+        "skill": {
+          "type": "string",
+          "enum": [
+            "PLAN",
+            "LABOUR",
+            "MACHINE",
+            "SOIL",
+            "SEED",
+            "STORAGE",
+            "FINANCE",
+            "SUPPORT",
+            "UNKNOWN"
+          ]
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "INQUIRE",
+            "CREATE_DRAFT",
+            "CLARIFY",
+            "READ_STATUS",
+            "REQUEST_CANCEL",
+            "HUMAN_HELP"
+          ]
+        },
+        "operation": {
+          "type": ["string", "null"],
+          "description": "Optional domain operation code (e.g. ROTAVATOR, MANUAL_CLEANUP, READ_CARD)."
+        },
+        "slots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Slot"
+          }
+        },
+        "uncertain_fields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "ProposedEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "predecessor",
+        "successor",
+        "kind",
+        "source"
+      ],
+      "properties": {
+        "predecessor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Reference to predecessor intent/task."
+        },
+        "successor": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Reference to successor intent/task."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "REQUIRED",
+            "OPTIONAL",
+            "SYSTEM_GATE"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "USER_CONFIRMATION_REQUIRED",
+            "FARMER_CONFIRMED",
+            "APPROVED_SOURCE",
+            "QUALIFIED_REVIEWER",
+            "SYSTEM_POLICY"
+          ]
+        }
+      }
+    }
+  }
+}

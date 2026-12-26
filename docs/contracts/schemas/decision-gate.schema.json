@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://khetraah.example.invalid/contracts/v2.1/schemas/decision-gate.schema.json",
+  "title": "DecisionGate",
+  "description": "Evidence-backed decision gate linking an advisory/verification task (e.g. soil card review) to a downstream farmer decision without falsely coupling it into the physical work task DAG.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "required_evidence_task",
+    "blocks_decision",
+    "source",
+    "scope"
+  ],
+  "properties": {
+    "required_evidence_task": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Canonical ID of the evidence or review task that satisfies this gate."
+    },
+    "blocks_decision": {
+      "type": "string",
+      "enum": [
+        "INPUT_PURCHASE_DECISION",
+        "SEED_SOWING_DECISION",
+        "FINANCE_REFERRAL_DECISION",
+        "STORAGE_RELEASE_DECISION"
+      ],
+      "description": "Downstream decision gated by the required evidence task."
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "FARMER_CONFIRMED",
+        "APPROVED_SOURCE",
+        "QUALIFIED_REVIEWER",
+        "SYSTEM_POLICY"
+      ],
+      "description": "Authority that established this decision gate."
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "OUTSIDE_WORK_TASK_DAG",
+        "WITHIN_WORK_TASK_DAG"
+      ],
+      "description": "Whether the gate operates outside physical work scheduling or participates in the work DAG."
+    },
+    "waivable": {
+      "type": "boolean",
+      "description": "Optional flag; legal/safety gates are never waivable."
+    }
+  }
+}
