@@ -28,10 +28,10 @@ jobs:
           pip install -e "services/ai[dev]"
 
       - name: Lint services/ai
-        run: make lint
+        run: make lint-ai
 
       - name: Run unit and FastAPI contract tests
-        run: make test
+        run: make test-ai
 
       - name: Run Phase 1 safety and multilingual evaluation gate (KR-10, KR-11, KR-18)
         run: make eval

@@ -25,10 +25,10 @@ Strictly read-only private FastAPI service implementing Phase 1 deterministic gu
 ## Running Locally & CI
 
 ```bash
-make lint   # ruff check services/ai
-make test   # pytest services/ai/tests -v
-make eval   # Phase 1 CI safety harness (schema, KR-10, KR-11, KR-18, multilingual STT WER <= 25%)
-make dev    # Run private FastAPI server on 127.0.0.1:8001
+make lint-ai  # ruff check services/ai
+make test-ai  # pytest services/ai/tests -v
+make eval     # Phase 1 CI safety harness (schema, KR-10, KR-11, KR-18, multilingual STT WER <= 25%)
+make dev-ai   # Run private FastAPI server on 127.0.0.1:8001
 ```
 
 ## Phase 2 Feature-Flagged Expansion Path
