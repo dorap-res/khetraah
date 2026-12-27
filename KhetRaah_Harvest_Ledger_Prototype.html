@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KhetRaah • Harvest Ledger interactive product prototype</title>
 <style>
-:root{--paper:#fff;--canvas:#f6f4ea;--ink:#1b3026;--green:#164c36;--sage:#e6efe3;--muted:#52675a;--line:#cbd8c9;--amber:#94520a;--warning:#fff1d7;--red:#a52e23;--error:#fbe9e4;--blue:#165c73;--info:#e4f3f4;--shadow:0 16px 48px #243d2720;--font-display:"Noto Serif",Georgia,"Liberation Serif","Times New Roman",serif;--font-sans:"Noto Sans Devanagari","Kohinoor Devanagari","Nirmala UI","Mangal",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;--font-numeric:var(--font-sans)}
+:root{--paper:#ffffff;--canvas:#f6f4ea;--ink:#1b3026;--green:#164c36;--sage:#e6efe3;--muted:#52675a;--line:#cbd8c9;--amber:#94520a;--warning:#fff1d7;--red:#a52e23;--error:#fbe9e4;--blue:#165c73;--info:#e4f3f4;--shadow:0 16px 48px #243d2720;--font-display:"Noto Serif",Georgia,"Liberation Serif","Times New Roman",serif;--font-sans:"Noto Sans","Noto Sans Devanagari","Kohinoor Devanagari","Nirmala UI","Mangal",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;--font-numeric:var(--font-sans)}
 *{box-sizing:border-box}
 html{font-family:var(--font-sans);color:var(--ink);background:var(--canvas);line-height:1.45}
 body{margin:0}
@@ -208,6 +208,8 @@ h4{font-size:14px;line-height:1.25}
  .hero-metric strong{font-size:16px}
  .toast{left:12px;right:12px;bottom:72px;max-width:none}
 }
+.tag.info{background:var(--info);color:var(--blue)}.toast.ok{background:var(--green);border-color:var(--green);color:var(--paper)}.toast.warn{background:var(--warning);border-color:var(--amber);color:var(--amber)}.toast.error{background:var(--error);border-color:var(--red);color:var(--red)}.toast.info{background:var(--info);border-color:var(--blue);color:var(--blue)}.icon-svg{display:block;flex:none}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body class="role-farmer">
@@ -235,9 +237,11 @@ let sampleActual=0,events=['Farmer created 3 draft tasks (0 orders created; fore
 const $=id=>document.getElementById(id);
 const safe=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'₹'+n.toLocaleString('en-IN');
-const navFarmer=[['home','⌂','My farm'],['plan','▤','Work plan'],['voice','●','Speak / type'],['machine','⚙','Machine rental'],['labour','♟','Farm labour'],['soil','▧','Soil card'],['seed','◇','Seed check'],['warehouse','▥','Storage & finance'],['help','?','Help / profile']];
-const navProvider=[['inbox','▤','Work inbox'],['calendar','▦','Asset & crew calendar'],['intake','▥','Warehouse intake'],['records','▧','Job records']];
-const navOps=[['queue','!','Exception queue'],['review','▧','Evidence review'],['verification','✓','Provider checks'],['audit','▤','Work record audit']];
+const ICONS={home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-6h5v6"/>',plan:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',voice:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/>',machine:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/>',labour:'<circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 19a5 5 0 0 1 5-4"/>',soil:'<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',seed:'<path d="M12 21V11"/><path d="M12 11c0-4.5 3.5-7 8-7 0 4.5-2.5 7-8 7Z"/><path d="M12 14c0-3.5-2.8-5.5-7-5.5 0 3.5 2 5.5 7 5.5Z"/>',warehouse:'<path d="M3 9.5 12 4l9 5.5V20H3V9.5Z"/><path d="M7 20v-7h10v7M7 16h10"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.8"/><circle cx="12" cy="17" r=".6" fill="currentColor"/>',inbox:'<path d="M4 5h16l1 9v5H3v-5l1-9Z"/><path d="M3 14h5l2 2h4l2-2h5"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',records:'<path d="M6 3h9l5 5v13H6V3Z"/><path d="M14 3v6h6M9 13h6M9 17h6"/>',queue:'<path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5"/><circle cx="12" cy="17" r=".6" fill="currentColor"/>',review:'<circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/>',verification:'<path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6l-8-3Z"/><path d="m8.5 12 2.3 2.3 4.7-4.7"/>',audit:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'};
+const svgIcon=(name,size=18)=>'<svg class="icon-svg" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+(ICONS[name]||ICONS.plan)+'</svg>';
+const navFarmer=[['home','home','My farm'],['plan','plan','Work plan'],['voice','voice','Speak / type'],['machine','machine','Machine rental'],['labour','labour','Farm labour'],['soil','soil','Soil card'],['seed','seed','Seed check'],['warehouse','warehouse','Storage & finance'],['help','help','Help / profile']];
+const navProvider=[['inbox','inbox','Work inbox'],['calendar','calendar','Asset & crew calendar'],['intake','warehouse','Warehouse intake'],['records','records','Job records']];
+const navOps=[['queue','queue','Exception queue'],['review','review','Evidence review'],['verification','verification','Provider checks'],['audit','audit','Work record audit']];
 const farmerTopTabs=new Set(['home','plan','voice','help']);
 const farmerDetailScreens=new Set(['machine','replacement','labour','soil','seed','warehouse','intake-draft']);
 const pretty={
@@ -265,12 +269,7 @@ const tag=(s,kind='')=>'<span class="tag '+kind+'">'+safe(s)+'</span>';
 const button=(label,fn,cls='primary full',disabled=false)=>'<button type="button" class="'+cls+'" '+(disabled?'disabled':'')+' onclick="'+fn+'">'+safe(label)+'</button>';
 const row=(l,v)=>'<div class="row"><span>'+safe(l)+'</span><strong>'+safe(v)+'</strong></div>';
 
-function msg(s){
- $('toast').textContent=s;
- $('toast').classList.add('on');
- clearTimeout(window._t);
- window._t=setTimeout(()=>$('toast').classList.remove('on'),3200);
-}
+function msg(s,severity='ok'){const el=$('toast');const sev=(severity==='ok'||severity==='warn'||severity==='error'||severity==='info')?severity:'info';el.textContent=s;el.setAttribute('role',sev==='error'||sev==='warn'?'alert':'status');el.className='toast on '+sev;clearTimeout(window._t);window._t=setTimeout(()=>{el.className='toast'},3200)}
 
 function toggleDemo(force){
  demoOpen=typeof force==='boolean'?force:!demoOpen;
@@ -332,7 +331,7 @@ function hasPendingDraftOrders(){
 }
 
 function confirmSampleOrders(){
- if(offline){msg('Offline: not submitted. Reconnect to confirm sample orders.');return}
+ if(offline){msg('Offline: not submitted. Reconnect to confirm sample orders.','warn');return}
  if(!hasPendingDraftOrders())return;
  if(scenario==='drafts')scenario='initial';
  machinery=machinery==='DRAFT'?'CONFIRMED':machinery;
@@ -344,7 +343,7 @@ function confirmSampleOrders(){
 }
 
 function confirmMachineDraft(){
- if(offline){msg('Offline: not submitted. Reconnect to confirm sample order.');return}
+ if(offline){msg('Offline: not submitted. Reconnect to confirm sample order.','warn');return}
  if(!consent||machinery!=='DRAFT')return;
  machinery='CONFIRMED';
  if(scenario==='drafts')scenario='initial';
@@ -355,7 +354,7 @@ function confirmMachineDraft(){
 }
 
 function confirmLabourDraft(){
- if(offline){msg('Offline: not submitted. Reconnect to confirm sample order.');return}
+ if(offline){msg('Offline: not submitted. Reconnect to confirm sample order.','warn');return}
  if(!consent||labour!=='DRAFT')return;
  labour='CONFIRMED';
  if(scenario==='drafts')scenario='initial';
@@ -378,7 +377,7 @@ function breakMachine(){
 }
 
 function confirmReplacement(){
- if(offline){msg('Offline: not submitted. Reconnect and review current quote.');return}
+ if(offline){msg('Offline: not submitted. Reconnect and review current quote.','warn');return}
  if(!consent||scenario!=='breakdown'||quoteChoice!=='B')return;
  machinery='AWAITING_PROVIDER';
  scenario='replacement_requested';
@@ -407,7 +406,7 @@ function completeMachine(){
 }
 
 function confirmSoil(){
- if(offline){msg('Offline: correction not sent');return}
+ if(offline){msg('Offline: correction not sent','warn');return}
  soil='REVIEW_PENDING';
  event('Farmer confirmed plot/crop and requested qualified review');
  goto('soil');
@@ -423,7 +422,7 @@ function reviewSoil(){
 }
 
 function seedReview(){
- if(offline){msg('Offline: not sent');return}
+ if(offline){msg('Offline: not sent','warn');return}
  seed='MANUAL_PENDING';
  event('Farmer requested manual seed-lot verification; official source still unavailable');
  render();
@@ -450,7 +449,7 @@ function toggleSeedMismatch(){
 }
 
 function intakeRequest(){
- if(offline){msg('Offline: draft only');return}
+ if(offline){msg('Offline: draft only','warn');return}
  warehouse='INTAKE_REQUESTED';
  event('Farmer requested warehouse intake capacity check');
  render();
@@ -482,7 +481,7 @@ function requestReferral(){
 
 function createHelpTicket(){
  let el=$('helptext');
- if(!el||!el.value.trim()){msg('Describe your issue first');return}
+ if(!el||!el.value.trim()){msg('Describe your issue first','error');return}
  let text=el.value.trim();
  support.push({text,status:'Open'});
  event('Sample help ticket #'+(support.length)+' opened: '+text);
@@ -516,12 +515,12 @@ function parseDraftText(text){
  if(!parts.length)parts=[cleaned];
  return parts.map((chunk,idx)=>{
   let lower=chunk.toLowerCase();
-  let icon='▤',category='Custom farm task';
-  if(/(rotavator|tractor|harvester|plough|tiller|sprayer|machine)/i.test(lower)){icon='⚙';category='Machine rental'}
-  else if(/(worker|labour|labor|crew|weed|sow|cleanup|harvesting|manual)/i.test(lower)){icon='♟';category='Farm labour'}
-  else if(/(soil|mitti|phosphorus|nitrogen|report)/i.test(lower)){icon='▧';category='Soil card'}
-  else if(/(seed|beej|lot|variety)/i.test(lower)){icon='◇';category='Seed check'}
-  else if(/(warehouse|storage|bhandar|mandi|quintal)/i.test(lower)){icon='▥';category='Storage & finance'}
+  let icon='plan',category='Custom farm task';
+  if(/(rotavator|tractor|harvester|plough|tiller|sprayer|machine)/i.test(lower)){icon='machine';category='Machine rental'}
+  else if(/(worker|labour|labor|crew|weed|sow|cleanup|harvesting|manual)/i.test(lower)){icon='labour';category='Farm labour'}
+  else if(/(soil|mitti|phosphorus|nitrogen|report)/i.test(lower)){icon='soil';category='Soil card'}
+  else if(/(seed|beej|lot|variety)/i.test(lower)){icon='seed';category='Seed check'}
+  else if(/(warehouse|storage|bhandar|mandi|quintal)/i.test(lower)){icon='warehouse';category='Storage & finance'}
   let schedMatch=chunk.match(/\b(today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun|next week|morning|afternoon|evening)\b[^,.;]*/i);
   let schedule=schedMatch?schedMatch[0].trim():'Schedule to confirm';
   let titleText=chunk.replace(/^(need|i need|book|arrange|want|please|get)\s+(a|an|some)?\s*/i,'').trim();
@@ -541,9 +540,9 @@ function parseDraftText(text){
 function submitVoiceDraft(){
  let el=$('draft');
  let val=el?el.value.trim():draft.trim();
- if(!val){msg('Enter a request');return}
+ if(!val){msg('Enter a request','error');return}
  draft=val;
- if(offline){msg('Draft stays on this device; not sent');return}
+ if(offline){msg('Draft stays on this device; not sent','warn');return}
  parsedDrafts=parseDraftText(draft);
  goto('intake-draft');
 }
@@ -559,9 +558,9 @@ function removeParsedDraft(idx){
 }
 
 function addDraftsToPlan(){
- if(offline){msg('Offline: draft stays on this device; not sent');return}
+ if(offline){msg('Offline: draft stays on this device; not sent','warn');return}
  let valid=parsedDrafts.filter(d=>d.title&&d.title.trim());
- if(!valid.length){msg('Add a task title before saving to plan');return}
+ if(!valid.length){msg('Add a task title before saving to plan','error');return}
  valid.forEach(d=>{
   customTasks.push({
    id:d.id,
@@ -596,7 +595,7 @@ function cost(){
 
 function appnav(){
  let active=activeAppnavTab();
- return '<nav class="appnav" aria-label="Farmer navigation">'+[['home','⌂','Home'],['plan','▤','My work'],['voice','●','Speak'],['help','?','Help']].map(a=>'<button type="button" class="'+(active===a[0]?'active':'')+'" aria-current="'+(active===a[0]?'page':'false')+'" onclick="goto(\''+a[0]+'\')"><b>'+a[1]+'</b>'+a[2]+'</button>').join('')+'</nav>';
+ return '<nav class="appnav" aria-label="Farmer navigation">'+[['home','home','Home'],['plan','plan','My work'],['voice','voice','Speak'],['help','help','Help']].map(a=>'<button type="button" class="'+(active===a[0]?'active':'')+'" aria-current="'+(active===a[0]?'page':'false')+'" onclick="goto(\''+a[0]+'\')"><b>'+svgIcon(a[1])+'</b>'+a[2]+'</button>').join('')+'</nav>';
 }
 
 function backBar(){
@@ -617,7 +616,7 @@ function costHero(){
 }
 
 function task(icon,name,status,time,detail,action,target,risk=false){
- return '<div class="task"><div class="taskdot '+(risk?'risk':'')+'">'+icon+'</div><div class="card"><div class="card-top"><h3>'+safe(name)+'</h3>'+tag(status,risk||/draft|not ordered/i.test(status)?'warn':'')+'</div><strong class="small" style="color:var(--ink)">'+safe(time)+'</strong><p>'+safe(detail)+'</p>'+button(action,target,'link')+'</div></div>';
+ return '<div class="task"><div class="taskdot '+(risk?'risk':'')+'">'+svgIcon(icon)+'</div><div class="card"><div class="card-top"><h3>'+safe(name)+'</h3>'+tag(status,risk&&statusTone(status)===''?'warn':statusTone(status))+'</div><strong class="small" style="color:var(--ink)">'+safe(time)+'</strong><p>'+safe(detail)+'</p>'+button(action,target,'link')+'</div></div>';
 }
 
 function taskList(){
@@ -626,18 +625,18 @@ function taskList(){
  let totalCount=3+customTasks.length;
  let customHtml=customTasks.map((ct,i)=>task(ct.icon,ct.title,pretty.DRAFT,ct.schedule,ct.details,'Remove draft','removeCustomTask('+i+')',false)).join('');
  return '<div class="section"><h3>Farm work timeline</h3><span class="tiny">'+totalCount+' tasks</span></div>'
-  +task('⚙','Prepare field',pretty[machinery],mtime,machinery==='DRAFT'?'Draft quote · 0 orders created · Rotavator + operator':scenario==='breakdown'?'Provider A cancelled · review replacement.':scenario==='replacement_requested'?'Awaiting Provider B response.':'Machine + operator · Rotavator',scenario==='breakdown'?'Review replacement':'View machine',"goto('machine')",machinery==='CANCELLED'||machinery==='AWAITING_PROVIDER')
-  +task('♟','Manual cleanup',pretty[labour],'Sat, 2 Jan 2027, 8:00 am-4:00 pm IST',labour==='DRAFT'?'Draft quote · 4 workers · after machine work':scenario==='breakdown'||scenario==='replacement_requested'?'At risk · depends on field preparation.':'4 workers · after machine work','View labour',"goto('labour')",scenario==='breakdown'||scenario==='replacement_requested')
-  +task('▧','Review soil card',pretty[soil],'Before input purchase',soil==='APPROVED'?'Sample interpretation reviewed. No dose supplied.':'Check phosphorus unit and plot before review.','View evidence',"goto('soil')",soil!=='APPROVED')
+  +task('machine','Prepare field',pretty[machinery],mtime,machinery==='DRAFT'?'Draft quote · 0 orders created · Rotavator + operator':scenario==='breakdown'?'Provider A cancelled · review replacement.':scenario==='replacement_requested'?'Awaiting Provider B response.':'Machine + operator · Rotavator',scenario==='breakdown'?'Review replacement':'View machine',"goto('machine')",machinery==='CANCELLED'||machinery==='AWAITING_PROVIDER')
+  +task('labour','Manual cleanup',pretty[labour],'Sat, 2 Jan 2027, 8:00 am-4:00 pm IST',labour==='DRAFT'?'Draft quote · 4 workers · after machine work':scenario==='breakdown'||scenario==='replacement_requested'?'At risk · depends on field preparation.':'4 workers · after machine work','View labour',"goto('labour')",scenario==='breakdown'||scenario==='replacement_requested')
+  +task('soil','Review soil card',pretty[soil],'Before input purchase',soil==='APPROVED'?'Sample interpretation reviewed. No dose supplied.':'Check phosphorus unit and plot before review.','View evidence',"goto('soil')",soil!=='APPROVED')
   +customHtml;
 }
 
 const services=[
- ['labour','♟','Farm labour','Sowing, weeding & harvest crew'],
- ['machine','⚙','Machine rental','Tractor, rotavator & harvester'],
- ['soil','▧','Soil card','Review report evidence'],
- ['seed','◇','Seed check','Trace lot record'],
- ['warehouse','▥','Storage & finance','Intake, receipt & lender path']
+ ['labour','labour','Farm labour','Sowing, weeding & harvest crew'],
+ ['machine','machine','Machine rental','Tractor, rotavator & harvester'],
+ ['soil','soil','Soil card','Review report evidence'],
+ ['seed','seed','Seed check','Trace lot record'],
+ ['warehouse','warehouse','Storage & finance','Intake, receipt & lender path']
 ];
 
 function home(){
@@ -646,11 +645,11 @@ function home(){
  return title(greet+', Farmer A','Your next farm actions, in one place.')
   +(scenario==='breakdown'?'<div class="alert"><strong>Machine provider cancelled</strong><p>Sat, 2 Jan 2027 cleanup may be affected. Review an alternative before changing any booking.</p>'+button('Review replacement',"goto('machine')",'primary full')+'</div>':scenario==='replacement_requested'?'<div class="alert"><strong>Waiting for Provider B</strong><p>Your labour booking is still confirmed but at risk.</p></div>':'')
   +costHero()
-  +'<button type="button" class="voicebar" onclick="goto(\'voice\')"><span class="mic" aria-hidden="true">●</span> Speak or type a request</button>'
+  +'<button type="button" class="voicebar" onclick="goto(\'voice\')"><span class="mic" aria-hidden="true">'+svgIcon('voice')+'</span> Speak or type a request</button>'
   +'<div class="section"><h3>Next action</h3><button type="button" class="link" onclick="goto(\'plan\')">View full plan</button></div>'
   +'<div class="card"><div class="card-top"><h3>'+(scenario==='breakdown'?'Review alternative machine':'Prepare field')+'</h3>'+tag(pretty[machinery],machinery==='CONFIRMED'||machinery==='COMPLETED'?'':'warn')+'</div><p class="small">'+(scenario==='breakdown'?'Alternative B: +₹300 estimated · Fri, 1 Jan 2027, 1:00-3:00 pm IST.':'Rotavator with operator · '+(isA?'Fri, 1 Jan 2027, 9:00-11:00 am IST':'Fri, 1 Jan 2027, 1:00-3:00 pm IST'))+'</p><div class="card-foot">'+button('Open work detail ›',"goto('machine')",'link')+'</div></div>'
   +'<div class="section"><h3>Farm services</h3></div>'
-  +'<div class="services-grid">'+services.map(s=>'<button type="button" class="service" onclick="goto(\''+s[0]+'\')"><span class="service-main"><i aria-hidden="true">'+s[1]+'</i><span>'+safe(s[2])+'<small>'+safe(s[3])+'</small></span></span><span class="service-chev" aria-hidden="true">›</span></button>').join('')+'</div>';
+  +'<div class="services-grid">'+services.map(s=>'<button type="button" class="service" onclick="goto(\''+s[0]+'\')"><span class="service-main"><i aria-hidden="true">'+svgIcon(s[1])+'</i><span>'+safe(s[2])+'<small>'+safe(s[3])+'</small></span></span><span class="service-chev" aria-hidden="true">›</span></button>').join('')+'</div>';
 }
 
 function plan(){
@@ -753,7 +752,7 @@ function warehouseScreen(){
 function voice(){
  return title('Say what you need','Review what was heard before creating a request.')
   +'<div class="bubble">Tell us your next task, or type a custom request to create draft cards for your work plan.</div>'
-  +'<div class="card" style="text-align:center;background:var(--sage)"><div style="font-size:30px;color:var(--green)" aria-hidden="true">●</div><h3>Voice transcript preview</h3><p class="small">No microphone or AI service connected.</p><div class="stack-actions">'+button('Use sample transcript',"document.getElementById('draft').value='Need a rotavator Friday and four workers Saturday';draft=document.getElementById('draft').value;msg('Sample transcript loaded')",'secondary full')+'</div></div>'
+  +'<div class="card" style="text-align:center;background:var(--sage)"><div style="font-size:30px;color:var(--green)" aria-hidden="true">'+svgIcon('voice',30)+'</div><h3>Voice transcript preview</h3><p class="small">No microphone or AI service connected.</p><div class="stack-actions">'+button('Use sample transcript',"document.getElementById('draft').value='Need a rotavator Friday and four workers Saturday';draft=document.getElementById('draft').value;msg('Sample transcript loaded')",'secondary full')+'</div></div>'
   +'<div class="field"><label for="draft">Your request</label><textarea oninput="draft=this.value" id="draft" placeholder="Example: Need irrigation pump repair tomorrow morning">'+safe(draft)+'</textarea></div>'
   +button(offline?'Save draft only':'Review interpreted tasks','submitVoiceDraft()')
   +'<p class="tiny" style="margin-top:10px">Local draft parser creates editable draft cards only; no live booking or AI call is made.</p>';
@@ -820,9 +819,8 @@ function renderFarmer(){
  $('subheading').textContent='Sample scenario • account, date and amounts are fictional.';
 }
 
-const okDesktopStatuses=new Set(['Confirmed by provider','Completed (sample)','Reviewed by adviser','Intake accepted (sample)','Receipt verified (sample)','Verified demo profile','No active disruption','Fits Friday window','Manual check logged (label only)','Resolved']);
-const errorDesktopStatuses=new Set(['Source unavailable','Variety / lot mismatch (SEED-04)','Cancelled · breakdown','Not connected','Escalated to seed inspector']);
-function statusTone(st){if(errorDesktopStatuses.has(st))return 'error';if(okDesktopStatuses.has(st))return '';return 'warn'}
+const STATUS_SEVERITY={'Confirmed by provider':'ok','Completed (sample)':'ok','Reviewed by adviser':'ok','Intake accepted (sample)':'ok','Receipt verified (sample)':'ok','Verified demo profile':'ok','No active disruption':'ok','Fits Friday window':'ok','Draft · not ordered':'warn','Awaiting provider':'warn','Needs correction':'warn','Review pending':'warn','Source unavailable':'warn','Manual review pending':'warn','Capacity not confirmed':'warn','Awaiting warehouse':'warn','Awaiting your decision':'warn','Cleanup at risk':'warn','Needs details':'warn','Not feasible':'warn','Open':'warn','Cancelled · breakdown':'error','Variety / lot mismatch (SEED-04)':'error','Escalated to seed inspector':'error','Not connected':'error','Not submitted':'info','Referral draft (not sent)':'info'};
+function statusTone(st){const sev=STATUS_SEVERITY[st]||'warn';return sev==='ok'?'':sev}
 function desktopCard(name,st,desc,btn,fn,extraHtml=''){
  return '<div class="work-card"><div class="card-top"><h3>'+safe(name)+'</h3>'+tag(st,statusTone(st))+'</div><p>'+safe(desc)+'</p>'+(btn?button(btn,fn,'primary full'):'')+extraHtml+'</div>';
 }
@@ -916,7 +914,7 @@ function render(){
  });
  let n=role==='farmer'?navFarmer:role==='provider'?navProvider:navOps;
  $('sideTitle').textContent=role==='farmer'?'Farmer experience':role==='provider'?'Provider workspace':'Operations desk';
- $('navigation').innerHTML=n.map(a=>'<button type="button" class="'+(screen===a[0]?'active':'')+'" onclick="goto(\''+a[0]+'\')"><span class="navicon">'+a[1]+'</span>'+a[2]+'</button>').join('');
+ $('navigation').innerHTML=n.map(a=>'<button type="button" class="'+(screen===a[0]?'active':'')+'" onclick="goto(\''+a[0]+'\')"><span class="navicon">'+svgIcon(a[1])+'</span>'+a[2]+'</button>').join('');
  if(role==='farmer')renderFarmer();
  else if(role==='provider')renderProvider();
  else renderOps();
