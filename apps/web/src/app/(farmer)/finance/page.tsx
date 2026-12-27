@@ -1,0 +1,274 @@
+"use client";
+
+import { EmptyListState, ListSkeleton } from "@/components/AsyncListState";
+import { useCallback, useEffect, useState } from "react";
+import { FinanceEstimateCard, ManualHandoffCard, LoanAvailabilityCard, type FinanceOutcome } from "@/components/FarmerResponseCards";
+import { formatInr } from "@/lib/i18n";
+import { useLocale } from "@/lib/i18n/LocaleProvider";
+import { TrustBanner } from "@/components/TrustBanner";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import {
+  LiveFeedbackRegion,
+  useFeedbackAnnouncer,
+} from "@/components/LiveFeedback";
+import {
+  apiFetch,
+  requestJson,
+  type ChecklistResponse,
+} from "@/lib/api";
+
+export default function FarmerFinancePage() {
+  const { locale, t } = useLocale();
+  const [checklist, setChecklist] = useState<ChecklistResponse | null>(null);
+  const [commodity, setCommodity] = useState("WHEAT");
+  const [declaredValueInr, setDeclaredValueInr] = useState(50000);
+  const [ltvPercent, setLtvPercent] = useState(65);
+  const [receiptRef, setReceiptRef] = useState("WDRA-MH-2026-001");
+  const [financeOutcome, setFinanceOutcome] = useState<FinanceOutcome | null>(null);
+
+  const { status, error, announceStatus, announceError } =
+    useFeedbackAnnouncer();
+  const { isOffline, reportApiSuccess, reportApiFailure } = useOnlineStatus();
+
+  const [loading, setLoading] = useState(true);
+  const loadChecklist = useCallback(async () => {
+    setLoading(true);
+    try {
+      const checkRes = await apiFetch("/api/v1/finance/checklist");
+      if (checkRes.ok) {
+        setChecklist((await checkRes.json()) as ChecklistResponse);
+      }
+      reportApiSuccess();
+    } catch {
+      reportApiFailure();
+    } finally {
+      setLoading(false);
+    }
+  }, [reportApiSuccess, reportApiFailure]);
+
+  useEffect(() => {
+    void loadChecklist();
+    const retry = () => void loadChecklist();
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [loadChecklist]);
+
+  async function handleHypotheticalCalc() {
+    setFinanceOutcome(null);
+    const declaredPaise = Math.max(0, Number.isFinite(declaredValueInr) ? declaredValueInr : 0) * 100;
+    try {
+      const { ok, data } = await requestJson<{
+        detail?: string;
+        commodity?: string;
+        declared_value_paise?: number;
+        indicative_principal_paise?: number;
+        indicative_loan_paise?: number;
+        indicative_interest_paise?: number;
+        indicative_total_repayable_paise?: number;
+        tenure_days?: number;
+        is_live_offer?: boolean;
+      }>("/api/v1/finance/hypothetical-estimate", {
+        commodity,
+        declared_value_paise: declaredPaise,
+        indicative_ltv_percent: ltvPercent,
+        indicative_annual_rate_bps: 950,
+        tenure_days: 180,
+      });
+      if (!ok || !data) {
+        announceError(t.finance.estimateFailed);
+        return;
+      }
+      const principalPaise =
+        data.indicative_principal_paise ??
+        data.indicative_loan_paise ??
+        Math.round((declaredPaise * ltvPercent) / 100);
+      setFinanceOutcome({
+        kind: "estimate",
+        commodity: data.commodity ?? commodity,
+        declaredValuePaise: data.declared_value_paise ?? declaredPaise,
+        indicativePrincipalPaise: principalPaise,
+        indicativeInterestPaise: data.indicative_interest_paise,
+        indicativeTotalRepayablePaise: data.indicative_total_repayable_paise,
+        tenureDays: data.tenure_days ?? 180,
+        isLiveOffer: Boolean(data.is_live_offer),
+      });
+      announceStatus(t.finance.estimateSuccessBanner(data.commodity ?? commodity));
+    } catch {
+      reportApiFailure();
+      announceError(t.offline.connectionError);
+    }
+  }
+
+  async function handleManualHandoff() {
+    try {
+      const { ok, data } = await requestJson<{
+        detail?: string;
+        submission_status?: string;
+        status?: string;
+        handoff_id?: string;
+        receipt_id?: string;
+        commodity?: string;
+        warehouse_receipt_ref?: string;
+        outbound_referral_sent?: boolean;
+      }>("/api/v1/finance/manual-handoff", {
+        warehouse_receipt_ref: receiptRef,
+        commodity,
+        notes: "Self-directed branch visit; no credentials shared.",
+      });
+      if (!ok || !data) {
+        announceError(t.finance.handoffFailed);
+        return;
+      }
+      setFinanceOutcome({
+        kind: "handoff",
+        status: data.submission_status ?? data.status ?? "NOT_SUBMITTED",
+        handoffId: data.handoff_id ?? data.receipt_id,
+        commodity: data.commodity ?? commodity,
+        warehouseReceiptRef: data.warehouse_receipt_ref ?? receiptRef,
+        outboundReferralSent: Boolean(data.outbound_referral_sent),
+      });
+      announceStatus(t.finance.handoffSuccessBanner);
+      await loadChecklist();
+    } catch {
+      reportApiFailure();
+      announceError(t.offline.connectionError);
+    }
+  }
+
+  return (
+    <>
+      <LiveFeedbackRegion status={status} error={error} />
+      {isOffline && (
+        <div className="btn-row">
+          <TrustBanner tone="warning" message={t.offline.banner} />
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => void loadChecklist()}
+          >
+            {t.offline.retryButton}
+          </button>
+        </div>
+      )}
+      <div className="grid">
+        <div className="card">
+          <h2>{t.finance.fallbackTitle}</h2>
+          <div className="banner banner-danger">
+            <strong>{t.finance.fallbackNoticeTitle}</strong> {t.finance.fallbackNoticeBody}
+          </div>
+          <h3>{t.finance.checklistHeading}</h3>
+          {loading ? <ListSkeleton label="Loading educational checklist" compact /> : !checklist?.educational_checklist?.length && (
+          <EmptyListState message="No educational eligibility checklist items are loaded yet." onRetry={() => void loadChecklist()} />
+        )}
+          <ul>
+            {(checklist?.educational_checklist ?? []).map((item, idx) => (
+              <li key={idx} className="muted">
+                {item}
+              </li>
+            ))}
+          </ul>
+          <h3>{t.finance.rightsHeading}</h3>
+          {loading ? <ListSkeleton label="Loading borrower rights notices" compact /> : !checklist?.borrower_rights_notices?.length && (
+          <EmptyListState message="No borrower rights notices are loaded yet." onRetry={() => void loadChecklist()} />
+        )}
+          <ul>
+            {(checklist?.borrower_rights_notices ?? []).map((item, idx) => (
+              <li key={idx} className="muted">
+                {item}
+              </li>
+            ))}
+          </ul>
+          <button className="btn btn-secondary" disabled={!checklist || isOffline}
+            onClick={() => {
+              const blocked = !checklist?.outbound_referral_enabled;
+              setFinanceOutcome({ kind: "loan_status", blocked });
+              if (blocked) announceError(t.finance.loanBlockedBanner);
+              else announceStatus(t.finance.loanCheckedBanner);
+            }}>
+            {t.finance.checkLoanStatusButton}
+          </button>
+        </div>
+
+        <div className="card">
+          <h2>{t.finance.estimateCardTitle}</h2>
+          <div className="banner banner-warning">
+            <strong>{t.finance.estimateNoticeTitle}</strong> {t.finance.estimateNoticeBody}
+          </div>
+          <div className="field">
+            <label htmlFor="commodity">{t.finance.commodityLabel}</label>
+            <input
+              id="commodity"
+              value={commodity}
+              onChange={(e) => setCommodity(e.target.value)}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="declaredVal">
+              {t.finance.declaredValueLabel} —{" "}
+              <span className="num-tabular">{formatInr(declaredValueInr, locale)}</span>
+            </label>
+            <input
+              id="declaredVal"
+              className="num-tabular"
+              type="number"
+              value={declaredValueInr}
+              onChange={(e) => setDeclaredValueInr(Number(e.target.value))}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="ltv">{t.finance.ltvLabel}</label>
+            <input
+              id="ltv"
+              className="num-tabular"
+              type="number"
+              min={10}
+              max={80}
+              value={ltvPercent}
+              onChange={(e) => setLtvPercent(Number(e.target.value))}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="receiptRef">{t.finance.receiptRefLabel}</label>
+            <input
+              id="receiptRef"
+              value={receiptRef}
+              onChange={(e) => setReceiptRef(e.target.value)}
+            />
+          </div>
+          <div className="btn-row">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={isOffline}
+              onClick={handleHypotheticalCalc}
+            >
+              {t.finance.calculateButton}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              disabled={isOffline}
+              onClick={handleManualHandoff}
+            >
+              {t.finance.handoffButton}
+            </button>
+          </div>
+          {financeOutcome && (
+            <div role="region" aria-labelledby="finance-output-heading">
+              <h3 id="finance-output-heading">{t.finance.outputHeading}</h3>
+              {financeOutcome.kind === "estimate" && (
+                <FinanceEstimateCard data={financeOutcome} locale={locale} />
+              )}
+              {financeOutcome.kind === "handoff" && (
+                <ManualHandoffCard data={financeOutcome} locale={locale} />
+              )}
+              {financeOutcome.kind === "loan_status" && (
+                <LoanAvailabilityCard data={financeOutcome} locale={locale} />
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

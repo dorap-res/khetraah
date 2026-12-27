@@ -1,3 +1,4 @@
+import { setSessionCookie } from "./pilot-session";
 import { expect, Page, test } from "@playwright/test";
 
 const MOCK_COMPLIANCE = {
@@ -94,7 +95,8 @@ test.describe("Localized farmer presenter layer & explicit consent flow", () => 
   }) => {
     const consentPayloads: Record<string, unknown>[] = [];
     await setupMocks(page, consentPayloads);
-    await page.goto("/");
+    await setSessionCookie(page, "FARMER");
+    await page.goto("/home");
 
     // Initial state: en-IN, unchecked consent boxes, disabled booking button
     await expect(page.locator("html")).toHaveAttribute("lang", "en-IN");
@@ -113,9 +115,9 @@ test.describe("Localized farmer presenter layer & explicit consent flow", () => 
     // Switch to Marathi
     await switcher.getByRole("button", { name: "मराठी" }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "mr-IN");
-    await expect(page.getByRole("tab", { name: /१\. शेतीचे काम/ })).toBeVisible();
-    await expect(page.getByRole("tab", { name: /२\. साठवणूक आणि कर्ज माहिती/ })).toBeVisible();
-    await expect(page.getByRole("tab", { name: /३\. गोपनीयता आणि डेटा/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /१\. शेतीचे काम/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /२\. साठवणूक आणि कर्ज माहिती/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /३\. गोपनीयता आणि डेटा/ })).toBeVisible();
 
     // Check both consent boxes and book in Marathi
     await page.locator("#dpdp-ack-checkbox").check();
@@ -123,7 +125,7 @@ test.describe("Localized farmer presenter layer & explicit consent flow", () => 
     await page.getByRole("button", { name: /संमती द्या आणि टोळी बुक करा/ }).click();
     await page.getByRole("dialog").getByRole("button", { name: "निश्चित करा आणि बुक करा" }).click();
 
-    expect(consentPayloads).toHaveLength(1);
+    await expect.poll(() => consentPayloads.length).toBe(1);
     expect(consentPayloads[0].locale).toBe("mr-IN");
     await expect(page.getByTestId("booking-receipt-card")).toBeVisible();
     await expect(page.getByTestId("booking-receipt-card")).toContainText(/₹(2,000|२,०००)/);
@@ -131,9 +133,9 @@ test.describe("Localized farmer presenter layer & explicit consent flow", () => 
     // Switch to Hindi and verify <html lang> & tabs update
     await switcher.getByRole("button", { name: "हिंदी" }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "hi-IN");
-    await expect(page.getByRole("tab", { name: /1\. खेती का काम/ })).toBeVisible();
-    await expect(page.getByRole("tab", { name: /2\. भंडारण और ऋण जानकारी/ })).toBeVisible();
-    await expect(page.getByRole("tab", { name: /3\. गोपनीयता और डेटा/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /1\. खेती का काम/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /2\. भंडारण और ऋण जानकारी/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /3\. गोपनीयता और डेटा/ })).toBeVisible();
   });
 
   test("shows plain localized retry error instead of Rust API jargon on network failure", async ({
@@ -153,7 +155,9 @@ test.describe("Localized farmer presenter layer & explicit consent flow", () => 
       return route.fulfill({ json: [] });
     });
 
-    await page.goto("/");
+    await setSessionCookie(page, "FARMER");
+    await page.goto("/home");
+    await page.locator("#grievanceText").fill("Verify wages");
     await page.getByRole("button", { name: "Submit Issue" }).click();
 
     const alertRegion = page.locator('[role="alert"][aria-live="assertive"][aria-atomic="true"]');
@@ -167,10 +171,11 @@ test.describe("Localized farmer presenter layer & explicit consent flow", () => 
     page,
   }) => {
     await setupMocks(page, []);
-    await page.goto("/");
+    await setSessionCookie(page, "FARMER");
+    await page.goto("/home");
 
     for (const tabPattern of [/1\. Farm Work/, /2\. Storage & Finance/, /3\. Privacy & Data/]) {
-      await page.getByRole("tab", { name: tabPattern }).click();
+      await page.getByRole("link", { name: tabPattern }).click();
       const bodyText = await page.locator("main").innerText();
       expect(bodyText).not.toContain("FIN-04");
       expect(bodyText).not.toContain("NOT_SUBMITTED");
