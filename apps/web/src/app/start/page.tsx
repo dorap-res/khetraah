@@ -1,168 +1,107 @@
 "use client";
-
 import { Suspense, useState, type FormEvent } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { PilotShell } from "@/components/PilotShell";
-import { LiveFeedbackRegion, useFeedbackAnnouncer } from "@/components/LiveFeedback";
-import { getErrorDetail, requestJson } from "@/lib/api";
+import { useSearchParams } from "next/navigation";
+import { ArrowRight, Key, LockSimple } from "@phosphor-icons/react";
+import { requestJson } from "@/lib/api";
+import { useLocale } from "@/lib/i18n/LocaleProvider";
 import type { SessionResponse } from "@/lib/session";
+import { LanguageToggle } from "@/components/LanguageToggle";
+import { Brand } from "@/components/PilotShell";
 
-function StartSignInForm() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const [inviteCode, setInviteCode] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const { status, error, announceStatus, announceError } = useFeedbackAnnouncer();
-
-  const reason = searchParams.get("reason");
-  const nextPath = searchParams.get("next");
-
-  async function submitCode(codeToUse: string) {
-    const trimmed = codeToUse.trim();
-    if (!trimmed) {
-      announceError("Please enter your pilot invite code to sign in.");
-      return;
-    }
-    setSubmitting(true);
+function StartForm() {
+  const params = useSearchParams();
+  const { ui, t } = useLocale();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const code = String(new FormData(event.currentTarget).get("code")).trim();
+    if (!code || busy) return;
+    setBusy(true);
+    setError("");
     try {
-      const { ok, data } = await requestJson<SessionResponse & { detail?: string }>(
+      const { ok, data } = await requestJson<SessionResponse>(
         "/api/v1/auth/session",
-        { invite_code: trimmed }
+        { invite_code: code },
       );
-      if (!ok || !data?.authenticated || !data.session) {
-        announceError(
-          getErrorDetail(
-            data,
-            "Invalid pilot invite code. Check your invitation and try again."
-          )
+      if (ok && data?.authenticated && data.session) {
+        const routes =
+          data.session.role === "OPS"
+            ? ["/ops/compliance", "/ops/audit"]
+            : ["/home", "/work", "/finance", "/privacy"];
+        const next = params.get("next");
+        window.location.replace(
+          next && routes.includes(next) ? next : routes[0],
         );
         return;
       }
-
-      announceStatus(`Signed in as ${data.session.display_name}. Redirecting...`);
-      if (data.session.role === "OPS") {
-        const dest =
-          nextPath && nextPath.startsWith("/ops") ? nextPath : "/ops/compliance";
-        router.push(dest);
-      } else {
-        const dest =
-          nextPath &&
-          (nextPath.startsWith("/home") ||
-            nextPath.startsWith("/finance") ||
-            nextPath.startsWith("/privacy"))
-            ? nextPath
-            : "/home";
-        router.push(dest);
-      }
-      router.refresh();
+      setError(ui.invalid);
     } catch {
-      announceError("Unable to reach the pilot authentication service.");
-    } finally {
-      setSubmitting(false);
+      setError(t.offline.connectionError);
     }
+    setBusy(false);
   }
-
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    void submitCode(inviteCode);
-  }
-
   return (
-    <PilotShell
-      header={
-        <div className="topbar-row">
-          <div>
-            <h1 className="brand-title">Khed FPO Pilot Desk</h1>
-            <div className="brand-meta">
-              Invite-Only Pilot Sign-In · Verified Session Access
-            </div>
+    <div className="entry">
+      <a className="skip-link" href="#signin">
+        {t.skipToMain}
+      </a>
+      <header className="entry-header">
+        <Brand publicView />
+        <LanguageToggle />
+      </header>
+      <main className="welcome" id="signin">
+        <section className="sign-panel">
+          <div className="tenant">
+            <LockSimple />
+            {ui.private}
           </div>
-        </div>
-      }
-    >
-      <div className="start-container">
-        <LiveFeedbackRegion status={status} error={error} />
-
-        {reason === "auth_required" && (
-          <div className="banner banner-warning">
-            Please sign in with your pilot invite code to continue.
-          </div>
-        )}
-        {reason === "ops_required" && (
-          <div className="banner banner-danger">
-            Operations authorization is required to access compliance control plane
-            routes.
-          </div>
-        )}
-
-        <section className="card" aria-labelledby="start-signin-heading">
-          <h2 id="start-signin-heading">Sign in with Pilot Invite Code</h2>
+          <h1>{ui.signIn}</h1>
           <p className="muted">
-            Enter the invitation code issued by Khed FPO to start a verified farmer or
-            operations session.
+            {params.get("reason") === "ops_required"
+              ? ui.restricted
+              : ui.invite}
           </p>
-
-          <form onSubmit={handleSubmit}>
-            <div className="field">
-              <label htmlFor="inviteCode">Pilot Invite Code</label>
+          <form onSubmit={submit}>
+            <label htmlFor="inviteCode">{ui.code}</label>
+            <div className="code">
+              <Key size={22} />
               <input
                 id="inviteCode"
-                name="invite_code"
-                type="text"
-                autoComplete="off"
-                placeholder="e.g. KHED-FARMER-01"
-                value={inviteCode}
-                onChange={(e) => setInviteCode(e.target.value)}
-                disabled={submitting}
+                type="password"
+                name="code"
+                autoComplete="one-time-code"
+                pattern=".*\S.*"
+                required
+                disabled={busy}
               />
             </div>
-
-            <div className="btn-row">
-              <button type="submit" className="btn" disabled={submitting}>
-                {submitting ? "Signing in..." : "Sign in"}
-              </button>
-            </div>
+            {error && (
+              <p role="alert" className="field-error">
+                {error}
+              </p>
+            )}
+            <button className="btn" disabled={busy}>
+              {busy ? t.dialog.processing : ui.continue}
+              <ArrowRight size={22} />
+            </button>
           </form>
-
-          <h3>Staged Pilot Access Codes</h3>
-          <p className="muted">
-            For staged pilot evaluation, select a verified role below to start a signed
-            HTTP-only session:
-          </p>
-          <div className="start-presets">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={submitting}
-              onClick={() => {
-                setInviteCode("KHED-FARMER-01");
-                void submitCode("KHED-FARMER-01");
-              }}
-            >
-              Farmer: Ramesh Patil
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={submitting}
-              onClick={() => {
-                setInviteCode("KHED-OPS-DPO");
-                void submitCode("KHED-OPS-DPO");
-              }}
-            >
-              Ops Officer: Anita Kulkarni (DPO)
-            </button>
-          </div>
         </section>
-      </div>
-    </PilotShell>
+        <section className="cover">
+          <div className="cover-copy">
+            <h2>{ui.hello}</h2>
+            <p>{ui.intro}</p>
+          </div>
+          <div className="landscape" aria-hidden="true" />
+        </section>
+      </main>
+    </div>
   );
 }
-
 export default function StartPage() {
   return (
-    <Suspense fallback={null}>
-      <StartSignInForm />
+    <Suspense>
+      <StartForm />
     </Suspense>
   );
 }

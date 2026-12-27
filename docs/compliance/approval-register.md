@@ -31,5 +31,5 @@ Configured at runtime via `PUT /api/v1/ops/retention-policy` (no code redeployme
 
 ## 4. Guardrails
 - **Zero unlicensed lending:** Platform never collects financial credentials (PIN, OTP, Aadhaar, CVV, bank credentials), never charges lending fees, and never approves loans on a lender's behalf.
-- **No automated high-impact AI decisions:** Rust policy guards block AI-originated automated wage, lending, or access decisions, and block promising erasure from external third parties.
+- **No automated high-impact AI decisions:** FastAPI policy guards block AI-originated automated wage, lending, or access decisions, and block promising erasure from external third parties.
 - **Runtime revocation:** Ops can revoke any partner, vendor, or data source, update DPDP retention windows, toggle region/category/channel feature flags, and place/release legal holds without redeploying code.

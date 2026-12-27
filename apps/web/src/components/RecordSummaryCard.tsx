@@ -16,6 +16,7 @@ export interface RecordSummaryCardProps {
   subtitle?: string;
   rows: RecordSummaryRow[];
   rawPayload?: unknown;
+  detailsLabel?: string;
   emptyMessage?: string;
 }
 
@@ -27,17 +28,14 @@ export function RecordSummaryCard({
   subtitle,
   rows,
   rawPayload,
+  detailsLabel,
   emptyMessage,
 }: RecordSummaryCardProps) {
   return (
     <div className="summary-card">
       <div className="summary-header">
         <h3 className="summary-title">{title}</h3>
-        <StatusBadge
-          status={badgeStatus}
-          label={badgeLabel}
-          tone={badgeTone}
-        />
+        <StatusBadge status={badgeStatus} label={badgeLabel} tone={badgeTone} />
       </div>
       {subtitle && <p className="summary-subtitle">{subtitle}</p>}
       {rows.length > 0 ? (
@@ -52,9 +50,9 @@ export function RecordSummaryCard({
       ) : (
         emptyMessage && <p className="muted">{emptyMessage}</p>
       )}
-      {rawPayload !== undefined && rawPayload !== null && (
+      {detailsLabel && rawPayload !== undefined && rawPayload !== null && (
         <details className="summary-details">
-          <summary>Show technical audit details</summary>
+          <summary>{detailsLabel}</summary>
           <pre className="mono">{JSON.stringify(rawPayload, null, 2)}</pre>
         </details>
       )}

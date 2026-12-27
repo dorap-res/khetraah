@@ -52,6 +52,9 @@ const MOCK_CREWS = [
 
 async function setupBaseMocks(page: Page) {
   await page.route("**/api/v1/**", async (route) => {
+    if (route.request().url().includes("/api/v1/assistant/")) return route.continue();
+    if (route.request().url().includes("/privacy/retention-policy"))
+      return route.continue();
     const req = route.request();
     const url = new URL(req.url());
     const method = req.method();
@@ -91,24 +94,28 @@ test.describe("Resilient API client, idempotency, and safe recovery UX", () => {
     const pageErrors: Error[] = [];
     page.on("pageerror", (err) => pageErrors.push(err));
 
-    await page.route("**/api/v1/**", (route) => route.abort("internetdisconnected"));
+    await page.route("**/api/v1/labour/**", (route) =>
+      route.abort("internetdisconnected"),
+    );
     await setSessionCookie(page, "FARMER");
-    await page.goto("/home");
+    await page.goto("/work");
 
     const offlineBanner = page.getByTestId("offline-alert-banner");
     await expect(offlineBanner).toBeVisible();
     await expect(offlineBanner).toContainText(
-      "You are offline. Reconnect to send new requests."
+      "You are offline. Reconnect to send new requests.",
     );
     await expect(
-      offlineBanner.getByRole("button", { name: "Try again" })
+      offlineBanner.getByRole("button", { name: "Try again" }),
     ).toBeVisible();
 
     const recoveryCard = page.getByTestId("crews-recovery-card");
     await expect(recoveryCard).toBeVisible();
-    await expect(recoveryCard).toContainText("Verified farm crews will appear once your connection returns.");
+    await expect(recoveryCard).toContainText(
+      "Verified farm crews will appear once your connection returns.",
+    );
     await expect(
-      recoveryCard.getByRole("button", { name: "Reload Crews" })
+      recoveryCard.getByRole("button", { name: "Reload Crews" }),
     ).toBeVisible();
 
     const submitGrievanceBtn = page.getByRole("button", {
@@ -116,7 +123,7 @@ test.describe("Resilient API client, idempotency, and safe recovery UX", () => {
     });
     await expect(submitGrievanceBtn).toBeDisabled();
     await expect(
-      page.getByText("Not sent while offline. Reconnect to submit your issue.")
+      page.getByText("Not sent while offline. Reconnect to submit your issue."),
     ).toBeVisible();
 
     // Retry while still offline does not throw uncaught exceptions
@@ -131,15 +138,22 @@ test.describe("Resilient API client, idempotency, and safe recovery UX", () => {
     let grievancePostCount = 0;
     await setupBaseMocks(page);
     await page.route("**/api/v1/labour/grievances", async (route) => {
+      if (route.request().url().includes("/api/v1/assistant/"))
+        return route.continue();
+      if (route.request().url().includes("/privacy/retention-policy"))
+        return route.continue();
       grievancePostCount += 1;
       await route.fulfill({ json: { grievance_id: "should_not_happen" } });
     });
     await setSessionCookie(page, "FARMER");
-    await page.goto("/home");
+    await page.goto("/work");
 
     await page.getByRole("button", { name: "Submit Issue" }).click();
     await expect(page.locator("#grievanceText-error")).toBeVisible();
-    await expect(page.locator("#grievanceText")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.locator("#grievanceText")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
     expect(grievancePostCount).toBe(0);
   });
 
@@ -149,6 +163,10 @@ test.describe("Resilient API client, idempotency, and safe recovery UX", () => {
     let consentPostCount = 0;
     await setupBaseMocks(page);
     await page.route("**/api/v1/consents", async (route) => {
+      if (route.request().url().includes("/api/v1/assistant/"))
+        return route.continue();
+      if (route.request().url().includes("/privacy/retention-policy"))
+        return route.continue();
       if (route.request().method() === "POST") {
         consentPostCount += 1;
         return route.fulfill({ json: { consent_id: "orphaned_consent" } });
@@ -156,7 +174,7 @@ test.describe("Resilient API client, idempotency, and safe recovery UX", () => {
       return route.fulfill({ json: [] });
     });
     await setSessionCookie(page, "FARMER");
-    await page.goto("/home");
+    await page.goto("/work");
 
     await page.locator("#dpdp-ack-checkbox").check();
     await page.locator("#labour-ack-checkbox").check();
@@ -164,7 +182,9 @@ test.describe("Resilient API client, idempotency, and safe recovery UX", () => {
     await page.getByRole("button", { name: "Confirm & Book Crew" }).click();
 
     await expect(page.locator("#workersCount-error")).toBeVisible();
-    await expect(page.locator("#workersCount-error")).toContainText("maximum capacity of 6");
+    await expect(page.locator("#workersCount-error")).toContainText(
+      "maximum capacity of 6",
+    );
     expect(consentPostCount).toBe(0);
   });
 
@@ -174,8 +194,14 @@ test.describe("Resilient API client, idempotency, and safe recovery UX", () => {
     let putCount = 0;
     await setupBaseMocks(page);
     await page.route("**/api/v1/ops/retention-policy", async (route) => {
+      if (route.request().url().includes("/api/v1/assistant/"))
+        return route.continue();
+      if (route.request().url().includes("/privacy/retention-policy"))
+        return route.continue();
       putCount += 1;
-      const body = route.request().postDataJSON() as { raw_media_days?: number };
+      const body = route.request().postDataJSON() as {
+        raw_media_days?: number;
+      };
       if (body.raw_media_days === 1) {
         return route.fulfill({
           status: 422,
@@ -193,30 +219,39 @@ test.describe("Resilient API client, idempotency, and safe recovery UX", () => {
     await setSessionCookie(page, "OPS");
     await page.goto("/ops/compliance");
 
-    const statusRegion = page.locator('[role="status"][aria-live="polite"][aria-atomic="true"]');
-    const alertRegion = page.locator('[role="alert"][aria-live="assertive"][aria-atomic="true"]');
+    const statusRegion = page.locator(
+      '[role="status"][aria-live="polite"][aria-atomic="true"]',
+    );
+    const alertRegion = page.locator(
+      '[role="alert"][aria-live="assertive"][aria-atomic="true"]',
+    );
 
-    await page.getByRole("button", { name: "Save Retention Policy" }).click();
-    await expect(statusRegion).toContainText("DPDP retention schedule updated");
+    await page.getByLabel("Reason for change").fill("Policy review");
+    await page.getByRole("button", { name: "Save retention policy" }).click();
+    await expect(statusRegion).toContainText("Retention policy updated");
 
     // 0-day retention clears green banner and shows inline validation error
     await page.locator("#rawMediaDays").fill("0");
-    await page.getByRole("button", { name: "Save Retention Policy" }).click();
+    await page.getByLabel("Reason for change").fill("Policy review");
+    await page.getByRole("button", { name: "Save retention policy" }).click();
     await expect(statusRegion).toHaveText("");
     await expect(page.locator("#rawMediaDays-error")).toBeVisible();
-    await expect(alertRegion).toContainText("greater than zero");
+    await expect(alertRegion).toContainText("at least 1 day");
 
     // Server HTTP 422 ProblemDetails surfaces title, detail, and suggested action
     await page.locator("#rawMediaDays").fill("1");
-    await page.getByRole("button", { name: "Save Retention Policy" }).click();
+    await page.getByLabel("Reason for change").fill("Policy review");
+    await page.getByRole("button", { name: "Save retention policy" }).click();
     await expect(alertRegion).toContainText("Invalid request");
-    await expect(alertRegion).toContainText("Retention policy rejected by server validation.");
+    await expect(alertRegion).toContainText(
+      "Retention policy rejected by server validation.",
+    );
     await expect(alertRegion).toContainText("Review dpdp policy");
     expect(putCount).toBe(2);
 
     // Switching tabs clears active error banner
     await setSessionCookie(page, "FARMER");
-    await page.goto("/home");
+    await page.goto("/work");
     await expect(alertRegion).toHaveText("");
   });
 
@@ -227,6 +262,10 @@ test.describe("Resilient API client, idempotency, and safe recovery UX", () => {
     let shouldFail = true;
     await setupBaseMocks(page);
     await page.route("**/api/v1/labour/grievances", async (route) => {
+      if (route.request().url().includes("/api/v1/assistant/"))
+        return route.continue();
+      if (route.request().url().includes("/privacy/retention-policy"))
+        return route.continue();
       const key = route.request().headers()["idempotency-key"];
       if (key) seenKeys.push(key);
       if (shouldFail) {
@@ -244,7 +283,7 @@ test.describe("Resilient API client, idempotency, and safe recovery UX", () => {
       });
     });
     await setSessionCookie(page, "FARMER");
-    await page.goto("/home");
+    await page.goto("/work");
 
     await page.locator("#grievanceText").fill("Need drinking water shade");
     await page.getByRole("button", { name: "Submit Issue" }).click();
@@ -256,12 +295,16 @@ test.describe("Resilient API client, idempotency, and safe recovery UX", () => {
 
     // Retry submits with the exact same Idempotency-Key
     await page.getByRole("button", { name: "Submit Issue" }).click();
-    const statusRegion = page.locator('[role="status"][aria-live="polite"][aria-atomic="true"]');
-    await expect(statusRegion).toContainText("Your issue report has been saved");
+    const statusRegion = page.locator(
+      '[role="status"][aria-live="polite"][aria-atomic="true"]',
+    );
+    await expect(statusRegion).toContainText(
+      "Your issue report has been saved",
+    );
 
     expect(seenKeys).toHaveLength(2);
     expect(seenKeys[0]).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
     );
     expect(seenKeys[0]).toBe(seenKeys[1]);
   });
@@ -272,16 +315,23 @@ test.describe("Resilient API client, idempotency, and safe recovery UX", () => {
     let legalHoldCalls = 0;
     await setupBaseMocks(page);
     await page.route("**/api/v1/ops/legal-holds", async (route) => {
+      if (route.request().url().includes("/api/v1/assistant/"))
+        return route.continue();
+      if (route.request().url().includes("/privacy/retention-policy"))
+        return route.continue();
       legalHoldCalls += 1;
       await route.fulfill({ json: { hold_id: "hold_1" } });
     });
     await setSessionCookie(page, "OPS");
     await page.goto("/ops/compliance");
 
-    await page.getByRole("button", { name: "Place Dispute Legal Hold" }).click();
+    await expect(page.getByLabel("Subject ID")).toBeVisible();
+    for (const input of await page.locator("form:nth-of-type(2) input").all())
+      await input.fill("Case");
+    await page.getByRole("button", { name: "Place legal hold" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("Confirm Dispute Legal Hold");
+    await expect(dialog).toContainText("Place legal hold");
 
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();

@@ -1,4 +1,5 @@
 "use client";
+import { useLocale } from "@/lib/i18n/LocaleProvider";
 
 import {
   createContext,
@@ -8,7 +9,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import type { SessionIdentity, SessionResponse } from "@/lib/session";
 
@@ -31,8 +31,9 @@ export function SessionProvider({
   initialSession?: SessionIdentity | null;
   children: ReactNode;
 }) {
-  const router = useRouter();
-  const [session, setSession] = useState<SessionIdentity | null>(initialSession);
+  const [session, setSession] = useState<SessionIdentity | null>(
+    initialSession,
+  );
   const [loading, setLoading] = useState(initialSession === null);
 
   useEffect(() => {
@@ -62,16 +63,46 @@ export function SessionProvider({
     };
   }, [initialSession]);
 
+  const [locked, setLocked] = useState(false);
+  const [failed, setFailed] = useState(false);
   const signOut = useCallback(async () => {
+    setLocked(true);
+    setFailed(false);
     try {
-      await apiFetch("/api/v1/auth/session", { method: "DELETE" });
+      const result = await apiFetch("/api/v1/auth/session", {
+        method: "DELETE",
+      });
+      if (!result.ok && result.status !== 401) throw new Error();
+      window.location.replace("/start");
     } catch {
-      // Best-effort cookie clear; redirect to /start regardless
+      setFailed(true);
     }
-    setSession(null);
-    router.push("/start");
-    router.refresh();
-  }, [router]);
+  }, []);
+  useEffect(() => {
+    if (!session) return;
+    const expiry = Date.parse(session.expires_at);
+    const timeout = window.setTimeout(
+      () => window.location.replace("/start?reason=auth_required"),
+      Math.max(0, expiry - Date.now()),
+    );
+    return () => window.clearTimeout(timeout);
+  }, [session]);
+  const { t, lock } = useLocale();
+  if (locked)
+    return (
+      <main className="boot">
+        <div className="field-mark" />
+        <h1>{lock}</h1>
+        {failed && (
+          <>
+            <p role="alert">{t.offline.connectionError}</p>
+            <button className="btn" onClick={() => void signOut()}>
+              {t.offline.retryButton}
+            </button>
+          </>
+        )}
+      </main>
+    );
 
   return (
     <SessionContext.Provider value={{ session, loading, signOut }}>

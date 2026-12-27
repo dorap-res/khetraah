@@ -3,18 +3,15 @@ PYTHON ?= python3
 .PHONY: format lint test eval build check migrate-check dev-api dev-web
 
 format:
-	cargo fmt --all -- --check
 	ruff format --check src tests
 
 lint:
-	cargo clippy --workspace --all-targets -- -D warnings
-	node scripts/check_harvest_ledger_tokens.mjs
+	npm --prefix apps/web run check:tokens
 	npm --prefix apps/web run lint
 	npm --prefix apps/web run typecheck
 	ruff check src tests
 
 test:
-	cargo test --workspace
 	pytest -v
 
 eval:
@@ -28,7 +25,7 @@ eval:
 		--assert-pilot-blocked
 
 build:
-	cargo build --workspace
+	$(PYTHON) -c "from khetraah_api.main import app; print('FastAPI app OK:', app.title)"
 	cd apps/web && npm run build
 
 migrate-check:
@@ -45,7 +42,7 @@ migrate-check:
 check: format lint test build eval
 
 dev-api:
-	cargo run -p khetraah-api
+	$(PYTHON) -m uvicorn khetraah_api.main:app --host 127.0.0.1 --port 8080 --reload
 
 dev-web:
 	cd apps/web && npm run dev

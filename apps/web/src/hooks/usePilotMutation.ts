@@ -13,13 +13,20 @@ export function usePilotMutation() {
   async function requestJson<T = Record<string, unknown>>(
     path: string,
     body: Record<string, unknown>,
-    options: { method?: "POST" | "PUT"; parseJson?: boolean; retryKey?: string } = {}
+    options: {
+      method?: "POST" | "PUT";
+      parseJson?: boolean;
+      retryKey?: string;
+    } = {},
   ): Promise<JsonResponse<T>> {
     if (active.current) return { ok: false, status: 409, data: null };
     active.current = true;
     setBusy(true);
     const signature = JSON.stringify([options.method ?? "POST", path, body]);
-    const key = options.retryKey ?? keys.current.get(signature) ?? generateIdempotencyKey();
+    const key =
+      options.retryKey ??
+      keys.current.get(signature) ??
+      generateIdempotencyKey();
     if (!options.retryKey) keys.current.set(signature, key);
     try {
       const result = await apiMutate<T>(path, body, {
@@ -35,7 +42,11 @@ export function usePilotMutation() {
           data: { ...result.problem, detail: result.message } as T,
         };
       }
-      return { ok: true, status: result.status, data: options.parseJson === false ? null : result.data };
+      return {
+        ok: true,
+        status: result.status,
+        data: options.parseJson === false ? null : result.data,
+      };
     } finally {
       active.current = false;
       setBusy(false);

@@ -1,9 +1,13 @@
 {
-  "name": "Khed FPO Pilot Desk",
-  "short_name": "FPO Pilot",
-  "description": "Invitation-only FPO non-lending farm execution pilot (regulated finance disabled).",
   "start_url": "/",
   "display": "standalone",
+  "theme_color": "#164C36",
   "background_color": "#F6F4EA",
-  "theme_color": "#164C36"
+  "icons": [
+    {
+      "src": "/field-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
 }

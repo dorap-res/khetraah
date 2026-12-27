@@ -2,8 +2,8 @@
 
 This repository contains three main codebases:
 
-- **Rust workspace** (`Cargo.toml`, `crates/contracts`, `crates/domain`, `crates/api`): compliance API and domain logic.
-- **Web PWA** (`apps/web`): Next.js TypeScript frontend.
+- **FastAPI backend** (`pyproject.toml`, `src/khetraah_api`, `uvicorn khetraah_api.main:app`): compliance API and domain logic.
+- **Web PWA** (`apps/web`): Next.js TypeScript KhetRaah frontend with Sarvam chat and voice.
 - **Python AI evaluation harness** (`pyproject.toml`, `src/khetraah_eval`, `tests`, `eval`): synthetic corpus, schemas, audio harness, and Section 9.1 release gate checks.
 
 ## Branching & Promotion Flow
@@ -12,7 +12,7 @@ This repository contains three main codebases:
 - Raise all pull requests against `develop` unless explicitly promoting `develop` -> `preprod` or `preprod` -> `main`.
 - Both `.github/workflows/ci.yml` (`CI`) and `.github/workflows/ai-eval-ci.yml` (`AI Eval Harness CI`) run on every pull request regardless of target branch and on pushes to `develop`, `preprod`, and `main`.
 - Never commit real database credentials or secrets; use `.env.example` as a reference for local environment variables.
-- Do not weaken existing compiler, linter, or gate flags (for example, keep `-D warnings` for `cargo clippy` and `--assert-pilot-blocked` for `khetraah_eval.gates`).
+- Do not weaken existing compiler, linter, or gate flags (for example, keep `ruff check`/`ruff format --check` and `--assert-pilot-blocked` for `khetraah_eval.gates`).
 
 ## Local Setup
 
@@ -20,7 +20,7 @@ Install dependencies and enable Git pre-commit hooks once per clone:
 
 ```bash
 # Python package and dev tools (includes pytest, ruff, pre-commit)
-pip install -e ".[dev]"
+pip install -e ".[dev]"   # or: uv sync --extra dev
 
 # Web dependencies
 cd apps/web && npm ci && cd ../..
@@ -45,39 +45,33 @@ make check
 
 Available targets:
 
-- `make format` — Check Rust formatting (`cargo fmt --all -- --check`) and Python formatting (`ruff format --check src tests`).
-- `make lint` — Run Rust clippy (`cargo clippy --workspace --all-targets -- -D warnings`), web lint (`npm --prefix apps/web run lint`), web typecheck (`npm --prefix apps/web run typecheck`), and Python lint (`ruff check src tests`).
-- `make test` — Run Rust workspace tests (`cargo test --workspace`) and Python tests (`pytest -v`).
+- `make format` — Check Python formatting (`ruff format --check src tests`).
+- `make lint` — Run web lint (`npm --prefix apps/web run lint`), web typecheck (`npm --prefix apps/web run typecheck`), and Python lint (`ruff check src tests`).
+- `make test` — Run Python tests (`pytest -v`).
 - `make eval` — Run the 900-utterance Section 9.1 AI evaluation gate (`khetraah_eval.runner`) and verify the G3/G4/G5 pilot release blocker (`khetraah_eval.gates --assert-pilot-blocked`).
-- `make build` — Build the Rust workspace (`cargo build --workspace`) and web app (`cd apps/web && npm run build`).
+- `make build` — Smoke-import the FastAPI app and build the web app (`cd apps/web && npm run build`).
 - `make check` — Run `format`, `lint`, `test`, `build`, and `eval` in sequence (mirrors `.github/workflows/ci.yml` and `.github/workflows/ai-eval-ci.yml`).
 - `make migrate-check` — Apply SQL migrations and run the smoke assertions against a clean PostgreSQL 16 database using `DATABASE_URL`.
-- `make dev-api` — Run the Rust compliance API locally on 127.0.0.1:8080 (`cargo run -p khetraah-api`).
-- `make dev-web` — Run the Invite-Only Pilot PWA dev server on 127.0.0.1:3000 (`cd apps/web && npm run dev`).
+- `make dev-api` — Run the FastAPI compliance API locally on 127.0.0.1:8080 (`python -m uvicorn khetraah_api.main:app --host 127.0.0.1 --port 8080 --reload`).
+- `make dev-web` — Run the KhetRaah PWA dev server on 127.0.0.1:3000 (`cd apps/web && npm run dev`).
 
 ## Direct Verification Commands
 
 Run the relevant checks below before opening or updating a pull request.
 
-### Rust Workspace
+### FastAPI Backend
 
 Matches `Makefile`, `README.md`, and `.github/workflows/ci.yml`:
 
 ```bash
-# Format check (also included in `make format`)
-cargo fmt --all -- --check
+# Install (or: uv sync --extra dev)
+pip install -e ".[dev]"
 
-# Lint with clippy (also included in `make lint`)
-cargo clippy --workspace --all-targets -- -D warnings
+# Smoke-import the app (also included in `make build`)
+python -c "from khetraah_api.main import app"
 
-# Run Rust workspace tests (also included in `make test`)
-cargo test --workspace
-
-# Build Rust workspace (also included in `make build`)
-cargo build --workspace
-
-# Run Rust Compliance API locally on 127.0.0.1:8080 (or `make dev-api`)
-cargo run -p khetraah-api
+# Run the FastAPI Compliance API locally on 127.0.0.1:8080 (or `make dev-api`)
+python -m uvicorn khetraah_api.main:app --host 127.0.0.1 --port 8080
 ```
 
 ### Web PWA (`apps/web`)
@@ -97,7 +91,7 @@ npm --prefix apps/web run typecheck
 # Production build (also included in `make build`)
 npm --prefix apps/web run build
 
-# Run Invite-Only Pilot PWA dev server on 127.0.0.1:3000 (or `make dev-web`)
+# Run KhetRaah PWA dev server on 127.0.0.1:3000 (or `make dev-web`)
 cd apps/web && npm run dev
 ```
 
@@ -168,6 +162,5 @@ python -m khetraah_eval.gates --require-freeze-signoff
 ### Auto-formatting
 
 ```bash
-cargo fmt --all
 ruff format src tests
 ```

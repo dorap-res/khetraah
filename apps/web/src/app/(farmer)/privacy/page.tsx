@@ -9,7 +9,10 @@ import {
   ConfirmActionDialog,
   type ConfirmActionDetail,
 } from "@/components/ConfirmActionDialog";
-import { PrivacyOutcomeCard, type PrivacyOutcome } from "@/components/FarmerResponseCards";
+import {
+  PrivacyOutcomeCard,
+  type PrivacyOutcome,
+} from "@/components/FarmerResponseCards";
 import { formatConsentPurpose, formatStatusLabel } from "@/lib/i18n";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { StatusBadge } from "@/components/StatusBadge";
@@ -18,11 +21,7 @@ import {
   LiveFeedbackRegion,
   useFeedbackAnnouncer,
 } from "@/components/LiveFeedback";
-import {
-  apiFetch,
-  type ConsentRecord,
-  type RetentionPolicy,
-} from "@/lib/api";
+import { apiFetch, type ConsentRecord, type RetentionPolicy } from "@/lib/api";
 
 interface PendingConfirmation {
   title: string;
@@ -40,7 +39,9 @@ export default function FarmerPrivacyPage() {
   const [consents, setConsents] = useState<ConsentRecord[]>([]);
   const [retentionPolicy, setRetentionPolicy] =
     useState<RetentionPolicy | null>(null);
-  const [privacyOutcome, setPrivacyOutcome] = useState<PrivacyOutcome | null>(null);
+  const [privacyOutcome, setPrivacyOutcome] = useState<PrivacyOutcome | null>(
+    null,
+  );
   const [pendingConfirmation, setPendingConfirmation] =
     useState<PendingConfirmation | null>(null);
   const [isConfirming, setIsConfirming] = useState(false);
@@ -57,6 +58,7 @@ export default function FarmerPrivacyPage() {
         apiFetch("/api/v1/consents"),
         apiFetch("/api/v1/privacy/retention-policy"),
       ]);
+      if (!consentRes.ok || !policyRes.ok) throw new Error();
       if (consentRes.ok) {
         setConsents((await consentRes.json()) as ConsentRecord[]);
       }
@@ -86,9 +88,9 @@ export default function FarmerPrivacyPage() {
         future_sharing_blocked?: boolean;
         active_legal_holds?: unknown[];
       }>(`/api/v1/consents/${consent.consent_id}/withdraw`, {
-        reason: "Farmer withdrew consent from PWA",
+        reason: t.privacy.confirmWithdrawAction,
       });
-      if (!ok || !data) {
+      if (!ok || data?.future_sharing_blocked == null) {
         announceError(t.privacy.withdrawFailed);
         return;
       }
@@ -96,7 +98,7 @@ export default function FarmerPrivacyPage() {
         kind: "withdrawal",
         consentId: data.consent?.consent_id ?? consent.consent_id,
         recipient: data.consent?.recipient ?? consent.recipient,
-        futureSharingBlocked: data.future_sharing_blocked ?? true,
+        futureSharingBlocked: data.future_sharing_blocked,
         legalHoldsCount: data.active_legal_holds?.length ?? 0,
       });
       announceStatus(t.privacy.withdrawSuccessBanner);
@@ -118,7 +120,7 @@ export default function FarmerPrivacyPage() {
         purged_cache_ids?: unknown[];
         preserved_under_legal_hold_ids?: unknown[];
       }>("/api/v1/privacy/deletions", {
-        reason: "Delete eligible voice recordings and drafts",
+        reason: t.privacy.confirmDeleteAction,
       });
       if (!ok || !data) {
         announceError(t.privacy.deleteFailed);
@@ -132,7 +134,8 @@ export default function FarmerPrivacyPage() {
         kind: "deletion",
         rightsCaseId: data.rights_case_id ?? data.deletion_id,
         purgedCount: purgedTotal,
-        preservedUnderLegalHoldCount: data.preserved_under_legal_hold_ids?.length ?? 0,
+        preservedUnderLegalHoldCount:
+          data.preserved_under_legal_hold_ids?.length ?? 0,
       });
       announceStatus(t.privacy.deleteSuccessBanner);
       await loadPrivacyState();
@@ -144,7 +147,7 @@ export default function FarmerPrivacyPage() {
 
   function requestWithdrawConsent(
     consent: ConsentRecord,
-    triggerEl: HTMLElement | null
+    triggerEl: HTMLElement | null,
   ) {
     setPendingConfirmation({
       title: t.privacy.confirmWithdrawTitle,
@@ -152,7 +155,7 @@ export default function FarmerPrivacyPage() {
       details: [
         {
           label: t.privacy.detailPurpose,
-          value: formatConsentPurpose(consent.purpose, locale),
+          value: formatConsentPurpose(consent.purpose, t),
         },
         { label: t.privacy.detailSharedWith, value: consent.recipient },
       ],
@@ -165,6 +168,7 @@ export default function FarmerPrivacyPage() {
 
   function requestDeletion(triggerEl: HTMLElement | null) {
     const policy = retentionPolicy;
+    if (!policy) return;
     setPendingConfirmation({
       title: t.privacy.confirmDeleteTitle,
       description: t.privacy.confirmDeleteDesc,
@@ -173,9 +177,9 @@ export default function FarmerPrivacyPage() {
         {
           label: t.privacy.detailRetention,
           value: t.privacy.retentionSummary(
-            policy?.raw_media_days ?? 30,
-            policy?.unverified_drafts_days ?? 30,
-            policy?.transcripts_days ?? 180
+            policy.raw_media_days,
+            policy.unverified_drafts_days,
+            policy.transcripts_days,
           ),
         },
       ],
@@ -195,8 +199,7 @@ export default function FarmerPrivacyPage() {
         artifacts?: unknown[];
         records?: number;
         active_legal_holds?: unknown[];
-      }>("/api/v1/privacy/export", {
-      });
+      }>("/api/v1/privacy/export", {});
       if (!ok || !data) {
         announceError(t.privacy.exportFailed);
         return;
@@ -238,7 +241,7 @@ export default function FarmerPrivacyPage() {
 
   const consentTitleCounts = new Map<string, number>();
   for (const consent of consents) {
-    const title = `${formatConsentPurpose(consent.purpose, locale)} — ${consent.recipient}`;
+    const title = `${formatConsentPurpose(consent.purpose, t)} — ${consent.recipient}`;
     consentTitleCounts.set(title, (consentTitleCounts.get(title) ?? 0) + 1);
   }
 
@@ -246,7 +249,11 @@ export default function FarmerPrivacyPage() {
     <>
       <LiveFeedbackRegion status={status} error={error} />
       {isOffline && (
-        <div className="offline-alert-banner" role="alert" data-testid="offline-alert-banner">
+        <div
+          className="offline-alert-banner"
+          role="alert"
+          data-testid="offline-alert-banner"
+        >
           <p className="offline-alert-text">{t.offline.banner}</p>
           <button
             type="button"
@@ -261,11 +268,12 @@ export default function FarmerPrivacyPage() {
         <div className="card">
           <h2>{t.privacy.cardTitle}</h2>
           <p className="muted">
-            {t.privacy.retentionSummary(
-              retentionPolicy?.raw_media_days ?? 30,
-              retentionPolicy?.unverified_drafts_days ?? 30,
-              retentionPolicy?.transcripts_days ?? 180
-            )}
+            {retentionPolicy &&
+              t.privacy.retentionSummary(
+                retentionPolicy.raw_media_days,
+                retentionPolicy.unverified_drafts_days,
+                retentionPolicy.transcripts_days,
+              )}
           </p>
           <div className="btn-row">
             <button
@@ -279,18 +287,26 @@ export default function FarmerPrivacyPage() {
             <button
               type="button"
               className="btn btn-danger"
-              disabled={isOffline || busy}
+              disabled={!retentionPolicy || isOffline || busy}
               onClick={(e) => requestDeletion(e.currentTarget)}
             >
               {t.privacy.deleteButton}
             </button>
           </div>
           <h3>{t.privacy.activePermissionsHeading}</h3>
-          {loading ? <ListSkeleton label={t.privacy.activePermissionsHeading} /> : consents.length === 0 && (
-            <EmptyListState message={t.privacy.noPermissionsYet} onRetry={() => void loadPrivacyState()} retryLabel={t.offline.retryButton} />
+          {loading ? (
+            <ListSkeleton label={t.privacy.activePermissionsHeading} />
+          ) : (
+            consents.length === 0 && (
+              <EmptyListState
+                message={t.privacy.noPermissionsYet}
+                onRetry={() => void loadPrivacyState()}
+                retryLabel={t.offline.retryButton}
+              />
+            )
           )}
           {consents.map((c) => {
-            const purposeLabel = formatConsentPurpose(c.purpose, locale);
+            const purposeLabel = formatConsentPurpose(c.purpose, t);
             const consentTitle = `${purposeLabel} — ${c.recipient}`;
             return (
               <EntityActionCard
@@ -307,7 +323,7 @@ export default function FarmerPrivacyPage() {
                     {t.privacy.statusLabel}:{" "}
                     <StatusBadge
                       status={c.status}
-                      label={formatStatusLabel(c.status, locale)}
+                      label={formatStatusLabel(c.status, t)}
                     />
                   </>
                 }
@@ -318,7 +334,8 @@ export default function FarmerPrivacyPage() {
                           label: t.privacy.withdrawButton,
                           variant: "danger",
                           disabled: busy || isOffline,
-                          onClick: (e) => requestWithdrawConsent(c, e.currentTarget),
+                          onClick: (e) =>
+                            requestWithdrawConsent(c, e.currentTarget),
                         },
                       ]
                     : []
@@ -328,7 +345,11 @@ export default function FarmerPrivacyPage() {
           })}
         </div>
 
-        <div className="card" role="region" aria-labelledby="privacy-output-heading">
+        <div
+          className="card"
+          role="region"
+          aria-labelledby="privacy-output-heading"
+        >
           <h2 id="privacy-output-heading">{t.privacy.outputHeading}</h2>
           <p className="muted">{t.privacy.outputDesc}</p>
           {privacyOutcome ? (
@@ -339,7 +360,7 @@ export default function FarmerPrivacyPage() {
                 <h3 className="summary-title">{t.privacy.emptyOutputTitle}</h3>
                 <StatusBadge
                   status="PENDING"
-                  label={formatStatusLabel("PENDING", locale)}
+                  label={formatStatusLabel("PENDING", t)}
                   tone="warn"
                 />
               </div>
@@ -353,7 +374,9 @@ export default function FarmerPrivacyPage() {
         title={pendingConfirmation?.title ?? ""}
         description={pendingConfirmation?.description ?? ""}
         details={pendingConfirmation?.details}
-        confirmLabel={pendingConfirmation?.confirmLabel ?? t.labour.confirmBookingAction}
+        confirmLabel={
+          pendingConfirmation?.confirmLabel ?? t.labour.confirmBookingAction
+        }
         cancelLabel={t.dialog.cancel}
         variant={pendingConfirmation?.variant ?? "danger"}
         pending={isConfirming}

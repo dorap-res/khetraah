@@ -6,3 +6,12 @@ __pycache__/
 .venv/
 dist/
 build/
+
+.env
+.env.local
+.claude/worktrees/
+node_modules/
+.next/
+*.tsbuildinfo
+test-results/
+playwright-report/

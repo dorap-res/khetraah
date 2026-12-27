@@ -1,447 +1,411 @@
 "use client";
-
-import { FieldError, getFieldErrorProps } from "@/components/FieldError";
-import { generateIdempotencyKey } from "@/lib/apiClient";
-import { usePilotMutation } from "@/hooks/usePilotMutation";
-
-import { EmptyListState, ListSkeleton } from "@/components/AsyncListState";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { EntityActionCard } from "@/components/EntityActionCard";
+import { useEffect, useRef, useState } from "react";
 import {
-  ConfirmActionDialog,
-  type ConfirmActionDetail,
-} from "@/components/ConfirmActionDialog";
-import { ConsentGate } from "@/components/ConsentGate";
-import { BookingReceiptCard, GrievanceConfirmationCard, type BookingReceiptData, type GrievanceConfirmationData } from "@/components/FarmerResponseCards";
-import { formatInrFromPaise } from "@/lib/i18n";
+  ArrowUp,
+  Check,
+  Copy,
+  Drop,
+  Grains,
+  Microphone,
+  Stop,
+  Warehouse,
+  X,
+} from "@phosphor-icons/react";
+import { useChats, type Message } from "@/components/ChatSession";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
-import { useOnlineStatus } from "@/hooks/useOnlineStatus";
-import {
-  LiveFeedbackRegion,
-  useFeedbackAnnouncer,
-} from "@/components/LiveFeedback";
-import {
-  apiFetch,
-  type CrewProfile,
-} from "@/lib/api";
+import { apiFetch } from "@/lib/api";
+import { usePilotMutation } from "@/hooks/usePilotMutation";
+import { useDictation } from "@/lib/i18n/accessibility";
+import { ConfirmActionDialog } from "@/components/ConfirmActionDialog";
+import { VoiceReadbackBar, useReadback } from "@/components/VoiceReadbackBar";
 
-interface PendingConfirmation {
-  title: string;
-  description: string;
-  details: ConfirmActionDetail[];
-  confirmLabel: string;
-  variant: "danger" | "primary";
-  triggerEl: HTMLElement | null;
-  execute: () => Promise<void>;
+type Action = "record" | "send" | number;
+export default function Home() {
+  const chats = useChats()!;
+  const { locale } = useLocale();
+  // Changing threads or language aborts pending speech and requests, not the saved draft.
+  return <Chat key={`${chats.current.id}:${locale}`} />;
 }
 
-export default function FarmerHomePage() {
+function Chat() {
+  const {
+    current: { draft, messages },
+    update,
+    consent,
+    setConsent,
+  } = useChats()!;
+  const { locale, settings, ui, t } = useLocale();
   const { requestJson, busy } = usePilotMutation();
-  const { locale, t } = useLocale();
-  const [crews, setCrews] = useState<CrewProfile[]>([]);
-  const { status, error, announceStatus, announceError } =
-    useFeedbackAnnouncer();
-  const [pendingConfirmation, setPendingConfirmation] =
-    useState<PendingConfirmation | null>(null);
-  const [isConfirming, setIsConfirming] = useState(false);
-
-  // Consent checkboxes default to unchecked per PRD §14.2
-  const [dpdpAck, setDpdpAck] = useState(false);
-  const [labourAck, setLabourAck] = useState(false);
-  const [consentErrors, setConsentErrors] = useState<{
-    dpdp?: string;
-    labour?: string;
-  }>({});
-  // A dispatch retry must reuse the original consent as well as the dispatch.
-  const bookingAttempt = useRef<{ signature: string; consent: string; dispatch: string } | null>(null);
-  const [workersError, setWorkersError] = useState<string | null>(null);
-  const [grievanceError, setGrievanceError] = useState<string | null>(null);
-  const [workersCount, setWorkersCount] = useState(4);
-  const [grievanceText, setGrievanceText] = useState("");
-  const [grievanceOutcome, setGrievanceOutcome] = useState<GrievanceConfirmationData | null>(null);
-  const [dispatchOutcome, setDispatchOutcome] = useState<BookingReceiptData | null>(null);
-
-  const { isOffline, reportApiSuccess, reportApiFailure } = useOnlineStatus();
-
-  const [loading, setLoading] = useState(true);
-  const loadCrews = useCallback(async () => {
-    setLoading(true);
-    try {
-      const crewRes = await apiFetch("/api/v1/labour/crews");
-      if (crewRes.ok) {
-        setCrews((await crewRes.json()) as CrewProfile[]);
-      }
-      reportApiSuccess();
-    } catch {
-      reportApiFailure();
-    } finally {
-      setLoading(false);
-    }
-  }, [reportApiSuccess, reportApiFailure]);
-
+  const [pending, setPending] = useState<Action>();
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState<number>();
+  const input = useRef<HTMLTextAreaElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLElement | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const alive = useRef(true);
   useEffect(() => {
-    void loadCrews();
-    const retry = () => void loadCrews();
-    window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, [loadCrews]);
-
-  const safeWorkersCount = Number.isFinite(workersCount) && workersCount >= 1 ? workersCount : 1;
-  const bothConsentsChecked = dpdpAck && labourAck;
-
-  function requestBookCrew(crew: CrewProfile, triggerEl: HTMLElement | null) {
-    if (!dpdpAck || !labourAck) {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      request.current?.abort();
+    };
+  }, []);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [messages, sending]);
+  useEffect(() => {
+    if (copied === undefined) return;
+    const timer = window.setTimeout(() => setCopied(undefined), 1800);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  function fail(status?: number, reason = ui.failed) {
+    if (status === 401) {
+      window.location.replace("/start?reason=auth_required");
       return;
     }
-    if (!Number.isInteger(workersCount) || workersCount < 1 || workersCount > crew.capacity) {
-      const message = t.labour.workerLimit(crew.capacity);
-      setWorkersError(message);
-      announceError(message);
+    if (status === 403) {
+      setConsent("");
+      setError(ui.needConsent);
       return;
     }
-    setWorkersError(null);
-    setConsentErrors({});
-    const perWorkerWage = formatInrFromPaise(crew.wage_paise, locale);
-    const totalDailyWage = formatInrFromPaise(crew.wage_paise * safeWorkersCount, locale);
-    setPendingConfirmation({
-      title: t.labour.confirmBookingTitle,
-      description: t.labour.confirmBookingDesc,
-      details: [
-        { label: t.labour.receiptLabels.crew, value: `${crew.crew_name} (${crew.region})` },
-        {
-          label: t.labour.receiptLabels.workersAndWage,
-          value: t.labour.receiptLabels.workersAndWageValue(safeWorkersCount, perWorkerWage),
-        },
-        {
-          label: t.labour.receiptLabels.estimatedTotal,
-          value: totalDailyWage,
-        },
-        {
-          label: t.labour.receiptLabels.privacy,
-          value: t.labour.receiptLabels.privacyValue,
-        },
-      ],
-      confirmLabel: t.labour.confirmBookingAction,
-      variant: "primary",
-      triggerEl,
-      execute: () => handleBookCrew(crew),
-    });
+    setError(reason);
   }
-
-  async function handleBookCrew(crew: CrewProfile) {
-    setDispatchOutcome(null);
-    if (isOffline) {
-      setDispatchOutcome({
-        kind: "booking",
-        status: "DRAFT_NOT_SENT",
-        crewName: crew.crew_name,
-        workersAllocated: safeWorkersCount,
-        wagePaisePerWorker: crew.wage_paise,
-        totalWagePaise: crew.wage_paise * safeWorkersCount,
-        offlineDraft: true,
-      });
-      announceError(t.offline.draftNotSent);
+  function write(value: string) {
+    update({ draft: value });
+    input.current?.focus();
+  }
+  const mic = useDictation(
+    locale,
+    (text) => write([draft.trim(), text].filter(Boolean).join(" ")),
+    (status) => fail(status, ui.micError),
+  );
+  const speech = useReadback((status) => fail(status, ui.voiceError));
+  const recording = mic.phase === "recording";
+  const waiting = sending || busy || mic.phase !== "idle";
+  const empty = !messages.length && !sending;
+  async function run(action: Action, permission: string) {
+    setError("");
+    if (typeof action === "number") {
+      await speech.play(action, messages[action], permission);
       return;
     }
+    speech.stop();
+    if (action === "record") {
+      await mic.start(permission);
+      return;
+    }
+    const turns: Message[] = [
+      ...messages,
+      { role: "user", content: draft.trim(), locale },
+    ];
+    const controller = new AbortController();
+    request.current = controller;
+    setSending(true);
+    // Keep the draft until the reply arrives, including across navigation or Stop.
     try {
-      const signature = JSON.stringify([crew.crew_id, safeWorkersCount, locale]);
-      if (bookingAttempt.current?.signature !== signature) {
-        bookingAttempt.current = { signature, consent: generateIdempotencyKey(), dispatch: generateIdempotencyKey() };
-      }
-      const attempt = bookingAttempt.current;
-      const consentRes = await requestJson<{ consent_id?: string; detail?: string }>(
-        "/api/v1/consents",
-        {
-          purpose: "LABOUR_BOOKING",
-          recipient: crew.crew_name,
-          field_scope: ["coarse_village", "work_window"],
-          policy_version: "COUNSEL-DPDP-2026-01",
+      const result = await apiFetch("/api/v1/assistant/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
           locale,
-          ttl_days: 30,
-        },
-        { retryKey: attempt.consent }
-      );
-      if (!consentRes.ok || !consentRes.data?.consent_id) {
-        if (consentRes.status < 500) bookingAttempt.current = null;
-        announceError(t.labour.consentFailed);
-        return;
-      }
-
-      const dispatchRes = await requestJson<{
-        detail?: string;
-        status?: string;
-        workers_allocated?: number;
-        wage_paise_per_worker?: number;
-        total_wage_paise?: number;
-      }>("/api/v1/labour/dispatch", {
-        crew_id: crew.crew_id,
-        region: crew.region,
-        channel: "PWA",
-        workers_requested: safeWorkersCount,
-        consent_id: consentRes.data.consent_id,
-        labour_disclaimer_acknowledged: labourAck,
-        continuous_location_surveillance: false,
-      }, { retryKey: attempt.dispatch });
-      if (dispatchRes.status < 500) bookingAttempt.current = null;
-      if (!dispatchRes.ok || !dispatchRes.data) {
-        announceError(t.labour.bookingFailed);
-        return;
-      }
-      const allocated = dispatchRes.data.workers_allocated ?? safeWorkersCount;
-      const perWorkerPaise = dispatchRes.data.wage_paise_per_worker ?? crew.wage_paise;
-      const totalPaise = dispatchRes.data.total_wage_paise ?? perWorkerPaise * allocated;
-
-      setDispatchOutcome({
-        kind: "booking",
-        status: dispatchRes.data.status ?? "AWAITING_PROVIDER_ACCEPTANCE",
-        crewName: crew.crew_name,
-        workersAllocated: allocated,
-        wagePaisePerWorker: perWorkerPaise,
-        totalWagePaise: totalPaise,
+          consent_id: permission,
+          messages: turns
+            .slice(-11)
+            .map(({ role, content }) => ({ role, content })),
+        }),
+        signal: AbortSignal.any([
+          controller.signal,
+          AbortSignal.timeout(28000),
+        ]),
       });
-      announceStatus(t.labour.bookingSentBanner(crew.crew_name));
-      await loadCrews();
+      if (controller.signal.aborted) return;
+      if (!result.ok) {
+        fail(result.status);
+        return;
+      }
+      const { reply } = await result.json();
+      if (!controller.signal.aborted)
+        update({
+          messages: [...turns, { role: "assistant", content: reply, locale }],
+          draft: "",
+        });
     } catch {
-      reportApiFailure();
-      announceError(t.offline.connectionError);
-    }
-  }
-
-  async function handleSubmitGrievance() {
-    const summaryText = grievanceText.trim();
-    if (!summaryText) {
-      setGrievanceError(t.labour.grievanceRequired);
-      announceError(t.labour.grievanceRequired);
-      return;
-    }
-    setGrievanceError(null);
-    setGrievanceOutcome(null);
-    if (isOffline) {
-      setGrievanceOutcome({
-        kind: "grievance",
-        status: "DRAFT_NOT_SENT",
-        summary: summaryText,
-        antiRetaliationProtected: true,
-        offlineDraft: true,
-      });
-      announceError(t.offline.draftNotSent);
-      return;
-    }
-    try {
-      const { ok, data } = await requestJson<{
-        detail?: string;
-        status?: string;
-        grievance_id?: string;
-        anti_retaliation_protected?: boolean;
-        summary?: string;
-      }>("/api/v1/labour/grievances", {
-        reporter_role: "FARMER",
-        crew_id: crews[0]?.crew_id ?? null,
-        summary: summaryText,
-      });
-      if (!ok || !data) {
-        announceError(t.labour.grievanceFailed);
-        return;
-      }
-      setGrievanceText("");
-      setGrievanceOutcome({
-        kind: "grievance",
-        status: data.status ?? "OPEN_ANTI_RETALIATION",
-        grievanceId: data.grievance_id,
-        summary: data.summary ?? summaryText,
-        antiRetaliationProtected: data.anti_retaliation_protected ?? true,
-      });
-      announceStatus(t.labour.grievanceSentBanner);
-      await loadCrews();
-    } catch {
-      reportApiFailure();
-      announceError(t.offline.connectionError);
-    }
-  }
-
-  async function handleConfirmPendingAction() {
-    if (!pendingConfirmation || isConfirming || isOffline) {
-      return;
-    }
-    setIsConfirming(true);
-    try {
-      await pendingConfirmation.execute();
+      if (!controller.signal.aborted) fail();
     } finally {
-      setIsConfirming(false);
-      setPendingConfirmation(null);
+      if (alive.current && request.current === controller) {
+        setSending(false);
+        input.current?.focus();
+      }
     }
   }
-
-  function handleCancelPendingAction() {
-    if (isConfirming) {
+  function begin(action: Action) {
+    if (
+      !settings.enabled ||
+      pending !== undefined ||
+      waiting ||
+      (action === "send" && (!draft.trim() || draft.length > 2500))
+    )
       return;
+    trigger.current = document.activeElement as HTMLElement;
+    if (consent) void run(action, consent);
+    else setPending(action);
+  }
+  async function grant() {
+    if (pending === undefined || busy) return;
+    try {
+      const result = await requestJson<{ consent_id: string }>(
+        "/api/v1/consents",
+        { ...settings.consent, locale },
+      );
+      if (!alive.current) return;
+      setPending(undefined);
+      if (!result.ok || !result.data?.consent_id) {
+        fail(result.status);
+        return;
+      }
+      setConsent(result.data.consent_id);
+      await run(pending, result.data.consent_id);
+    } catch {
+      setPending(undefined);
+      fail();
     }
-    setPendingConfirmation(null);
   }
-
-  const primaryCrew = crews[0];
-  const labourCheckboxLabel = primaryCrew
-    ? t.labour.labourCheckboxWithWage(formatInrFromPaise(primaryCrew.wage_paise, locale))
-    : t.labour.labourCheckboxFallback;
-  const quoteSummaryBody = primaryCrew
-    ? t.labour.quoteSummaryBody(
-        safeWorkersCount,
-        formatInrFromPaise(primaryCrew.wage_paise * safeWorkersCount, locale)
-      )
-    : undefined;
-
-  const crewTitleCounts = new Map<string, number>();
-  for (const crew of crews) {
-    crewTitleCounts.set(crew.crew_name, (crewTitleCounts.get(crew.crew_name) ?? 0) + 1);
+  async function copy(index: number) {
+    try {
+      await navigator.clipboard.writeText(messages[index].content);
+      setCopied(index);
+    } catch {
+      setError(ui.copyError);
+    }
   }
-
+  const starters = [
+    { icon: <Drop />, label: ui.water, text: ui.prompt },
+    { icon: <Grains />, label: ui.harvest, text: ui.harvestPrompt },
+    { icon: <Warehouse />, label: ui.storage, text: ui.storagePrompt },
+  ];
   return (
     <>
-      <LiveFeedbackRegion status={status} error={error} />
-      {isOffline && (
-        <div className="offline-alert-banner" role="alert" data-testid="offline-alert-banner">
-          <p className="offline-alert-text">{t.offline.banner}</p>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => void loadCrews()}
+      <div className={empty ? "chat-stage fresh" : "chat-stage"}>
+        {empty ? (
+          <section className="intro">
+            <div className="landscape" aria-hidden="true" />
+            <span className="mobile-wordmark">{ui.brand}</span>
+            <h1>{ui.question}</h1>
+          </section>
+        ) : (
+          <div
+            role="log"
+            aria-label={ui.chat}
+            className="conversation"
+            ref={log}
           >
-            {t.offline.retryButton}
-          </button>
-        </div>
-      )}
-      <div className="grid">
-        <div className="card">
-          <h2>{t.labour.bookCardTitle}</h2>
-          <ConsentGate
-            dpdpAck={dpdpAck}
-            labourAck={labourAck}
-            errors={consentErrors}
-            legend={t.labour.consentLegend}
-            dpdpLabel={t.labour.dpdpCheckbox}
-            labourLabel={labourCheckboxLabel}
-            helperChecked={t.labour.consentHelperChecked}
-            helperUnchecked={t.labour.consentHelperUnchecked}
-            quoteSummaryTitle={t.labour.quoteSummaryTitle}
-            quoteSummaryBody={quoteSummaryBody}
-            onDpdpChange={(checked) => {
-              setDpdpAck(checked);
-              if (checked) setConsentErrors((prev) => ({ ...prev, dpdp: undefined }));
-            }}
-            onLabourChange={(checked) => {
-              setLabourAck(checked);
-              if (checked) setConsentErrors((prev) => ({ ...prev, labour: undefined }));
-            }}
-          />
-          <div className="field">
-            <label htmlFor="workersCount">{t.labour.workersLabel}</label>
-            <input
-              id="workersCount"
-              {...getFieldErrorProps("workersCount-error", workersError)}
-              className="num-tabular"
-              type="number"
-              min={1}
-              max={6}
-              value={workersCount}
-              onChange={(e) => { setWorkersCount(Number(e.target.value)); setWorkersError(null); }}
-            />
-            <FieldError id="workersCount-error" message={workersError} />
-          </div>
-          {isOffline ? (
-            <div className="recovery-card" data-testid="crews-recovery-card">
-              <p className="recovery-card-desc">{t.labour.noCrewsOffline}</p>
-              <button type="button" className="btn btn-secondary" onClick={() => void loadCrews()}>{t.labour.reloadCrews}</button>
-            </div>
-          ) : loading ? <ListSkeleton label={t.labour.bookCardTitle} /> : crews.length === 0 && (
-            <EmptyListState message={t.labour.noCrewsEmpty}
-              retryLabel={t.offline.retryButton} onRetry={() => void loadCrews()} />
-          )}
-          {crews.map((crew) => {
-            const perWorker = formatInrFromPaise(crew.wage_paise, locale);
-            const total = formatInrFromPaise(crew.wage_paise * safeWorkersCount, locale);
-            return (
-              <div key={crew.crew_id}>
-                <EntityActionCard
-                  title={crew.crew_name}
-                  headingLevel="h3"
-                  disambiguator={
-                    (crewTitleCounts.get(crew.crew_name) ?? 0) > 1
-                      ? crew.crew_id
-                      : undefined
-                  }
-                  metadata={
-                    <span className="num-tabular">
-                      {t.labour.crewMeta(crew.region, crew.capacity, perWorker, total)}
-                    </span>
-                  }
-                  actions={[
-                    {
-                      label: t.labour.bookButton,
-                      disabled: busy || isOffline || !bothConsentsChecked,
-                      onClick: (e) => requestBookCrew(crew, e.currentTarget),
-                    },
-                  ]}
-                />
-                {!bothConsentsChecked && (
-                  <p className="crew-helper-text">{t.labour.checkBoxesHelper}</p>
+            {messages.map((turn, index) => (
+              <article className={turn.role} key={index}>
+                {turn.role === "assistant" && (
+                  <div className="byline">
+                    <span className="field-mark" />
+                    {ui.brand}
+                  </div>
                 )}
-              </div>
-            );
-          })}
-          {dispatchOutcome && (
-            <div role="region" aria-labelledby="booking-result-heading">
-              <h3 id="booking-result-heading">{t.labour.receiptSectionTitle}</h3>
-              <BookingReceiptCard data={dispatchOutcome} locale={locale} />
+                <p lang={turn.locale}>{turn.content}</p>
+                {turn.role === "assistant" && (
+                  <div className="reply-actions">
+                    <VoiceReadbackBar
+                      active={speech.playing === index}
+                      loading={speech.loading}
+                      disabled={waiting || !settings.enabled}
+                      onClick={() => begin(index)}
+                    />
+                    <button onClick={() => void copy(index)}>
+                      {copied === index ? (
+                        <>
+                          <Check />
+                          {ui.copied}
+                        </>
+                      ) : (
+                        <>
+                          <Copy />
+                          {ui.copy}
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </article>
+            ))}
+            {sending && (
+              <>
+                <article className="user">
+                  <p>{draft}</p>
+                </article>
+                <div className="byline">
+                  <span className="field-mark" />
+                  {ui.thinking}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+        <div className="dock">
+          {error && (
+            <p role="alert" className="field-error">
+              {error}
+            </p>
+          )}
+          <form
+            className="composer"
+            onSubmit={(event) => {
+              event.preventDefault();
+              begin("send");
+            }}
+          >
+            <textarea
+              ref={input}
+              aria-label={ui.input}
+              placeholder={
+                recording
+                  ? ui.listening
+                  : mic.phase !== "idle"
+                    ? t.dialog.processing
+                    : ui.input
+              }
+              rows={2}
+              maxLength={2500}
+              readOnly={waiting}
+              value={sending ? "" : draft}
+              onChange={(e) => {
+                setError("");
+                update({ draft: e.target.value });
+              }}
+              onKeyDown={(e) => {
+                if (
+                  e.key === "Enter" &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault();
+                  begin("send");
+                }
+              }}
+            />
+            <div className="composer-tools">
+              <button
+                type="button"
+                className="speak"
+                aria-pressed={recording}
+                aria-label={recording ? ui.listening : ui.record}
+                disabled={!settings.enabled || (waiting && !recording)}
+                onClick={() => (recording ? mic.stop() : begin("record"))}
+              >
+                {recording ? (
+                  <>
+                    <Stop weight="fill" />
+                    {ui.stopRecording} <RecordingTime />
+                  </>
+                ) : (
+                  <>
+                    <Microphone />
+                    {ui.speak}
+                  </>
+                )}
+              </button>
+              {mic.phase !== "idle" ? (
+                <button
+                  type="button"
+                  aria-label={t.dialog.cancel}
+                  className="icon"
+                  onClick={mic.cancel}
+                >
+                  <X />
+                </button>
+              ) : (
+                <span className="composer-note">
+                  {settings.locales[locale].nativeLabel}
+                </span>
+              )}
+              {sending ? (
+                <button
+                  type="button"
+                  className="icon send"
+                  aria-label={ui.cancelReply}
+                  onClick={() => request.current?.abort()}
+                >
+                  <Stop weight="fill" />
+                </button>
+              ) : (
+                <button
+                  className="icon send"
+                  aria-label={ui.send}
+                  disabled={
+                    !settings.enabled ||
+                    waiting ||
+                    !draft.trim() ||
+                    draft.length > 2500
+                  }
+                >
+                  <ArrowUp weight="bold" />
+                </button>
+              )}
+            </div>
+          </form>
+          {draft.length > 2500 && (
+            <p role="alert" className="field-error">
+              {ui.tooLong}
+            </p>
+          )}
+          {!settings.enabled && (
+            <div className="service-note" role="status">
+              {ui.unavailable}
             </div>
           )}
-        </div>
-
-        <div className="card">
-          <h2>{t.labour.grievanceCardTitle}</h2>
-          <p className="muted">{t.labour.grievanceCardDesc}</p>
-          <div className="field">
-            <label htmlFor="grievanceText">{t.labour.grievanceLabel}</label>
-            <textarea
-              id="grievanceText"
-              {...getFieldErrorProps("grievanceText-error", grievanceError)}
-              rows={3}
-              placeholder={t.labour.grievancePlaceholder}
-              value={grievanceText}
-              onChange={(e) => { setGrievanceText(e.target.value); setGrievanceError(null); }}
-            />
-            <FieldError id="grievanceText-error" message={grievanceError} />
-          </div>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            disabled={isOffline || busy}
-            onClick={handleSubmitGrievance}
-          >
-            {t.labour.grievanceSubmit}
-          </button>
-          {isOffline && <p className="offline-inline-notice">{t.labour.offlineIssue}</p>}
-          {grievanceOutcome && (
-            <div role="region" aria-labelledby="grievance-result-heading">
-              <h3 id="grievance-result-heading">{t.labour.grievanceReceiptTitle}</h3>
-              <GrievanceConfirmationCard data={grievanceOutcome} locale={locale} />
+          {empty && !draft && (
+            <div className="starters">
+              {starters.map((item) => (
+                <button
+                  type="button"
+                  key={item.label}
+                  disabled={waiting}
+                  onClick={() => write(item.text)}
+                >
+                  {item.icon}
+                  {item.label}
+                </button>
+              ))}
             </div>
+          )}
+          {settings.enabled && (
+            <p className="caption">
+              {mic.phase !== "idle" ? ui.micHint : ui.notice}
+            </p>
           )}
         </div>
       </div>
       <ConfirmActionDialog
-        open={pendingConfirmation !== null}
-        title={pendingConfirmation?.title ?? ""}
-        description={pendingConfirmation?.description ?? ""}
-        details={pendingConfirmation?.details}
-        confirmLabel={pendingConfirmation?.confirmLabel ?? t.labour.confirmBookingAction}
+        open={pending !== undefined}
+        title={ui.consentTitle}
+        description={ui.consent}
+        confirmLabel={ui.allow}
         cancelLabel={t.dialog.cancel}
-        variant={pendingConfirmation?.variant ?? "danger"}
-        pending={isConfirming}
-        disabled={isOffline || busy}
-        returnFocusTo={pendingConfirmation?.triggerEl ?? null}
-        onConfirm={handleConfirmPendingAction}
-        onCancel={handleCancelPendingAction}
+        pending={busy}
+        returnFocusTo={trigger.current}
+        onCancel={() => setPending(undefined)}
+        onConfirm={grant}
       />
     </>
   );
+}
+
+function RecordingTime() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = performance.now();
+    const timer = window.setInterval(
+      () => setSeconds(Math.floor((performance.now() - started) / 1000)),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, []);
+  return <span aria-hidden="true">0:{String(seconds).padStart(2, "0")}</span>;
 }

@@ -2,22 +2,9 @@ export type SupportedLocale = "en-IN" | "mr-IN" | "hi-IN";
 
 export const DEFAULT_LOCALE: SupportedLocale = "en-IN";
 
-export interface LocaleOption {
-  code: SupportedLocale;
-  nativeLabel: string;
-}
-
-export const LOCALE_OPTIONS: readonly LocaleOption[] = [
-  { code: "en-IN", nativeLabel: "English" },
-  { code: "mr-IN", nativeLabel: "मराठी" },
-  { code: "hi-IN", nativeLabel: "हिंदी" },
-] as const;
-
 export interface FarmerMessages {
   skipToMain: string;
   header: {
-    defaultTitle: string;
-    subtitle: string;
     languageSwitcherLabel: string;
   };
   tabs: {
@@ -50,7 +37,12 @@ export interface FarmerMessages {
     workersLabel: string;
     noCrewsOffline: string;
     noCrewsEmpty: string;
-    crewMeta: (region: string, capacity: number, perWorker: string, total: string) => string;
+    crewMeta: (
+      region: string,
+      capacity: number,
+      perWorker: string,
+      total: string,
+    ) => string;
     bookButton: string;
     checkBoxesHelper: string;
     confirmBookingTitle: string;
@@ -141,7 +133,11 @@ export interface FarmerMessages {
   };
   privacy: {
     cardTitle: string;
-    retentionSummary: (mediaDays: number, draftsDays: number, transcriptsDays: number) => string;
+    retentionSummary: (
+      mediaDays: number,
+      draftsDays: number,
+      transcriptsDays: number,
+    ) => string;
     exportButton: string;
     deleteButton: string;
     activePermissionsHeading: string;

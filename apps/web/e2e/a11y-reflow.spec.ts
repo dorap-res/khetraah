@@ -87,7 +87,7 @@ const MOCK_CHECKLIST = {
   official_manual_pathway: "Visit local regulated bank branch directly.",
 };
 
-const ROUTES = ["/home", "/finance", "/privacy", "/ops/compliance"] as const;
+const ROUTES = ["/work", "/finance", "/privacy", "/ops/compliance"] as const;
 
 const VIEWPORTS = [
   { label: "320x640", width: 320, height: 640 },
@@ -97,6 +97,9 @@ const VIEWPORTS = [
 
 async function mockComplianceApi(page: Page) {
   await page.route("**/api/v1/**", async (route) => {
+    if (route.request().url().includes("/api/v1/assistant/")) return route.continue();
+    if (route.request().url().includes("/privacy/retention-policy"))
+      return route.continue();
     const req = route.request();
     const url = new URL(req.url());
     const method = req.method();
@@ -120,7 +123,11 @@ async function mockComplianceApi(page: Page) {
     if (method === "POST" && path === "/api/v1/finance/hypothetical-estimate") {
       return route.fulfill({
         json: {
-          indicative_loan_paise: 3250000,
+          indicative_principal_paise: 50000,
+          declared_value_paise: 100000,
+          commodity: LONG_UNBREAKABLE_TOKEN,
+          tenure_days: 100,
+          is_live_offer: false,
           hypothetical_only: true,
           trace_token: LONG_UNBREAKABLE_TOKEN,
         },
@@ -136,14 +143,19 @@ async function mockComplianceApi(page: Page) {
       });
     }
 
-    return route.fulfill({ status: 404, json: { detail: "Unhandled mock route" } });
+    return route.fulfill({
+      status: 404,
+      json: { detail: "Unhandled mock route" },
+    });
   });
 }
 
 async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
   const metrics = await page.evaluate(() => {
     const doc = document.documentElement;
-    const cardBoxes = Array.from(document.querySelectorAll<HTMLElement>(".grid > .card"))
+    const cardBoxes = Array.from(
+      document.querySelectorAll<HTMLElement>(".grid > .card"),
+    )
       .filter((el) => el.offsetParent !== null)
       .map((el) => {
         const rect = el.getBoundingClientRect();
@@ -163,13 +175,13 @@ async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
 
   expect(
     metrics.scrollWidth,
-    `${contextLabel}: scrollWidth (${metrics.scrollWidth}) must be <= clientWidth (${metrics.clientWidth})`
+    `${contextLabel}: scrollWidth (${metrics.scrollWidth}) must be <= clientWidth (${metrics.clientWidth})`,
   ).toBeLessThanOrEqual(metrics.clientWidth);
 
   for (const box of metrics.cardBoxes) {
     expect(
       box.right,
-      `${contextLabel}: card right edge (${box.right}) must fit within clientWidth (${metrics.clientWidth})`
+      `${contextLabel}: card right edge (${box.right}) must fit within clientWidth (${metrics.clientWidth})`,
     ).toBeLessThanOrEqual(metrics.clientWidth);
   }
 
@@ -181,27 +193,40 @@ test.describe("WCAG 2.2 SC 1.4.10 Reflow", () => {
     test(`reflows cleanly with no horizontal overflow at ${viewport.label} across all four routes`, async ({
       page,
     }) => {
-      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.setViewportSize({
+        width: viewport.width,
+        height: viewport.height,
+      });
       await mockComplianceApi(page);
       for (const route of ROUTES) {
-        await setSessionCookie(page, route.startsWith("/ops") ? "OPS" : "FARMER");
+        await setSessionCookie(
+          page,
+          route.startsWith("/ops") ? "OPS" : "FARMER",
+        );
         await page.goto(route);
         await expect(page.locator(".card").first()).toBeVisible();
 
-        const metrics = await assertNoHorizontalOverflow(page, `${viewport.label} / ${route}`);
+        const metrics = await assertNoHorizontalOverflow(
+          page,
+          `${viewport.label} / ${route}`,
+        );
         expect(metrics.cardBoxes.length).toBeGreaterThanOrEqual(2);
 
         if (viewport.width === 320) {
           // Single-column stack: all cards align on the same left edge and stack vertically
           const uniqueLefts = new Set(metrics.cardBoxes.map((b) => b.left));
           expect(uniqueLefts.size).toBe(1);
-          expect(metrics.cardBoxes[1].top).toBeGreaterThan(metrics.cardBoxes[0].top);
+          expect(metrics.cardBoxes[1].top).toBeGreaterThan(
+            metrics.cardBoxes[0].top,
+          );
         }
 
         if (viewport.width === 1280) {
           // Desktop preserves two-column card flow side by side
           expect(metrics.cardBoxes[0].top).toBe(metrics.cardBoxes[1].top);
-          expect(metrics.cardBoxes[1].left).toBeGreaterThan(metrics.cardBoxes[0].right);
+          expect(metrics.cardBoxes[1].left).toBeGreaterThan(
+            metrics.cardBoxes[0].right,
+          );
         }
       }
     });
@@ -215,12 +240,21 @@ test.describe("WCAG 2.2 SC 1.4.10 Reflow", () => {
     await setSessionCookie(page, "FARMER");
 
     await page.goto("/finance");
-    await page.getByRole("button", { name: "Calculate Credit Estimate" }).click();
+    await page.locator("#commodity").fill("Rice");
+    await page.locator("#declaredVal").fill("1000");
+    await page.locator("#ltv").fill("50");
+    await page.getByLabel("Annual rate").fill("7");
+    await page.getByLabel("Term in days").fill("100");
+    await page
+      .getByRole("button", { name: "Calculate Credit Estimate" })
+      .click();
     await expect(page.locator("#finance-output-heading")).toBeVisible();
     await expect(page.locator("main pre")).toHaveCount(0);
     await assertNoHorizontalOverflow(page, "320x640 / finance");
     await page.goto("/privacy");
-    await page.getByRole("button", { name: "Download My Data Summary" }).click();
+    await page
+      .getByRole("button", { name: "Download My Data Summary" })
+      .click();
     await expect(page.getByTestId("privacy-outcome-card")).toBeVisible();
     await expect(page.locator("main pre")).toHaveCount(0);
     await assertNoHorizontalOverflow(page, "320x640 / privacy");

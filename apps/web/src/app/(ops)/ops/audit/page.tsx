@@ -2,11 +2,16 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { StatusBadge } from "@/components/StatusBadge";
-import { TrustBanner } from "@/components/TrustBanner";
+import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { apiFetch, type AuditEvent } from "@/lib/api";
 
 export default function OpsAuditPage() {
+  const {
+    settings: { ops },
+    ui,
+    t,
+  } = useLocale();
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const { isOffline, reportApiSuccess, reportApiFailure } = useOnlineStatus();
@@ -15,6 +20,7 @@ export default function OpsAuditPage() {
     setLoading(true);
     try {
       const res = await apiFetch("/api/v1/ops/audit");
+      if (!res.ok) throw new Error();
       if (res.ok) {
         setEvents((await res.json()) as AuditEvent[]);
       }
@@ -37,32 +43,27 @@ export default function OpsAuditPage() {
     <section className="card" aria-labelledby="ops-audit-heading">
       <div className="topbar-row">
         <div>
-          <h2 id="ops-audit-heading">Compliance Audit Trail ({events.length})</h2>
-          <p className="muted">
-            Every compliance mutation records the server-verified session actor
-            ID.
-          </p>
+          <h2 id="ops-audit-heading">
+            {ops.audit} ({events.length})
+          </h2>
         </div>
         <button
           type="button"
           className="btn btn-secondary"
-          disabled={isOffline || loading}
+          disabled={loading}
           onClick={() => void loadAudit()}
         >
-          Refresh Audit Log
+          {ops.refresh}
         </button>
       </div>
 
       {isOffline && (
-        <TrustBanner
-          tone="warning"
-          message="Offline — reconnect to refresh the compliance audit log."
-        />
+        <div role="alert" className="banner">
+          {t.offline.connectionError}
+        </div>
       )}
 
-      {!loading && events.length === 0 && (
-        <p className="muted">No audit events recorded yet in this session.</p>
-      )}
+      {!loading && events.length === 0 && <p className="muted">{ui.empty}</p>}
 
       <div className="audit-table-list">
         {events.map((evt) => (
@@ -72,7 +73,7 @@ export default function OpsAuditPage() {
               <StatusBadge status={evt.outcome} />
             </div>
             <div className="muted">
-              Verified Actor: <strong>{evt.actor_id}</strong> | Resource:{" "}
+              {ops.actor}: <strong>{evt.actor_id}</strong> | {ops.resource}:{" "}
               {evt.resource_type} ({evt.resource_id})
             </div>
             <div className="muted">

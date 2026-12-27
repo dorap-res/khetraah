@@ -1,10 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import {
-  SESSION_COOKIE_NAME,
-  verifySessionCookieValue,
-} from "@/lib/session";
+import { SESSION_COOKIE_NAME, verifySessionCookieValue } from "@/lib/session";
 
-const FARMER_PATHS = ["/home", "/finance", "/privacy"];
+const FARMER_PATHS = ["/home", "/work", "/finance", "/privacy"];
 
 function isOpsPath(pathname: string): boolean {
   return pathname === "/ops" || pathname.startsWith("/ops/");
@@ -12,14 +9,14 @@ function isOpsPath(pathname: string): boolean {
 
 function isFarmerPath(pathname: string): boolean {
   return FARMER_PATHS.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 }
 
 function buildRedirectUrl(
   request: NextRequest,
   pathname: string,
-  params?: Record<string, string>
+  params?: Record<string, string>,
 ): URL {
   const url = request.nextUrl.clone();
   url.pathname = pathname;
@@ -43,14 +40,14 @@ export async function middleware(request: NextRequest) {
         buildRedirectUrl(request, "/start", {
           reason: "auth_required",
           next: pathname,
-        })
+        }),
       );
     }
     if (session.role !== "OPS") {
       return NextResponse.redirect(
         buildRedirectUrl(request, "/start", {
           reason: "ops_required",
-        })
+        }),
       );
     }
     return NextResponse.next();
@@ -62,7 +59,7 @@ export async function middleware(request: NextRequest) {
         buildRedirectUrl(request, "/start", {
           reason: "auth_required",
           next: pathname,
-        })
+        }),
       );
     }
     return NextResponse.next();
@@ -74,6 +71,7 @@ export async function middleware(request: NextRequest) {
 export const config = {
   matcher: [
     "/home/:path*",
+    "/work/:path*",
     "/finance/:path*",
     "/privacy/:path*",
     "/ops/:path*",

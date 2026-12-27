@@ -12,9 +12,10 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/noto-sans": "6.0.0",
+    "@fontsource-variable/noto-sans": "^6.0.0",
     "@fontsource-variable/noto-sans-devanagari": "6.0.0",
-    "@fontsource-variable/playfair-display": "6.0.0",
+    "@fontsource-variable/noto-serif": "^6.0.0",
+    "@phosphor-icons/react": "^2.1.10",
     "next": "15.5.0",
     "react": "19.0.0",
     "react-dom": "19.0.0"

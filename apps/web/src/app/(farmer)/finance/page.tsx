@@ -4,7 +4,12 @@ import { usePilotMutation } from "@/hooks/usePilotMutation";
 
 import { EmptyListState, ListSkeleton } from "@/components/AsyncListState";
 import { useCallback, useEffect, useState } from "react";
-import { FinanceEstimateCard, ManualHandoffCard, LoanAvailabilityCard, type FinanceOutcome } from "@/components/FarmerResponseCards";
+import {
+  FinanceEstimateCard,
+  ManualHandoffCard,
+  LoanAvailabilityCard,
+  type FinanceOutcome,
+} from "@/components/FarmerResponseCards";
 import { formatInr } from "@/lib/i18n";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -12,20 +17,21 @@ import {
   LiveFeedbackRegion,
   useFeedbackAnnouncer,
 } from "@/components/LiveFeedback";
-import {
-  apiFetch,
-  type ChecklistResponse,
-} from "@/lib/api";
+import { apiFetch, type ChecklistResponse } from "@/lib/api";
 
 export default function FarmerFinancePage() {
   const { requestJson, busy } = usePilotMutation();
-  const { locale, t } = useLocale();
+  const { locale, t, ui } = useLocale();
   const [checklist, setChecklist] = useState<ChecklistResponse | null>(null);
-  const [commodity, setCommodity] = useState("WHEAT");
-  const [declaredValueInr, setDeclaredValueInr] = useState(50000);
-  const [ltvPercent, setLtvPercent] = useState(65);
-  const [receiptRef, setReceiptRef] = useState("WDRA-MH-2026-001");
-  const [financeOutcome, setFinanceOutcome] = useState<FinanceOutcome | null>(null);
+  const [commodity, setCommodity] = useState("");
+  const [declaredValueInr, setDeclaredValueInr] = useState("");
+  const [ltvPercent, setLtvPercent] = useState("");
+  const [receiptRef, setReceiptRef] = useState("");
+  const [rate, setRate] = useState("");
+  const [days, setDays] = useState("");
+  const [financeOutcome, setFinanceOutcome] = useState<FinanceOutcome | null>(
+    null,
+  );
 
   const { status, error, announceStatus, announceError } =
     useFeedbackAnnouncer();
@@ -36,6 +42,7 @@ export default function FarmerFinancePage() {
     setLoading(true);
     try {
       const checkRes = await apiFetch("/api/v1/finance/checklist");
+      if (!checkRes.ok) throw new Error();
       if (checkRes.ok) {
         setChecklist((await checkRes.json()) as ChecklistResponse);
       }
@@ -56,14 +63,13 @@ export default function FarmerFinancePage() {
 
   async function handleHypotheticalCalc() {
     setFinanceOutcome(null);
-    const declaredPaise = Math.max(0, Number.isFinite(declaredValueInr) ? declaredValueInr : 0) * 100;
+    const declaredPaise = Math.round(Number(declaredValueInr) * 100);
     try {
       const { ok, data } = await requestJson<{
         detail?: string;
         commodity?: string;
         declared_value_paise?: number;
         indicative_principal_paise?: number;
-        indicative_loan_paise?: number;
         indicative_interest_paise?: number;
         indicative_total_repayable_paise?: number;
         tenure_days?: number;
@@ -71,29 +77,34 @@ export default function FarmerFinancePage() {
       }>("/api/v1/finance/hypothetical-estimate", {
         commodity,
         declared_value_paise: declaredPaise,
-        indicative_ltv_percent: ltvPercent,
-        indicative_annual_rate_bps: 950,
-        tenure_days: 180,
+        indicative_ltv_percent: Number(ltvPercent),
+        indicative_annual_rate_bps: Math.round(Number(rate) * 100),
+        tenure_days: Number(days),
       });
-      if (!ok || !data) {
+      if (
+        !ok ||
+        !data?.commodity ||
+        data.indicative_principal_paise == null ||
+        data.declared_value_paise == null ||
+        data.tenure_days == null ||
+        data.is_live_offer !== false
+      ) {
         announceError(t.finance.estimateFailed);
         return;
       }
-      const principalPaise =
-        data.indicative_principal_paise ??
-        data.indicative_loan_paise ??
-        Math.round((declaredPaise * ltvPercent) / 100);
       setFinanceOutcome({
         kind: "estimate",
         commodity: data.commodity ?? commodity,
-        declaredValuePaise: data.declared_value_paise ?? declaredPaise,
-        indicativePrincipalPaise: principalPaise,
+        declaredValuePaise: data.declared_value_paise,
+        indicativePrincipalPaise: data.indicative_principal_paise,
         indicativeInterestPaise: data.indicative_interest_paise,
         indicativeTotalRepayablePaise: data.indicative_total_repayable_paise,
-        tenureDays: data.tenure_days ?? 180,
+        tenureDays: data.tenure_days,
         isLiveOffer: Boolean(data.is_live_offer),
       });
-      announceStatus(t.finance.estimateSuccessBanner(data.commodity ?? commodity));
+      announceStatus(
+        t.finance.estimateSuccessBanner(data.commodity ?? commodity),
+      );
     } catch {
       reportApiFailure();
       announceError(t.offline.connectionError);
@@ -112,17 +123,20 @@ export default function FarmerFinancePage() {
         warehouse_receipt_ref?: string;
         outbound_referral_sent?: boolean;
       }>("/api/v1/finance/manual-handoff", {
-        warehouse_receipt_ref: receiptRef,
+        warehouse_receipt_ref: receiptRef.trim() || null,
         commodity,
-        notes: "Self-directed branch visit; no credentials shared.",
       });
-      if (!ok || !data) {
+      if (
+        !ok ||
+        !data?.submission_status ||
+        data.outbound_referral_sent == null
+      ) {
         announceError(t.finance.handoffFailed);
         return;
       }
       setFinanceOutcome({
         kind: "handoff",
-        status: data.submission_status ?? data.status ?? "NOT_SUBMITTED",
+        status: data.submission_status,
         handoffId: data.handoff_id ?? data.receipt_id,
         commodity: data.commodity ?? commodity,
         warehouseReceiptRef: data.warehouse_receipt_ref ?? receiptRef,
@@ -140,7 +154,11 @@ export default function FarmerFinancePage() {
     <>
       <LiveFeedbackRegion status={status} error={error} />
       {isOffline && (
-        <div className="offline-alert-banner" role="alert" data-testid="offline-alert-banner">
+        <div
+          className="offline-alert-banner"
+          role="alert"
+          data-testid="offline-alert-banner"
+        >
           <p className="offline-alert-text">{t.offline.banner}</p>
           <button
             type="button"
@@ -155,12 +173,21 @@ export default function FarmerFinancePage() {
         <div className="card">
           <h2>{t.finance.fallbackTitle}</h2>
           <div className="banner banner-danger">
-            <strong>{t.finance.fallbackNoticeTitle}</strong> {t.finance.fallbackNoticeBody}
+            <strong>{t.finance.fallbackNoticeTitle}</strong>{" "}
+            {t.finance.fallbackNoticeBody}
           </div>
           <h3>{t.finance.checklistHeading}</h3>
-          {loading ? <ListSkeleton label="Loading educational checklist" compact /> : !checklist?.educational_checklist?.length && (
-          <EmptyListState message="No educational eligibility checklist items are loaded yet." onRetry={() => void loadChecklist()} />
-        )}
+          {loading ? (
+            <ListSkeleton label={t.finance.checklistHeading} compact />
+          ) : (
+            !checklist?.educational_checklist?.length && (
+              <EmptyListState
+                message={ui.empty}
+                retryLabel={t.offline.retryButton}
+                onRetry={() => void loadChecklist()}
+              />
+            )
+          )}
           <ul>
             {(checklist?.educational_checklist ?? []).map((item, idx) => (
               <li key={idx} className="muted">
@@ -169,9 +196,17 @@ export default function FarmerFinancePage() {
             ))}
           </ul>
           <h3>{t.finance.rightsHeading}</h3>
-          {loading ? <ListSkeleton label="Loading borrower rights notices" compact /> : !checklist?.borrower_rights_notices?.length && (
-          <EmptyListState message="No borrower rights notices are loaded yet." onRetry={() => void loadChecklist()} />
-        )}
+          {loading ? (
+            <ListSkeleton label={t.finance.rightsHeading} compact />
+          ) : (
+            !checklist?.borrower_rights_notices?.length && (
+              <EmptyListState
+                message={ui.empty}
+                retryLabel={t.offline.retryButton}
+                onRetry={() => void loadChecklist()}
+              />
+            )
+          )}
           <ul>
             {(checklist?.borrower_rights_notices ?? []).map((item, idx) => (
               <li key={idx} className="muted">
@@ -179,13 +214,16 @@ export default function FarmerFinancePage() {
               </li>
             ))}
           </ul>
-          <button className="btn btn-secondary" disabled={!checklist || isOffline}
+          <button
+            className="btn btn-secondary"
+            disabled={!checklist || isOffline}
             onClick={() => {
               const blocked = !checklist?.outbound_referral_enabled;
               setFinanceOutcome({ kind: "loan_status", blocked });
               if (blocked) announceError(t.finance.loanBlockedBanner);
               else announceStatus(t.finance.loanCheckedBanner);
-            }}>
+            }}
+          >
             {t.finance.checkLoanStatusButton}
           </button>
         </div>
@@ -193,7 +231,8 @@ export default function FarmerFinancePage() {
         <div className="card">
           <h2>{t.finance.estimateCardTitle}</h2>
           <div className="banner banner-warning">
-            <strong>{t.finance.estimateNoticeTitle}</strong> {t.finance.estimateNoticeBody}
+            <strong>{t.finance.estimateNoticeTitle}</strong>{" "}
+            {t.finance.estimateNoticeBody}
           </div>
           <div className="field">
             <label htmlFor="commodity">{t.finance.commodityLabel}</label>
@@ -206,14 +245,17 @@ export default function FarmerFinancePage() {
           <div className="field">
             <label htmlFor="declaredVal">
               {t.finance.declaredValueLabel} —{" "}
-              <span className="num-tabular">{formatInr(declaredValueInr, locale)}</span>
+              <span className="num-tabular">
+                {declaredValueInr &&
+                  formatInr(Number(declaredValueInr), locale)}
+              </span>
             </label>
             <input
               id="declaredVal"
               className="num-tabular"
               type="number"
               value={declaredValueInr}
-              onChange={(e) => setDeclaredValueInr(Number(e.target.value))}
+              onChange={(e) => setDeclaredValueInr(e.target.value)}
             />
           </div>
           <div className="field">
@@ -222,12 +264,32 @@ export default function FarmerFinancePage() {
               id="ltv"
               className="num-tabular"
               type="number"
-              min={10}
+              min={1}
               max={80}
               value={ltvPercent}
-              onChange={(e) => setLtvPercent(Number(e.target.value))}
+              onChange={(e) => setLtvPercent(e.target.value)}
             />
           </div>
+          <label className="field">
+            {ui.rate}
+            <input
+              type="number"
+              min={0}
+              step="0.01"
+              value={rate}
+              onChange={(e) => setRate(e.target.value)}
+            />
+          </label>
+          <label className="field">
+            {ui.days}
+            <input
+              type="number"
+              min={1}
+              max={365}
+              value={days}
+              onChange={(e) => setDays(e.target.value)}
+            />
+          </label>
           <div className="field">
             <label htmlFor="receiptRef">{t.finance.receiptRefLabel}</label>
             <input
@@ -240,7 +302,15 @@ export default function FarmerFinancePage() {
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={isOffline || busy}
+              disabled={
+                isOffline ||
+                busy ||
+                !commodity.trim() ||
+                !(Number(declaredValueInr) > 0) ||
+                !ltvPercent ||
+                !rate ||
+                !days
+              }
               onClick={handleHypotheticalCalc}
             >
               {t.finance.calculateButton}
@@ -248,7 +318,7 @@ export default function FarmerFinancePage() {
             <button
               type="button"
               className="btn"
-              disabled={isOffline || busy}
+              disabled={isOffline || busy || !commodity.trim()}
               onClick={handleManualHandoff}
             >
               {t.finance.handoffButton}

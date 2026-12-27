@@ -1,13 +1,10 @@
-import { LocaleProvider } from "@/lib/i18n/LocaleProvider";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { ChatSession } from "@/components/ChatSession";
 import { FarmerShell } from "@/components/FarmerShell";
 import { SessionProvider } from "@/components/SessionContext";
-import {
-  SESSION_COOKIE_NAME,
-  verifySessionCookieValue,
-} from "@/lib/session";
+import { SESSION_COOKIE_NAME, verifySessionCookieValue } from "@/lib/session";
 
 export default async function FarmerGroupLayout({
   children,
@@ -22,11 +19,12 @@ export default async function FarmerGroupLayout({
     redirect("/start?reason=auth_required");
   }
 
+  if (session.role === "OPS") redirect("/ops/compliance");
   return (
     <SessionProvider initialSession={session}>
-      <LocaleProvider>
+      <ChatSession key={session.actor_id}>
         <FarmerShell>{children}</FarmerShell>
-      </LocaleProvider>
+      </ChatSession>
     </SessionProvider>
   );
 }

@@ -38,8 +38,14 @@ const MOCK_CREWS = [
   },
 ];
 
-async function setupMocks(page: Page, capturedConsentPayloads: Record<string, unknown>[]) {
+async function setupMocks(
+  page: Page,
+  capturedConsentPayloads: Record<string, unknown>[],
+) {
   await page.route("**/api/v1/**", async (route) => {
+    if (route.request().url().includes("/api/v1/assistant/")) return route.continue();
+    if (route.request().url().includes("/privacy/retention-policy"))
+      return route.continue();
     const req = route.request();
     const url = new URL(req.url());
     const method = req.method();
@@ -69,7 +75,9 @@ async function setupMocks(page: Page, capturedConsentPayloads: Record<string, un
       return route.fulfill({ json: [] });
     }
     if (method === "POST" && path === "/api/v1/consents") {
-      capturedConsentPayloads.push(req.postDataJSON() as Record<string, unknown>);
+      capturedConsentPayloads.push(
+        req.postDataJSON() as Record<string, unknown>,
+      );
       return route.fulfill({
         json: { consent_id: "consent_loc_001", status: "ACTIVE" },
       });
@@ -96,7 +104,7 @@ test.describe("Localized farmer presenter layer & explicit consent flow", () => 
     const consentPayloads: Record<string, unknown>[] = [];
     await setupMocks(page, consentPayloads);
     await setSessionCookie(page, "FARMER");
-    await page.goto("/home");
+    await page.goto("/work");
 
     // Initial state: en-IN, unchecked consent boxes, disabled booking button
     await expect(page.locator("html")).toHaveAttribute("lang", "en-IN");
@@ -115,33 +123,44 @@ test.describe("Localized farmer presenter layer & explicit consent flow", () => 
     // Switch to Marathi
     await switcher.getByRole("button", { name: "मराठी" }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "mr-IN");
-    await expect(page.getByRole("link", { name: /१\. शेतीचे काम/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /२\. साठवणूक आणि कर्ज माहिती/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /३\. गोपनीयता आणि डेटा/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /शेतीकाम/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /अर्थ/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /गोपनीयता/ })).toBeVisible();
 
     // Check both consent boxes and book in Marathi
     await page.locator("#dpdp-ack-checkbox").check();
     await page.locator("#labour-ack-checkbox").check();
-    await page.getByRole("button", { name: /संमती द्या आणि टोळी बुक करा/ }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "निश्चित करा आणि बुक करा" }).click();
+    await page
+      .getByRole("button", { name: /संमती द्या आणि टोळी बुक करा/ })
+      .click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "निश्चित करा आणि बुक करा" })
+      .click();
 
     await expect.poll(() => consentPayloads.length).toBe(1);
     expect(consentPayloads[0].locale).toBe("mr-IN");
     await expect(page.getByTestId("booking-receipt-card")).toBeVisible();
-    await expect(page.getByTestId("booking-receipt-card")).toContainText(/₹(2,000|२,०००)/);
+    await expect(page.getByTestId("booking-receipt-card")).toContainText(
+      /₹(2,000|२,०००)/,
+    );
 
     // Switch to Hindi and verify <html lang> & tabs update
     await switcher.getByRole("button", { name: "हिंदी" }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", "hi-IN");
-    await expect(page.getByRole("link", { name: /1\. खेती का काम/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /2\. भंडारण और ऋण जानकारी/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /3\. गोपनीयता और डेटा/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /खेती/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /वित्त/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /गोपनीयता/ })).toBeVisible();
   });
 
-  test("shows plain localized retry error instead of Rust API jargon on network failure", async ({
+  test("shows plain localized retry error instead of technical jargon on network failure", async ({
     page,
   }) => {
     await page.route("**/api/v1/**", async (route) => {
+      if (route.request().url().includes("/api/v1/assistant/"))
+        return route.continue();
+      if (route.request().url().includes("/privacy/retention-policy"))
+        return route.continue();
       const url = new URL(route.request().url());
       if (url.pathname === "/api/v1/labour/grievances") {
         return route.abort("connectionrefused");
@@ -156,15 +175,17 @@ test.describe("Localized farmer presenter layer & explicit consent flow", () => 
     });
 
     await setSessionCookie(page, "FARMER");
-    await page.goto("/home");
+    await page.goto("/work");
     await page.locator("#grievanceText").fill("Verify wages");
     await page.getByRole("button", { name: "Submit Issue" }).click();
 
-    const alertRegion = page.locator('[role="alert"][aria-live="assertive"][aria-atomic="true"]');
-    await expect(alertRegion).toContainText(
-      "We could not connect right now. Please check your internet and try again."
+    const alertRegion = page.locator(
+      '[role="alert"][aria-live="assertive"][aria-atomic="true"]',
     );
-    await expect(alertRegion).not.toContainText("Rust compliance API");
+    await expect(alertRegion).toContainText(
+      "We could not connect right now. Please check your internet and try again.",
+    );
+    await expect(alertRegion).not.toContainText("compliance API");
   });
 
   test("farmer tabs contain zero internal taxonomy codes (FIN-04, NOT_SUBMITTED, NO_OUTBOUND_REFERRAL)", async ({
@@ -172,15 +193,15 @@ test.describe("Localized farmer presenter layer & explicit consent flow", () => 
   }) => {
     await setupMocks(page, []);
     await setSessionCookie(page, "FARMER");
-    await page.goto("/home");
+    await page.goto("/work");
 
-    for (const tabPattern of [/1\. Farm Work/, /2\. Storage & Finance/, /3\. Privacy & Data/]) {
+    for (const tabPattern of [/Farm work/, /Finance/, /Privacy/]) {
       await page.getByRole("link", { name: tabPattern }).click();
       const bodyText = await page.locator("main").innerText();
       expect(bodyText).not.toContain("FIN-04");
       expect(bodyText).not.toContain("NOT_SUBMITTED");
       expect(bodyText).not.toContain("NO_OUTBOUND_REFERRAL");
-      expect(bodyText).not.toContain("Rust compliance API");
+      expect(bodyText).not.toContain("compliance API");
       await expect(page.locator("pre")).toHaveCount(0);
     }
   });

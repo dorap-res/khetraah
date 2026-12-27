@@ -1,4 +1,5 @@
 "use client";
+import { useLocale } from "@/lib/i18n/LocaleProvider";
 
 import { useEffect, useId, useRef } from "react";
 
@@ -13,7 +14,7 @@ export interface ConfirmActionDialogProps {
   description: string;
   details?: ReadonlyArray<ConfirmActionDetail>;
   confirmLabel: string;
-  cancelLabel?: string;
+  cancelLabel: string;
   variant?: "danger" | "primary";
   pending?: boolean;
   disabled?: boolean;
@@ -37,7 +38,7 @@ export function ConfirmActionDialog({
   description,
   details,
   confirmLabel,
-  cancelLabel = "Cancel",
+  cancelLabel,
   variant = "danger",
   pending = false,
   disabled = false,
@@ -45,10 +46,13 @@ export function ConfirmActionDialog({
   onConfirm,
   onCancel,
 }: ConfirmActionDialogProps) {
+  const { t } = useLocale();
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
-  const returnFocusToRef = useRef<HTMLElement | null | undefined>(returnFocusTo);
+  const returnFocusToRef = useRef<HTMLElement | null | undefined>(
+    returnFocusTo,
+  );
   returnFocusToRef.current = returnFocusTo;
 
   const titleId = useId();
@@ -89,7 +93,7 @@ export function ConfirmActionDialog({
       return;
     }
     const focusables = Array.from(
-      dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+      dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
     );
     if (focusables.length === 0) {
       event.preventDefault();
@@ -164,7 +168,7 @@ export function ConfirmActionDialog({
             disabled={pending || disabled}
             aria-busy={pending}
           >
-            {pending ? "Processing..." : confirmLabel}
+            {pending ? t.dialog.processing : confirmLabel}
           </button>
         </div>
       </div>

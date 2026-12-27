@@ -1,41 +1,28 @@
 "use client";
+import { useLocale } from "@/lib/i18n/LocaleProvider";
+import type { SupportedLocale } from "@/lib/i18n";
 
-import { LOCALE_OPTIONS, type SupportedLocale } from "@/lib/i18n";
-
-export interface LanguageToggleProps {
-  locale: SupportedLocale;
-  onChange: (next: SupportedLocale) => void;
-  ariaLabel: string;
-}
-
-export function LanguageToggle({
-  locale,
-  onChange,
-  ariaLabel,
-}: LanguageToggleProps) {
+export function LanguageToggle() {
+  const { settings, locale, setLocale, t } = useLocale();
   return (
     <div
-      className="lang-toggle"
+      className="languages"
       role="group"
-      aria-label={ariaLabel}
+      aria-label={t.header.languageSwitcherLabel}
       data-testid="language-switcher"
     >
-      {LOCALE_OPTIONS.map((option) => {
-        const active = option.code === locale;
-        return (
-          <button
-            key={option.code}
-            data-locale={option.code}
-            type="button"
-            className={`lang-toggle-btn ${active ? "active" : ""}`}
-            aria-pressed={active}
-            lang={option.code}
-            onClick={() => onChange(option.code)}
-          >
-            {option.nativeLabel}
-          </button>
-        );
-      })}
+      {Object.entries(settings.locales).map(([code, item]) => (
+        <button
+          key={code}
+          type="button"
+          data-locale={code}
+          lang={code}
+          aria-pressed={code === locale}
+          onClick={() => setLocale(code as SupportedLocale)}
+        >
+          {item.nativeLabel}
+        </button>
+      ))}
     </div>
   );
 }

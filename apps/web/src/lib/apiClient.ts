@@ -61,13 +61,18 @@ export function generateIdempotencyKey(): string {
   }
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
+    "",
+  );
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function sanitizeUserText(value: string): string {
   return value
-    .replace(/https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/gi, "the pilot server")
+    .replace(
+      /https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?/gi,
+      "the pilot server",
+    )
     .trim();
 }
 
@@ -94,7 +99,8 @@ function parseProblemDetails(raw: unknown): ProblemDetails | null {
   if (typeof record.code === "string") problem.code = record.code;
   if (typeof record.detail === "string") problem.detail = record.detail;
   if (typeof record.trace_id === "string") problem.trace_id = record.trace_id;
-  if (typeof record.retryable === "boolean") problem.retryable = record.retryable;
+  if (typeof record.retryable === "boolean")
+    problem.retryable = record.retryable;
   if (typeof record.next === "string") problem.next = record.next;
   if (typeof record.suggested_action === "string") {
     problem.suggested_action = record.suggested_action;
@@ -114,7 +120,7 @@ function parseProblemDetails(raw: unknown): ProblemDetails | null {
 
 export function formatProblemDetails(
   problem: ProblemDetails | null,
-  fallback: string
+  fallback: string,
 ): string {
   if (!problem) {
     return sanitizeUserText(fallback);
@@ -158,7 +164,7 @@ async function readJsonSafe(res: Response): Promise<unknown> {
 
 export async function apiRequest<T = Record<string, unknown>>(
   path: string,
-  options: ApiRequestOptions = {}
+  options: ApiRequestOptions = {},
 ): Promise<ApiResult<T>> {
   const {
     method = "GET",
@@ -169,7 +175,7 @@ export async function apiRequest<T = Record<string, unknown>>(
 
   const isWrite = method === "POST" || method === "PUT";
   const idempotencyKey = isWrite
-    ? options.idempotencyKey ?? generateIdempotencyKey()
+    ? (options.idempotencyKey ?? generateIdempotencyKey())
     : undefined;
 
   const headers: Record<string, string> = {};
@@ -218,7 +224,8 @@ export async function apiRequest<T = Record<string, unknown>>(
   } catch (err) {
     const isTimeout =
       err instanceof Error &&
-      (err.name === "AbortError" || err.message.toLowerCase().includes("abort"));
+      (err.name === "AbortError" ||
+        err.message.toLowerCase().includes("abort"));
     return {
       ok: false,
       status: 0,
@@ -237,7 +244,7 @@ export async function apiRequest<T = Record<string, unknown>>(
 
 export function apiGet<T>(
   path: string,
-  options: Omit<ApiRequestOptions, "method" | "body" | "idempotencyKey"> = {}
+  options: Omit<ApiRequestOptions, "method" | "body" | "idempotencyKey"> = {},
 ): Promise<ApiResult<T>> {
   return apiRequest<T>(path, { ...options, method: "GET" });
 }
@@ -250,7 +257,7 @@ export function apiMutate<T = Record<string, unknown>>(
     timeoutMs?: number;
     idempotencyKey?: string;
     fallbackError?: string;
-  } = {}
+  } = {},
 ): Promise<ApiResult<T>> {
   return apiRequest<T>(path, {
     ...options,

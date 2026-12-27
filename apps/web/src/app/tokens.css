@@ -1,116 +1,22 @@
-/* ==========================================================================
-   Harvest Ledger Design System — Layered CSS Tokens (PRD v2.0 Section 14.1)
-   Layer 1: Primitive palette, typography, spacing, radius, and border tokens
-   Layer 2: Semantic tokens for surfaces, text, controls, and status states
-   Layer 3: High-contrast outdoor mode (@media (prefers-contrast: more))
-   ========================================================================== */
-
 :root {
-  /* ------------------------------------------------------------------------
-     Layer 1: Primitive Palette Tokens (13 canonical PRD Section 14.1 hexes)
-     ------------------------------------------------------------------------ */
-  --hl-paper: #F6F4EA;
-  --hl-white: #FFFFFF;
-  --hl-sage: #E6EFE3;
-  --hl-field-green: #164C36;
-  --hl-ink: #1B3026;
-  --hl-muted-olive: #52675A;
-  --hl-outline: #CBD8C9;
-  --hl-amber: #94520A;
-  --hl-warning-bg: #FFF1D7;
-  --hl-red: #A52E23;
-  --hl-danger-bg: #FBE9E4;
-  --hl-info: #165C73;
-  --hl-info-bg: #E4F3F4;
-
-  /* Interactive border primitive (WCAG 2.2 SC 1.4.11 >= 3:1 non-text)
-     4.29:1 on #FFFFFF | 3.89:1 on #F6F4EA | 3.64:1 on #E6EFE3 */
-  --hl-border-interactive: #6B7F71;
-  --hl-surface-warm: #FAF8F3;
-  --hl-red-hover: #86241B;
-  --touch-target-min: 48px;
-
-  /* ------------------------------------------------------------------------
-     Layer 1: Typography, Spacing, Radius, and Border Width Primitives
-     ------------------------------------------------------------------------ */
-  --font-serif: "Noto Serif", Georgia, "Liberation Serif", "Times New Roman", serif;
-  --font-display: var(--font-editorial-serif), var(--font-noto-sans-devanagari), var(--font-serif);
-  --font-sans: var(--font-noto-sans), var(--font-noto-sans-devanagari), "Noto Sans", "Noto Sans Devanagari", "Kohinoor Devanagari", "Nirmala UI", "Mangal",
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-numeric: var(--font-sans);
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-
-  --radius-sm: 8px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --radius-xl: 14px;
-  --radius-pill: 999px;
-
-  --border-width-decorative: 1px;
-  --border-width-interactive: 1px;
-  --border-width-delta: 0px;
-
-  /* ------------------------------------------------------------------------
-     Layer 2: Semantic Tokens
-     ------------------------------------------------------------------------ */
-  --bg: var(--hl-paper);
-  --surface: var(--hl-white);
-  --surface-warm: var(--hl-surface-warm);
-  --surface-muted: var(--hl-sage);
-  --surface-muted-hover: #D4E3D0;
-
-  --text: var(--hl-ink);
-  --text-muted: var(--hl-muted-olive);
-  --text-inverse: var(--hl-white);
-
-  --primary: var(--hl-field-green);
-  --primary-hover: var(--hl-ink);
-  --accent: var(--hl-field-green);
-
-  /* Decorative hairline border (#CBD8C9) vs interactive control border (#6B7F71) */
-  --border-decorative: var(--hl-outline);
-  --border: var(--border-decorative);
-  --border-interactive: var(--hl-border-interactive);
-
-  /* Status semantic tokens (all borders >= 5.4:1 against status surfaces) */
-  --warning-bg: var(--hl-warning-bg);
-  --warning-border: var(--hl-amber);
-  --warning-text: var(--hl-amber);
-
-  --danger-bg: var(--hl-danger-bg);
-  --danger-border: var(--hl-red);
-  --danger-text: var(--hl-red);
-  --danger-solid: var(--hl-red);
-  --danger-hover: var(--hl-red-hover);
-
-  --info-bg: var(--hl-info-bg);
-  --info-border: var(--hl-info);
-  --info-text: var(--hl-info);
-
-  --ok-bg: var(--hl-sage);
-  --ok-border: var(--hl-field-green);
-  --ok-text: var(--hl-field-green);
-
-  --focus-ring: var(--hl-info);
-}
-
-/* --------------------------------------------------------------------------
-   Layer 3: High-Contrast Outdoor Mode (OS prefers-contrast: more)
-   Darkens interactive borders and muted labels to charcoal-green ink (#1B3026)
-   and increases interactive border width to 2px with delta compensation.
-   -------------------------------------------------------------------------- */
-@media (prefers-contrast: more) {
-  :root {
-    --border-interactive: var(--hl-ink);
-    --text-muted: var(--hl-ink);
-    --border-width-interactive: 2px;
-    --border-width-delta: 1px;
-  }
+  --canvas: #F6F4EA;
+  --surface: #FFFFFF;
+  --surfaceWarm: #FAF8F3;
+  --primary: #164C36;
+  --ink: #1B3026;
+  --sage: #E6EFE3;
+  --muted: #52675A;
+  --outline: #CBD8C9;
+  --borderInteractive: #6B7F71;
+  --warningText: #94520A;
+  --warningBg: #FFF1D7;
+  --errorText: #A52E23;
+  --errorBg: #FBE9E4;
+  --errorHover: #86241B;
+  --infoText: #165C73;
+  --infoBg: #E4F3F4;
+  --line: #dfe5dc;
+  --paper: #f7f8f4;
+  --danger: var(--errorText);
+  --curve: cubic-bezier(.22,1,.36,1);
 }

@@ -26,7 +26,9 @@ export function ListSkeleton({
           aria-hidden="true"
         >
           <div className="skeleton-line skeleton-line-title" />
-          {!compact ? <div className="skeleton-line skeleton-line-body" /> : null}
+          {!compact ? (
+            <div className="skeleton-line skeleton-line-body" />
+          ) : null}
         </div>
       ))}
     </div>
@@ -44,7 +46,7 @@ export function EmptyListState({
   message,
   guidance,
   onRetry,
-  retryLabel = "Retry loading",
+  retryLabel,
 }: EmptyListStateProps) {
   return (
     <div className="empty-state">
@@ -52,11 +54,7 @@ export function EmptyListState({
       {guidance ? <p className="empty-state-guidance">{guidance}</p> : null}
       {onRetry ? (
         <div className="btn-row">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={onRetry}
-          >
+          <button type="button" className="btn btn-secondary" onClick={onRetry}>
             {retryLabel}
           </button>
         </div>

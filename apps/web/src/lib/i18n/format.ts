@@ -1,4 +1,4 @@
-import { getMessages } from "./messages";
+import type { FarmerMessages } from "./types";
 import type { SupportedLocale } from "./types";
 
 const formatters = new Map<SupportedLocale, Intl.NumberFormat>();
@@ -23,7 +23,7 @@ export function formatInr(rupees: number, locale: SupportedLocale): string {
 
 export function formatInrFromPaise(
   paise: number | null | undefined,
-  locale: SupportedLocale
+  locale: SupportedLocale,
 ): string {
   if (typeof paise !== "number" || !Number.isFinite(paise)) {
     return "—";
@@ -41,18 +41,16 @@ function normalizeCode(raw: string): string {
 
 export function formatStatusLabel(
   rawStatus: string,
-  locale: SupportedLocale
+  messages: FarmerMessages,
 ): string {
   const normalized = normalizeCode(rawStatus);
-  const messages = getMessages(locale);
   return messages.statuses[normalized] ?? messages.statuses.PENDING;
 }
 
 export function formatConsentPurpose(
   purpose: string,
-  locale: SupportedLocale
+  messages: FarmerMessages,
 ): string {
   const normalized = normalizeCode(purpose);
-  const messages = getMessages(locale);
   return messages.purposes[normalized] ?? purpose;
 }
