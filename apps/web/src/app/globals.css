@@ -728,6 +728,104 @@ main:focus-visible {
   font-size: 0.88rem;
 }
 
+.session-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.session-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.12);
+  color: #e6f4ec;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.btn-signout {
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: transparent;
+  color: var(--text-inverse);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.btn-signout:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.btn-signout:focus-visible {
+  outline: 3px solid var(--text-inverse);
+  outline-offset: 2px;
+}
+
+.route-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.route-nav-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  max-width: 100%;
+  padding: calc(10px - var(--border-width-delta))
+    calc(var(--space-4) - var(--border-width-delta));
+  border-radius: var(--radius-md);
+  border: var(--border-width-interactive) solid var(--border-interactive);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transition: background-color 0.15s ease;
+}
+
+.route-nav-link:hover {
+  background: var(--surface-muted);
+}
+
+.route-nav-link.active {
+  background: var(--primary);
+  color: var(--text-inverse);
+  border-color: var(--primary);
+}
+
+.start-container {
+  max-width: 520px;
+  margin: 40px auto;
+}
+
+.start-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.audit-table-list {
+  display: grid;
+  gap: var(--space-2);
+}
+
 @media (max-width: 480px) {
   .shell {
     padding: 12px;
@@ -737,13 +835,17 @@ main:focus-visible {
     padding: 14px;
   }
 
-  .tabs {
+  .tabs,
+  .route-nav {
     flex-direction: column;
+    align-items: stretch;
   }
 
-  .tab-btn {
+  .tab-btn,
+  .route-nav-link {
     width: 100%;
     text-align: left;
+    justify-content: flex-start;
   }
 
   .card {
