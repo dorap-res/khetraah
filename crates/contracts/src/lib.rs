@@ -165,6 +165,7 @@ pub struct DpdpRetentionPolicy {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct UpdateRetentionPolicyRequest {
+    #[serde(default)]
     pub actor_id: String,
     pub reason: String,
     pub raw_media_days: u32,
@@ -201,7 +202,9 @@ pub struct ConsentRecord {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GrantConsentRequest {
+    #[serde(default)]
     pub subject_id: String,
+    #[serde(default)]
     pub actor_id: String,
     pub purpose: String,
     pub recipient: String,
@@ -213,6 +216,7 @@ pub struct GrantConsentRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WithdrawConsentRequest {
+    #[serde(default)]
     pub actor_id: String,
     pub reason: String,
 }
@@ -253,6 +257,7 @@ pub struct LegalHoldSummary {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateLegalHoldRequest {
+    #[serde(default)]
     pub actor_id: String,
     pub subject_id: String,
     pub resource_scope: String,
@@ -262,6 +267,7 @@ pub struct CreateLegalHoldRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReleaseLegalHoldRequest {
+    #[serde(default)]
     pub actor_id: String,
     pub reason: String,
 }
@@ -286,7 +292,9 @@ pub struct StoredArtifact {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DataDeletionRequest {
+    #[serde(default)]
     pub subject_id: String,
+    #[serde(default)]
     pub actor_id: String,
     pub reason: String,
 }
@@ -307,7 +315,9 @@ pub struct DeletionPropagationReport {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DataExportRequest {
+    #[serde(default)]
     pub subject_id: String,
+    #[serde(default)]
     pub actor_id: String,
 }
 
@@ -409,6 +419,7 @@ pub struct FinanceChecklistResponse {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ManualHandoffRequest {
+    #[serde(default)]
     pub subject_id: String,
     pub warehouse_receipt_ref: Option<String>,
     pub commodity: String,
@@ -433,6 +444,7 @@ pub struct ManualHandoffReceipt {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OnboardCrewRequest {
+    #[serde(default)]
     pub actor_id: String,
     pub crew_name: String,
     pub region: String,
@@ -461,6 +473,7 @@ pub struct CrewProfile {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DispatchCrewRequest {
+    #[serde(default)]
     pub farmer_id: String,
     pub crew_id: Uuid,
     pub region: String,
@@ -494,6 +507,7 @@ pub enum GrievanceReporterRole {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SubmitGrievanceRequest {
+    #[serde(default)]
     pub reporter_id: String,
     pub reporter_role: GrievanceReporterRole,
     pub crew_id: Option<Uuid>,
@@ -566,6 +580,7 @@ pub struct AiActionCheckResponse {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateFeatureFlagRequest {
+    #[serde(default)]
     pub actor_id: String,
     pub region: String,
     pub category: ServiceCategory,
@@ -576,6 +591,7 @@ pub struct UpdateFeatureFlagRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecordApprovalRequest {
+    #[serde(default)]
     pub actor_id: String,
     pub gate_key: GateKey,
     pub status: ApprovalStatus,
@@ -588,6 +604,7 @@ pub struct RecordApprovalRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RevokePartnerRequest {
+    #[serde(default)]
     pub actor_id: String,
     pub reason: String,
 }
@@ -613,4 +630,34 @@ pub struct ComplianceSnapshot {
     pub partners: Vec<PartnerApprovalRecord>,
     pub feature_flags: Vec<FeatureFlagEntry>,
     pub active_legal_holds: Vec<LegalHoldRecord>,
+}
+
+// --- Authentication & Role-Gated Session Contracts ---
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum SessionRole {
+    Farmer,
+    Ops,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SessionIdentity {
+    pub actor_id: String,
+    pub display_name: String,
+    pub location: String,
+    pub role: SessionRole,
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateSessionRequest {
+    pub invite_code: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SessionResponse {
+    pub authenticated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session: Option<SessionIdentity>,
 }

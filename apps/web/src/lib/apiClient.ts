@@ -1,5 +1,4 @@
-export const API_BASE =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8080";
+import { API_BASE } from "./api";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
@@ -151,7 +150,8 @@ async function readJsonSafe(res: Response): Promise<unknown> {
       return null;
     }
     return JSON.parse(text) as unknown;
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") throw error;
     return null;
   }
 }
@@ -188,6 +188,7 @@ export async function apiRequest<T = Record<string, unknown>>(
   try {
     const res = await fetch(`${API_BASE}${path}`, {
       method,
+      credentials: "include",
       headers,
       body: isWrite && body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,

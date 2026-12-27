@@ -1,5 +1,5 @@
 use axum::{
-    body::{to_bytes, Body, Bytes},
+    body::{to_bytes, Body, Bytes, HttpBody},
     extract::State,
     http::{
         header::{HeaderName, HeaderValue, CONTENT_TYPE},
@@ -182,6 +182,15 @@ pub async fn idempotency_middleware(
         return next.run(req).await;
     };
 
+    // Authentication responses set or clear cookies and must never be replayed.
+    if req.uri().path().starts_with("/api/v1/auth/") {
+        return next.run(req).await;
+    }
+    let identity = crate::auth::extract_verified_session(req.headers(), chrono::Utc::now());
+    let Some(session) = identity else {
+        return next.run(req).await;
+    };
+    let key = format!("{:?}:{}:{}", session.role, session.actor_id, key);
     let cache_key = CacheKey {
         method,
         uri: req.uri().to_string(),
@@ -193,6 +202,11 @@ pub async fn idempotency_middleware(
     }
 
     let response = next.run(req).await;
+    // Leave large and streaming responses intact rather than consuming them.
+    let size = response.body().size_hint().upper();
+    if !matches!(size, Some(n) if n <= MAX_CACHED_BODY_BYTES as u64) {
+        return response;
+    }
     let status = response.status();
     let content_type = response.headers().get(CONTENT_TYPE).cloned();
     let (parts, body) = response.into_parts();

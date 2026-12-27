@@ -1,8 +1,14 @@
+pub mod auth;
 pub mod idempotency;
 
+use auth::{
+    build_clear_session_cookie_header, build_session_cookie_header, resolve_pilot_invite_code,
+    should_set_secure_cookie, sign_session_token, signing_secret, AuthRejection,
+    AuthenticatedSession, OpsSession,
+};
 use axum::{
     extract::{Path, Query, State},
-    http::StatusCode,
+    http::{header, HeaderMap, HeaderValue, Method, StatusCode},
     middleware,
     response::{IntoResponse, Response},
     routing::{get, post, put},
@@ -11,13 +17,14 @@ use axum::{
 use chrono::Utc;
 use idempotency::{idempotency_middleware, IdempotencyStore};
 use khetraah_contracts::{
-    AiActionCheckRequest, Channel, CreateLegalHoldRequest, DataDeletionRequest, DataExportRequest,
-    DispatchCrewRequest, FinanceConsentRequest, FinanceGateContext, FinanceOfferQuery,
-    GrantConsentRequest, HypotheticalEstimateRequest, LiveReferralRequest, ManualHandoffRequest,
-    OnboardCrewRequest, OnboardPilotFarmerRequest, RecordApprovalRequest, ReferralHandoffRequest,
-    ReferralWithdrawRequest, ReleaseLegalHoldRequest, RevokePartnerRequest, SubmitGrievanceRequest,
-    TenantBrandingConfig, UpdateFeatureFlagRequest, UpdateRetentionPolicyRequest,
-    WithdrawConsentRequest,
+    AiActionCheckRequest, Channel, CreateLegalHoldRequest, CreateSessionRequest,
+    DataDeletionRequest, DataExportRequest, DispatchCrewRequest, FinanceConsentRequest,
+    FinanceGateContext, FinanceOfferQuery, GrantConsentRequest, HypotheticalEstimateRequest,
+    LiveReferralRequest, ManualHandoffRequest, OnboardCrewRequest, OnboardPilotFarmerRequest,
+    RecordApprovalRequest, ReferralHandoffRequest, ReferralWithdrawRequest,
+    ReleaseLegalHoldRequest, RevokePartnerRequest, SessionResponse, SessionRole,
+    SubmitGrievanceRequest, TenantBrandingConfig, UpdateFeatureFlagRequest,
+    UpdateRetentionPolicyRequest, WithdrawConsentRequest,
 };
 use khetraah_domain::{
     compliance::ComplianceRegistry, error::DomainError, finance, CompliancePlatform,
@@ -25,7 +32,7 @@ use khetraah_domain::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::{Arc, RwLock};
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use uuid::Uuid;
 
 #[derive(Clone)]
@@ -73,12 +80,46 @@ impl IntoResponse for ApiError {
 
 pub fn build_router(state: AppState) -> Router {
     let cors = CorsLayer::new()
-        .allow_origin(Any)
-        .allow_methods(Any)
-        .allow_headers(Any);
+        .allow_origin(AllowOrigin::predicate(|origin: &HeaderValue, _| {
+            let Ok(o) = origin.to_str() else {
+                return false;
+            };
+            if o.starts_with("http://127.0.0.1:")
+                || o.starts_with("http://localhost:")
+                || o == "http://127.0.0.1"
+                || o == "http://localhost"
+            {
+                return true;
+            }
+            if let Ok(allowed) = std::env::var("ALLOWED_ORIGINS") {
+                return allowed.split(',').map(str::trim).any(|a| a == o);
+            }
+            false
+        }))
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([
+            header::CONTENT_TYPE,
+            header::ACCEPT,
+            header::AUTHORIZATION,
+            header::COOKIE,
+            header::HeaderName::from_static(idempotency::IDEMPOTENCY_KEY_HEADER),
+        ])
+        .allow_credentials(true);
 
     Router::new()
         .route("/health/live", get(health_live))
+        // Session authentication (signed HTTP-only cookie)
+        .route(
+            "/api/v1/auth/session",
+            post(create_session).get(get_session).delete(delete_session),
+        )
+        .route("/api/v1/auth/logout", post(delete_session))
         // Tenant branding & pilot onboarding
         .route(
             "/api/v1/config/tenant",
@@ -120,6 +161,10 @@ pub fn build_router(state: AppState) -> Router {
         // Privacy, consent, data export, deletion propagation, legal holds (ID-03, OPS-06, OPS-10)
         .route("/api/v1/consents", get(list_consents).post(grant_consent))
         .route("/api/v1/consents/{id}/withdraw", post(withdraw_consent))
+        .route(
+            "/api/v1/privacy/retention-policy",
+            get(get_public_retention_policy),
+        )
         .route("/api/v1/privacy/export", post(export_data))
         .route("/api/v1/privacy/deletions", post(request_deletion))
         // Labour (Mazdoor) onboarding, dispatch, and non-retaliatory grievances (LAB-01, LAB-06)
@@ -131,7 +176,7 @@ pub fn build_router(state: AppState) -> Router {
         )
         // AI Policy Guard
         .route("/api/v1/policy/ai-action/check", post(check_ai_action))
-        // Ops Compliance Control Plane (runtime updates without code redeployment)
+        // Ops Compliance Control Plane (runtime updates without code redeployment; OPS-only)
         .route("/api/v1/ops/compliance", get(get_compliance_snapshot))
         .route("/api/v1/ops/feature-flags", put(update_feature_flag))
         .route("/api/v1/ops/retention-policy", put(update_retention_policy))
@@ -156,12 +201,82 @@ async fn health_live() -> impl IntoResponse {
     Json(json!({ "status": "ok" }))
 }
 
+// --- Session authentication endpoints ---
+
+async fn create_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<CreateSessionRequest>,
+) -> Result<Response, AuthRejection> {
+    let now = Utc::now();
+    let identity = resolve_pilot_invite_code(&req.invite_code, now).ok_or_else(|| {
+        AuthRejection::unauthorized(
+            "Invalid pilot invite code. Check your FPO pilot invitation and try again.",
+        )
+    })?;
+
+    let token = sign_session_token(&identity, &signing_secret());
+    let secure = should_set_secure_cookie(&headers);
+    let cookie = build_session_cookie_header(&token, secure);
+
+    {
+        let mut guard = state.platform.write().unwrap();
+        guard.record_audit(
+            now,
+            &identity.actor_id,
+            "auth.session_created",
+            "SESSION",
+            &identity.actor_id,
+            "ALLOWED",
+            "Signed pilot session issued",
+            json!({ "role": identity.role }),
+        );
+    }
+
+    let body = SessionResponse {
+        authenticated: true,
+        session: Some(identity),
+    };
+    let mut resp = (StatusCode::CREATED, Json(body)).into_response();
+    resp.headers_mut().insert(
+        header::SET_COOKIE,
+        HeaderValue::from_str(&cookie).expect("valid set-cookie header"),
+    );
+    Ok(resp)
+}
+
+async fn get_session(AuthenticatedSession(session): AuthenticatedSession) -> impl IntoResponse {
+    Json(SessionResponse {
+        authenticated: true,
+        session: Some(session),
+    })
+}
+
+async fn delete_session(headers: HeaderMap) -> Response {
+    let secure = should_set_secure_cookie(&headers);
+    let cookie = build_clear_session_cookie_header(secure);
+    let mut resp = (
+        StatusCode::OK,
+        Json(SessionResponse {
+            authenticated: false,
+            session: None,
+        }),
+    )
+        .into_response();
+    resp.headers_mut().insert(
+        header::SET_COOKIE,
+        HeaderValue::from_str(&cookie).expect("valid clear-cookie header"),
+    );
+    resp
+}
+
 async fn get_tenant_config(State(state): State<AppState>) -> impl IntoResponse {
     let guard = state.platform.read().unwrap();
     Json(guard.registry.tenant.clone())
 }
 
 async fn update_tenant_config(
+    OpsSession(session): OpsSession,
     State(state): State<AppState>,
     Json(req): Json<TenantBrandingConfig>,
 ) -> Result<Json<TenantBrandingConfig>, ApiError> {
@@ -170,7 +285,7 @@ async fn update_tenant_config(
     let updated = guard.registry.update_tenant_branding(req, now)?;
     guard.record_audit(
         now,
-        "ops_admin",
+        &session.actor_id,
         "tenant.branding_updated",
         "TENANT",
         &updated.tenant_brand_name,
@@ -288,10 +403,16 @@ async fn fin02_hypothetical_estimate(
 }
 
 async fn fin02_manual_handoff(
+    headers: HeaderMap,
     State(state): State<AppState>,
-    Json(req): Json<ManualHandoffRequest>,
+    Json(mut req): Json<ManualHandoffRequest>,
 ) -> Result<(StatusCode, Json<khetraah_contracts::ManualHandoffReceipt>), ApiError> {
     let now = Utc::now();
+    if let Some(session) = auth::extract_verified_session(&headers, now) {
+        if session.role == SessionRole::Farmer || req.subject_id.trim().is_empty() {
+            req.subject_id = session.actor_id;
+        }
+    }
     let receipt = finance::create_manual_handoff_receipt(&req, now)?;
     let mut guard = state.platform.write().unwrap();
     guard.record_audit(
@@ -430,18 +551,30 @@ struct SubjectFilter {
     subject_id: Option<String>,
 }
 
+async fn get_public_retention_policy(
+    AuthenticatedSession(_session): AuthenticatedSession,
+    State(state): State<AppState>,
+) -> impl IntoResponse {
+    let guard = state.platform.read().unwrap();
+    Json(guard.privacy.retention_policy.clone())
+}
+
 async fn list_consents(
+    AuthenticatedSession(session): AuthenticatedSession,
     State(state): State<AppState>,
     Query(filter): Query<SubjectFilter>,
 ) -> impl IntoResponse {
     let guard = state.platform.read().unwrap();
+    let target_subject = match session.role {
+        SessionRole::Farmer => Some(session.actor_id),
+        SessionRole::Ops => filter.subject_id,
+    };
     let list: Vec<_> = guard
         .privacy
         .consents
         .values()
         .filter(|c| {
-            filter
-                .subject_id
+            target_subject
                 .as_ref()
                 .map(|s| &c.subject_id == s)
                 .unwrap_or(true)
@@ -452,10 +585,15 @@ async fn list_consents(
 }
 
 async fn grant_consent(
+    AuthenticatedSession(session): AuthenticatedSession,
     State(state): State<AppState>,
-    Json(req): Json<GrantConsentRequest>,
+    Json(mut req): Json<GrantConsentRequest>,
 ) -> Result<(StatusCode, Json<khetraah_contracts::ConsentRecord>), ApiError> {
     let now = Utc::now();
+    req.actor_id = session.actor_id.clone();
+    if session.role == SessionRole::Farmer || req.subject_id.trim().is_empty() {
+        req.subject_id = session.actor_id;
+    }
     let mut guard = state.platform.write().unwrap();
     let consent = guard.privacy.grant_consent(req, now)?;
     guard.record_audit(
@@ -475,15 +613,30 @@ async fn grant_consent(
 }
 
 async fn withdraw_consent(
+    AuthenticatedSession(session): AuthenticatedSession,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    Json(req): Json<WithdrawConsentRequest>,
-) -> Result<Json<khetraah_contracts::WithdrawConsentResponse>, ApiError> {
+    Json(mut req): Json<WithdrawConsentRequest>,
+) -> Result<Json<khetraah_contracts::WithdrawConsentResponse>, Response> {
     let now = Utc::now();
-    let actor = req.actor_id.clone();
+    req.actor_id = session.actor_id.clone();
+    let actor = session.actor_id.clone();
     let reason = req.reason.clone();
     let mut guard = state.platform.write().unwrap();
-    let resp = guard.privacy.withdraw_consent(id, req, now)?;
+    if session.role == SessionRole::Farmer {
+        if let Some(existing) = guard.privacy.consents.get(&id) {
+            if existing.subject_id != session.actor_id {
+                return Err(AuthRejection::forbidden(
+                    "Farmers may only withdraw their own consent records.",
+                )
+                .into_response());
+            }
+        }
+    }
+    let resp = guard
+        .privacy
+        .withdraw_consent(id, req, now)
+        .map_err(|e| ApiError(e).into_response())?;
     guard.record_audit(
         now,
         actor,
@@ -503,10 +656,15 @@ async fn withdraw_consent(
 }
 
 async fn export_data(
+    AuthenticatedSession(session): AuthenticatedSession,
     State(state): State<AppState>,
-    Json(req): Json<DataExportRequest>,
+    Json(mut req): Json<DataExportRequest>,
 ) -> impl IntoResponse {
     let now = Utc::now();
+    req.actor_id = session.actor_id.clone();
+    if session.role == SessionRole::Farmer || req.subject_id.trim().is_empty() {
+        req.subject_id = session.actor_id;
+    }
     let mut guard = state.platform.write().unwrap();
     let bundle = guard.privacy.export_subject_data(&req, now);
     guard.record_audit(
@@ -523,10 +681,15 @@ async fn export_data(
 }
 
 async fn request_deletion(
+    AuthenticatedSession(session): AuthenticatedSession,
     State(state): State<AppState>,
-    Json(req): Json<DataDeletionRequest>,
+    Json(mut req): Json<DataDeletionRequest>,
 ) -> impl IntoResponse {
     let now = Utc::now();
+    req.actor_id = session.actor_id.clone();
+    if session.role == SessionRole::Farmer || req.subject_id.trim().is_empty() {
+        req.subject_id = session.actor_id;
+    }
     let mut guard = state.platform.write().unwrap();
     let report = guard.privacy.execute_deletion(&req);
     guard.record_audit(
@@ -550,18 +713,23 @@ async fn request_deletion(
 
 // --- Labour (Mazdoor) endpoints ---
 
-async fn list_crews(State(state): State<AppState>) -> impl IntoResponse {
+async fn list_crews(
+    AuthenticatedSession(_session): AuthenticatedSession,
+    State(state): State<AppState>,
+) -> impl IntoResponse {
     let guard = state.platform.read().unwrap();
     let crews: Vec<_> = guard.labour.crews.values().cloned().collect();
     Json(crews)
 }
 
 async fn onboard_crew(
+    OpsSession(session): OpsSession,
     State(state): State<AppState>,
-    Json(req): Json<OnboardCrewRequest>,
+    Json(mut req): Json<OnboardCrewRequest>,
 ) -> Result<(StatusCode, Json<khetraah_contracts::CrewProfile>), ApiError> {
     let now = Utc::now();
-    let actor = req.actor_id.clone();
+    req.actor_id = session.actor_id.clone();
+    let actor = session.actor_id;
     let mut guard = state.platform.write().unwrap();
     let registry_snapshot = guard.registry.clone();
     let profile = guard.labour.onboard_crew(&registry_snapshot, req, now)?;
@@ -579,10 +747,14 @@ async fn onboard_crew(
 }
 
 async fn dispatch_crew(
+    AuthenticatedSession(session): AuthenticatedSession,
     State(state): State<AppState>,
-    Json(req): Json<DispatchCrewRequest>,
+    Json(mut req): Json<DispatchCrewRequest>,
 ) -> Result<(StatusCode, Json<khetraah_contracts::DispatchConfirmation>), ApiError> {
     let now = Utc::now();
+    if session.role == SessionRole::Farmer || req.farmer_id.trim().is_empty() {
+        req.farmer_id = session.actor_id;
+    }
     let mut guard = state.platform.write().unwrap();
     let confirmation = guard
         .labour
@@ -600,16 +772,31 @@ async fn dispatch_crew(
     Ok((StatusCode::CREATED, Json(confirmation)))
 }
 
-async fn list_grievances(State(state): State<AppState>) -> impl IntoResponse {
+async fn list_grievances(
+    AuthenticatedSession(session): AuthenticatedSession,
+    State(state): State<AppState>,
+) -> impl IntoResponse {
     let guard = state.platform.read().unwrap();
-    Json(guard.labour.grievances.clone())
+    let list: Vec<_> = match session.role {
+        SessionRole::Ops => guard.labour.grievances.clone(),
+        SessionRole::Farmer => guard
+            .labour
+            .grievances
+            .iter()
+            .filter(|g| g.reporter_id == session.actor_id)
+            .cloned()
+            .collect(),
+    };
+    Json(list)
 }
 
 async fn submit_grievance(
+    AuthenticatedSession(session): AuthenticatedSession,
     State(state): State<AppState>,
-    Json(req): Json<SubmitGrievanceRequest>,
+    Json(mut req): Json<SubmitGrievanceRequest>,
 ) -> Result<(StatusCode, Json<khetraah_contracts::GrievanceRecord>), ApiError> {
     let now = Utc::now();
+    req.reporter_id = session.actor_id;
     let mut guard = state.platform.write().unwrap();
     let record = guard.labour.submit_grievance(req, now)?;
     guard.record_audit(
@@ -634,19 +821,24 @@ async fn check_ai_action(
     Ok(Json(res))
 }
 
-// --- Ops Compliance Control Plane endpoints ---
+// --- Ops Compliance Control Plane endpoints (OPS role required) ---
 
-async fn get_compliance_snapshot(State(state): State<AppState>) -> impl IntoResponse {
+async fn get_compliance_snapshot(
+    OpsSession(_session): OpsSession,
+    State(state): State<AppState>,
+) -> impl IntoResponse {
     let guard = state.platform.read().unwrap();
     Json(guard.compliance_snapshot())
 }
 
 async fn update_feature_flag(
+    OpsSession(session): OpsSession,
     State(state): State<AppState>,
-    Json(req): Json<UpdateFeatureFlagRequest>,
+    Json(mut req): Json<UpdateFeatureFlagRequest>,
 ) -> Result<Json<khetraah_contracts::FeatureFlagEntry>, ApiError> {
     let now = Utc::now();
-    let actor = req.actor_id.clone();
+    req.actor_id = session.actor_id.clone();
+    let actor = session.actor_id;
     let reason = req.reason.clone();
     let mut guard = state.platform.write().unwrap();
     let entry = guard.registry.set_feature_flag(req, now)?;
@@ -667,11 +859,13 @@ async fn update_feature_flag(
 }
 
 async fn update_retention_policy(
+    OpsSession(session): OpsSession,
     State(state): State<AppState>,
-    Json(req): Json<UpdateRetentionPolicyRequest>,
+    Json(mut req): Json<UpdateRetentionPolicyRequest>,
 ) -> Result<Json<khetraah_contracts::DpdpRetentionPolicy>, ApiError> {
     let now = Utc::now();
-    let actor = req.actor_id.clone();
+    req.actor_id = session.actor_id.clone();
+    let actor = session.actor_id;
     let reason = req.reason.clone();
     let mut guard = state.platform.write().unwrap();
     let policy = guard.privacy.update_retention_policy(req, now)?;
@@ -693,11 +887,13 @@ async fn update_retention_policy(
 }
 
 async fn record_approval(
+    OpsSession(session): OpsSession,
     State(state): State<AppState>,
-    Json(req): Json<RecordApprovalRequest>,
+    Json(mut req): Json<RecordApprovalRequest>,
 ) -> impl IntoResponse {
     let now = Utc::now();
-    let actor = req.actor_id.clone();
+    req.actor_id = session.actor_id.clone();
+    let actor = session.actor_id;
     let doc_ref = req.document_ref.clone();
     let mut guard = state.platform.write().unwrap();
     let rec = guard.registry.record_approval(req, now);
@@ -715,6 +911,7 @@ async fn record_approval(
 }
 
 async fn revoke_partner(
+    OpsSession(session): OpsSession,
     State(state): State<AppState>,
     Path(id): Path<String>,
     Json(req): Json<RevokePartnerRequest>,
@@ -724,7 +921,7 @@ async fn revoke_partner(
     let partner = guard.registry.revoke_partner(&id, req.reason.clone())?;
     guard.record_audit(
         now,
-        &req.actor_id,
+        &session.actor_id,
         "ops.partner_or_source_revoked",
         "PARTNER",
         &partner.partner_id,
@@ -736,11 +933,13 @@ async fn revoke_partner(
 }
 
 async fn create_legal_hold(
+    OpsSession(session): OpsSession,
     State(state): State<AppState>,
-    Json(req): Json<CreateLegalHoldRequest>,
+    Json(mut req): Json<CreateLegalHoldRequest>,
 ) -> Result<(StatusCode, Json<khetraah_contracts::LegalHoldRecord>), ApiError> {
     let now = Utc::now();
-    let actor = req.actor_id.clone();
+    req.actor_id = session.actor_id.clone();
+    let actor = session.actor_id;
     let basis = req.legal_basis.clone();
     let mut guard = state.platform.write().unwrap();
     let hold = guard.privacy.place_legal_hold(req, now)?;
@@ -758,12 +957,14 @@ async fn create_legal_hold(
 }
 
 async fn release_legal_hold(
+    OpsSession(session): OpsSession,
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    Json(req): Json<ReleaseLegalHoldRequest>,
+    Json(mut req): Json<ReleaseLegalHoldRequest>,
 ) -> Result<Json<khetraah_contracts::LegalHoldRecord>, ApiError> {
     let now = Utc::now();
-    let actor = req.actor_id.clone();
+    req.actor_id = session.actor_id.clone();
+    let actor = session.actor_id;
     let reason = req.reason.clone();
     let mut guard = state.platform.write().unwrap();
     let hold = guard.privacy.release_legal_hold(id, req, now)?;
@@ -780,7 +981,10 @@ async fn release_legal_hold(
     Ok(Json(hold))
 }
 
-async fn list_audit_events(State(state): State<AppState>) -> impl IntoResponse {
+async fn list_audit_events(
+    OpsSession(_session): OpsSession,
+    State(state): State<AppState>,
+) -> impl IntoResponse {
     let guard = state.platform.read().unwrap();
     let mut events = guard.audit_log.clone();
     events.reverse();

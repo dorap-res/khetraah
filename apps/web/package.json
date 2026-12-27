@@ -8,10 +8,11 @@
     "start": "next start --hostname 127.0.0.1 --port 3000",
     "lint": "eslint . --ext .ts,.tsx",
     "typecheck": "tsc --noEmit",
+    "check:tokens": "node ../../scripts/check_harvest_ledger_tokens.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "6.0.0",
+    "@fontsource-variable/noto-sans": "6.0.0",
     "@fontsource-variable/noto-sans-devanagari": "6.0.0",
     "@fontsource-variable/playfair-display": "6.0.0",
     "next": "15.5.0",
