@@ -215,11 +215,12 @@ test.describe("Compact mobile header, scrollable ARIA tab strip, and async state
       await expect(links.nth(index)).toBeFocused();
     }
     expect(await links.first().evaluate(el => parseFloat(getComputedStyle(el).outlineWidth))).toBeGreaterThanOrEqual(2);
-    await page.getByRole("button", { name: /Grant Consent & Book Crew/ }).click();
+    await links.nth(1).click();
+    await page.getByRole("button", { name: "Check Online Loan Availability" }).click();
     const alert = page.locator('[role="alert"][aria-atomic="true"]');
     await expect(alert).not.toHaveText("");
-    await links.nth(1).click();
-    await expect(links.nth(1)).toHaveAttribute("aria-current", "page");
+    await links.nth(0).click();
+    await expect(links.nth(0)).toHaveAttribute("aria-current", "page");
     await expect(alert).toHaveText("");
   });
 
@@ -236,10 +237,10 @@ test.describe("Compact mobile header, scrollable ARIA tab strip, and async state
 
     // After empty response settles, plain-language empty state with retry appears
     await expect(
-      page.getByText("No verified crews are currently available.")
+      page.getByText("No farm crews are available right now.")
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Retry loading crews" })
+      page.getByRole("button", { name: "Try again" })
     ).toBeVisible();
 
     // Finance empty states

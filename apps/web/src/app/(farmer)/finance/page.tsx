@@ -2,10 +2,9 @@
 
 import { EmptyListState, ListSkeleton } from "@/components/AsyncListState";
 import { useCallback, useEffect, useState } from "react";
-import {
-  RecordSummaryCard,
-  type RecordSummaryCardProps,
-} from "@/components/RecordSummaryCard";
+import { FinanceEstimateCard, ManualHandoffCard, LoanAvailabilityCard, type FinanceOutcome } from "@/components/FarmerResponseCards";
+import { formatInr } from "@/lib/i18n";
+import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { TrustBanner } from "@/components/TrustBanner";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import {
@@ -14,21 +13,18 @@ import {
 } from "@/components/LiveFeedback";
 import {
   apiFetch,
-  formatInr,
-  formatInrFromPaise,
-  getErrorDetail,
   requestJson,
   type ChecklistResponse,
 } from "@/lib/api";
 
 export default function FarmerFinancePage() {
+  const { locale, t } = useLocale();
   const [checklist, setChecklist] = useState<ChecklistResponse | null>(null);
   const [commodity, setCommodity] = useState("WHEAT");
   const [declaredValueInr, setDeclaredValueInr] = useState(50000);
   const [ltvPercent, setLtvPercent] = useState(65);
   const [receiptRef, setReceiptRef] = useState("WDRA-MH-2026-001");
-  const [financeRecord, setFinanceRecord] =
-    useState<RecordSummaryCardProps | null>(null);
+  const [financeOutcome, setFinanceOutcome] = useState<FinanceOutcome | null>(null);
 
   const { status, error, announceStatus, announceError } =
     useFeedbackAnnouncer();
@@ -58,71 +54,48 @@ export default function FarmerFinancePage() {
   }, [loadChecklist]);
 
   async function handleHypotheticalCalc() {
-    setFinanceRecord(null);
+    setFinanceOutcome(null);
+    const declaredPaise = Math.max(0, Number.isFinite(declaredValueInr) ? declaredValueInr : 0) * 100;
     try {
       const { ok, data } = await requestJson<{
         detail?: string;
-        disclaimer?: string;
         commodity?: string;
         declared_value_paise?: number;
         indicative_principal_paise?: number;
+        indicative_loan_paise?: number;
         indicative_interest_paise?: number;
         indicative_total_repayable_paise?: number;
         tenure_days?: number;
         is_live_offer?: boolean;
       }>("/api/v1/finance/hypothetical-estimate", {
         commodity,
-        declared_value_paise: declaredValueInr * 100,
+        declared_value_paise: declaredPaise,
         indicative_ltv_percent: ltvPercent,
         indicative_annual_rate_bps: 950,
         tenure_days: 180,
       });
       if (!ok || !data) {
-        announceError(
-          getErrorDetail(data, "Failed to calculate hypothetical estimate.")
-        );
+        announceError(t.finance.estimateFailed);
         return;
       }
-      setFinanceRecord({
-        title: "Hypothetical Credit Estimate",
-        badgeStatus: "ESTIMATE",
-        badgeLabel: "ESTIMATE — NOT A LENDER OFFER",
-        badgeTone: "warn",
-        subtitle:
-          data.disclaimer ??
-          "Educational illustration only — not an underwriting decision or lender offer.",
-        rows: [
-          { label: "Commodity", value: String(data.commodity ?? commodity) },
-          {
-            label: "Declared Value",
-            value: formatInrFromPaise(data.declared_value_paise),
-          },
-          {
-            label: "Indicative Principal",
-            value: formatInrFromPaise(data.indicative_principal_paise),
-          },
-          {
-            label: "Indicative Interest",
-            value: formatInrFromPaise(data.indicative_interest_paise),
-          },
-          {
-            label: "Indicative Total Repayable",
-            value: formatInrFromPaise(data.indicative_total_repayable_paise),
-          },
-          { label: "Tenure", value: `${data.tenure_days ?? 180} days` },
-          {
-            label: "Live Lender Offer",
-            value: data.is_live_offer ? "Yes" : "No (Educational Estimate)",
-          },
-        ],
-        rawPayload: data,
+      const principalPaise =
+        data.indicative_principal_paise ??
+        data.indicative_loan_paise ??
+        Math.round((declaredPaise * ltvPercent) / 100);
+      setFinanceOutcome({
+        kind: "estimate",
+        commodity: data.commodity ?? commodity,
+        declaredValuePaise: data.declared_value_paise ?? declaredPaise,
+        indicativePrincipalPaise: principalPaise,
+        indicativeInterestPaise: data.indicative_interest_paise,
+        indicativeTotalRepayablePaise: data.indicative_total_repayable_paise,
+        tenureDays: data.tenure_days ?? 180,
+        isLiveOffer: Boolean(data.is_live_offer),
       });
-      announceStatus(
-        `Hypothetical finance estimate calculated for ${commodity} (educational illustration only).`
-      );
+      announceStatus(t.finance.estimateSuccessBanner(data.commodity ?? commodity));
     } catch {
       reportApiFailure();
-      announceError("Unable to reach pilot API while calculating estimate.");
+      announceError(t.offline.connectionError);
     }
   }
 
@@ -131,61 +104,34 @@ export default function FarmerFinancePage() {
       const { ok, data } = await requestJson<{
         detail?: string;
         submission_status?: string;
-        disclaimer?: string;
+        status?: string;
         handoff_id?: string;
+        receipt_id?: string;
         commodity?: string;
         warehouse_receipt_ref?: string;
         outbound_referral_sent?: boolean;
-        funds_handled_by_platform?: boolean;
       }>("/api/v1/finance/manual-handoff", {
         warehouse_receipt_ref: receiptRef,
         commodity,
         notes: "Self-directed branch visit; no credentials shared.",
       });
       if (!ok || !data) {
-        announceError(
-          getErrorDetail(data, "Failed to generate manual handoff receipt.")
-        );
+        announceError(t.finance.handoffFailed);
         return;
       }
-      setFinanceRecord({
-        title: "Manual Handoff Receipt",
-        badgeStatus: String(data.submission_status ?? "NOT_SUBMITTED"),
-        badgeLabel: "DRAFT — NOT SUBMITTED",
-        badgeTone: "warn",
-        subtitle:
-          data.disclaimer ??
-          "Self-directed manual branch checklist — zero outbound lender referral sent.",
-        rows: [
-          { label: "Handoff ID", value: String(data.handoff_id ?? "—") },
-          {
-            label: "Submission Status",
-            value: String(data.submission_status ?? "NOT_SUBMITTED"),
-          },
-          { label: "Commodity", value: String(data.commodity ?? commodity) },
-          {
-            label: "Warehouse Receipt Ref",
-            value: String(data.warehouse_receipt_ref ?? "Not provided"),
-          },
-          {
-            label: "Outbound Referral Sent",
-            value: data.outbound_referral_sent ? "Yes" : "No",
-          },
-          {
-            label: "Platform Handles Funds",
-            value: data.funds_handled_by_platform ? "Yes" : "No",
-          },
-        ],
-        rawPayload: data,
+      setFinanceOutcome({
+        kind: "handoff",
+        status: data.submission_status ?? data.status ?? "NOT_SUBMITTED",
+        handoffId: data.handoff_id ?? data.receipt_id,
+        commodity: data.commodity ?? commodity,
+        warehouseReceiptRef: data.warehouse_receipt_ref ?? receiptRef,
+        outboundReferralSent: Boolean(data.outbound_referral_sent),
       });
-      announceStatus(
-        "Manual handoff receipt generated (NOT_SUBMITTED — zero outbound referral)."
-      );
+      announceStatus(t.finance.handoffSuccessBanner);
+      await loadChecklist();
     } catch {
       reportApiFailure();
-      announceError(
-        "Unable to reach pilot API while generating manual handoff receipt."
-      );
+      announceError(t.offline.connectionError);
     }
   }
 
@@ -194,33 +140,26 @@ export default function FarmerFinancePage() {
       <LiveFeedbackRegion status={status} error={error} />
       {isOffline && (
         <div className="btn-row">
-          <TrustBanner
-            tone="warning"
-            message="Offline — submissions paused. Reconnect and retry before submitting."
-          />
+          <TrustBanner tone="warning" message={t.offline.banner} />
           <button
+            type="button"
             className="btn btn-secondary"
             onClick={() => void loadChecklist()}
           >
-            Retry connection
+            {t.offline.retryButton}
           </button>
         </div>
       )}
-
       <div className="grid">
-        <section className="card" aria-labelledby="finance-fallback-heading">
-          <h2 id="finance-fallback-heading">
-            Credit Exploration — Truthful Fallback
-          </h2>
+        <div className="card">
+          <h2>{t.finance.fallbackTitle}</h2>
           <div className="banner banner-danger">
-            <strong>Live Lender Referrals Disabled:</strong> Regulated lender
-            referrals are not enabled during the Khed pilot. No financial
-            credentials are collected.
+            <strong>{t.finance.fallbackNoticeTitle}</strong> {t.finance.fallbackNoticeBody}
           </div>
-          <h3>Educational Eligibility Checklist</h3>
+          <h3>{t.finance.checklistHeading}</h3>
           {loading ? <ListSkeleton label="Loading educational checklist" compact /> : !checklist?.educational_checklist?.length && (
-            <EmptyListState message="No educational eligibility checklist items are loaded yet." onRetry={() => void loadChecklist()} />
-          )}
+          <EmptyListState message="No educational eligibility checklist items are loaded yet." onRetry={() => void loadChecklist()} />
+        )}
           <ul>
             {(checklist?.educational_checklist ?? []).map((item, idx) => (
               <li key={idx} className="muted">
@@ -228,10 +167,10 @@ export default function FarmerFinancePage() {
               </li>
             ))}
           </ul>
-          <h3>Borrower Rights Notice</h3>
+          <h3>{t.finance.rightsHeading}</h3>
           {loading ? <ListSkeleton label="Loading borrower rights notices" compact /> : !checklist?.borrower_rights_notices?.length && (
-            <EmptyListState message="No borrower rights notices are loaded yet." onRetry={() => void loadChecklist()} />
-          )}
+          <EmptyListState message="No borrower rights notices are loaded yet." onRetry={() => void loadChecklist()} />
+        )}
           <ul>
             {(checklist?.borrower_rights_notices ?? []).map((item, idx) => (
               <li key={idx} className="muted">
@@ -239,25 +178,24 @@ export default function FarmerFinancePage() {
               </li>
             ))}
           </ul>
-          {checklist?.official_manual_pathway && (
-            <p className="muted">
-              <strong>Manual Pathway:</strong>{" "}
-              {checklist.official_manual_pathway}
-            </p>
-          )}
-        </section>
+          <button className="btn btn-secondary" disabled={!checklist || isOffline}
+            onClick={() => {
+              const blocked = !checklist?.outbound_referral_enabled;
+              setFinanceOutcome({ kind: "loan_status", blocked });
+              if (blocked) announceError(t.finance.loanBlockedBanner);
+              else announceStatus(t.finance.loanCheckedBanner);
+            }}>
+            {t.finance.checkLoanStatusButton}
+          </button>
+        </div>
 
-        <section className="card" aria-labelledby="finance-calc-heading">
-          <h2 id="finance-calc-heading">
-            Hypothetical Estimate &amp; Manual Handoff
-          </h2>
+        <div className="card">
+          <h2>{t.finance.estimateCardTitle}</h2>
           <div className="banner banner-warning">
-            <strong>Hypothetical Only:</strong> Calculations below are
-            educational illustrations, not an underwriting decision, lender
-            offer, or loan approval.
+            <strong>{t.finance.estimateNoticeTitle}</strong> {t.finance.estimateNoticeBody}
           </div>
           <div className="field">
-            <label htmlFor="commodity">Stored Commodity</label>
+            <label htmlFor="commodity">{t.finance.commodityLabel}</label>
             <input
               id="commodity"
               value={commodity}
@@ -266,8 +204,8 @@ export default function FarmerFinancePage() {
           </div>
           <div className="field">
             <label htmlFor="declaredVal">
-              Declared Produce Value (INR) —{" "}
-              <span className="num-tabular">{formatInr(declaredValueInr)}</span>
+              {t.finance.declaredValueLabel} —{" "}
+              <span className="num-tabular">{formatInr(declaredValueInr, locale)}</span>
             </label>
             <input
               id="declaredVal"
@@ -278,7 +216,7 @@ export default function FarmerFinancePage() {
             />
           </div>
           <div className="field">
-            <label htmlFor="ltv">Illustrative LTV (%)</label>
+            <label htmlFor="ltv">{t.finance.ltvLabel}</label>
             <input
               id="ltv"
               className="num-tabular"
@@ -290,7 +228,7 @@ export default function FarmerFinancePage() {
             />
           </div>
           <div className="field">
-            <label htmlFor="receiptRef">Warehouse Receipt Ref (Optional)</label>
+            <label htmlFor="receiptRef">{t.finance.receiptRefLabel}</label>
             <input
               id="receiptRef"
               value={receiptRef}
@@ -299,27 +237,37 @@ export default function FarmerFinancePage() {
           </div>
           <div className="btn-row">
             <button
+              type="button"
               className="btn btn-secondary"
               disabled={isOffline}
-              onClick={() => void handleHypotheticalCalc()}
+              onClick={handleHypotheticalCalc}
             >
-              Calculate Hypothetical Estimate
+              {t.finance.calculateButton}
             </button>
             <button
+              type="button"
               className="btn"
               disabled={isOffline}
-              onClick={() => void handleManualHandoff()}
+              onClick={handleManualHandoff}
             >
-              Generate NOT_SUBMITTED Handoff Receipt
+              {t.finance.handoffButton}
             </button>
           </div>
-          {financeRecord && (
+          {financeOutcome && (
             <div role="region" aria-labelledby="finance-output-heading">
-              <h3 id="finance-output-heading">Finance Estimate Output</h3>
-              <RecordSummaryCard {...financeRecord} />
+              <h3 id="finance-output-heading">{t.finance.outputHeading}</h3>
+              {financeOutcome.kind === "estimate" && (
+                <FinanceEstimateCard data={financeOutcome} locale={locale} />
+              )}
+              {financeOutcome.kind === "handoff" && (
+                <ManualHandoffCard data={financeOutcome} locale={locale} />
+              )}
+              {financeOutcome.kind === "loan_status" && (
+                <LoanAvailabilityCard data={financeOutcome} locale={locale} />
+              )}
             </div>
           )}
-        </section>
+        </div>
       </div>
     </>
   );

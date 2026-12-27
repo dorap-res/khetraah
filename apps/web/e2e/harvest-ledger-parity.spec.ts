@@ -162,7 +162,7 @@ test.describe("Harvest Ledger token & severity parity", () => {
     }
 
     // Secondary button contrast >= 4.5:1 in default and hover states
-    const secondaryBtn = page.getByRole("button", { name: "Submit Protected Grievance" });
+    const secondaryBtn = page.getByRole("button", { name: "Submit Issue" });
     const secondaryDefault = await secondaryBtn.evaluate((el) => {
       const style = getComputedStyle(el);
       return { color: style.color, bg: style.backgroundColor };

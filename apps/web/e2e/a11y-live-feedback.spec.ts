@@ -283,9 +283,9 @@ test.describe("Role-gated route groups, session isolation, and live feedback", (
     // Navigation lists only the 3 farmer sections
     const navLinks = page.locator('nav[aria-label="Farmer Desk Sections"] a');
     await expect(navLinks).toHaveCount(3);
-    await expect(navLinks.nth(0)).toHaveText("Farm Work");
-    await expect(navLinks.nth(1)).toHaveText("Storage & Finance");
-    await expect(navLinks.nth(2)).toHaveText("Privacy & Data");
+    await expect(navLinks.nth(0)).toContainText("Farm Work");
+    await expect(navLinks.nth(1)).toContainText("Storage & Finance");
+    await expect(navLinks.nth(2)).toContainText("Privacy & Data");
 
     // Farmer navigating directly to /ops/compliance is redirected to /start with access-denied message
     await page.goto("/ops/compliance");
@@ -301,92 +301,44 @@ test.describe("Role-gated route groups, session isolation, and live feedback", (
     ).toBe(false);
   });
 
-  test("Farmer /home: binds aria-invalid and aria-describedby on unchecked consents, re-announces repeats, and books crew", async ({
+  test("Tab 1: disables booking until both consents are checked and renders plain booking receipt", async ({
     page,
   }) => {
     await mockComplianceApi(page);
     await setSessionCookie(page, "FARMER");
     await page.goto("/home");
 
-    const alertRegion = page.locator(
-      '[role="alert"][aria-live="assertive"][aria-atomic="true"]'
-    );
-    const statusRegion = page.locator(
-      '[role="status"][aria-live="polite"][aria-atomic="true"]'
-    );
+    const statusRegion = page.locator('[role="status"][aria-live="polite"][aria-atomic="true"]');
     const dpdpCheckbox = page.locator("#dpdp-ack-checkbox");
     const labourCheckbox = page.locator("#labour-ack-checkbox");
-    const bookBtn = page.getByRole("button", {
-      name: "Grant Consent & Book Crew",
-    });
+    const bookBtn = page.getByRole("button", { name: /Confirm & Book Crew/ });
 
-    await expect(statusRegion).toHaveCount(1);
-    await expect(alertRegion).toHaveCount(1);
     await expect(dpdpCheckbox).not.toBeChecked();
     await expect(labourCheckbox).not.toBeChecked();
-
-    await labourCheckbox.check();
-    await bookBtn.focus();
-    await bookBtn.click();
-
-    await expect(alertRegion).toContainText(
-      "Please review and acknowledge both the DPDP privacy notice and Mazdoor labour terms before booking."
-    );
-    await expect(bookBtn).toBeFocused();
-    const firstAnnouncementId = await alertRegion.getAttribute(
-      "data-announcement-id"
-    );
-    expect(Number(firstAnnouncementId)).toBeGreaterThan(0);
-
-    await expect(dpdpCheckbox).toHaveAttribute("aria-invalid", "true");
-    await expect(dpdpCheckbox).toHaveAttribute(
-      "aria-describedby",
-      "dpdp-ack-checkbox-error"
-    );
-    await expect(page.locator("#dpdp-ack-checkbox-error")).toBeVisible();
-
-    await bookBtn.click();
-    const secondAnnouncementId = await alertRegion.getAttribute(
-      "data-announcement-id"
-    );
-    expect(Number(secondAnnouncementId)).toBeGreaterThan(
-      Number(firstAnnouncementId)
-    );
+    await expect(bookBtn).toBeDisabled();
 
     await dpdpCheckbox.check();
-    await expect(dpdpCheckbox).not.toHaveAttribute("aria-invalid", "true");
-    await expect(page.locator("#dpdp-ack-checkbox-error")).toHaveCount(0);
+    await expect(bookBtn).toBeDisabled();
+
+    await labourCheckbox.check();
+    await expect(bookBtn).toBeEnabled();
 
     await bookBtn.click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Confirm & Book Crew" })
-      .click();
+    await page.getByRole("dialog").getByRole("button", { name: "Confirm & Book Crew" }).click();
     await expect(statusRegion).toContainText(
-      "Crew booking dispatched under verified labour & DPDP controls."
+      "Booking request sent to Khed Verified Harvest Crew A. Waiting for crew confirmation."
     );
-
-    const crewCard = page.locator(".card", { hasText: "Book Verified Mazdoor Crew" });
-    const grievanceCard = page.locator(".card", {
-      hasText: "Worker & Service Support",
-    });
-    const bookingRegion = crewCard.locator('[role="region"][aria-labelledby="booking-result-heading"]');
+    const bookingRegion = page.locator('[role="region"][aria-labelledby="booking-result-heading"]');
     await expect(bookingRegion).toBeVisible();
-    await expect(bookingRegion.locator("pre.mono")).not.toHaveAttribute("aria-live", /.+/);
-    await expect(
-      grievanceCard.locator('[role="region"][aria-labelledby="booking-result-heading"]')
-    ).toHaveCount(0);
+    await expect(bookingRegion).toContainText("₹2,000");
+    await expect(bookingRegion.locator("pre")).toHaveCount(0);
 
-    // Grievance submission announces politely and renders inside the grievance card without clearing booking receipt
-    await page.getByRole("button", { name: "Submit Protected Grievance" }).click();
+    await page.locator("#grievanceText").fill("Check my wage receipt");
+    await page.getByRole("button", { name: "Submit Issue" }).click();
     await expect(statusRegion).toContainText(
-      "Non-retaliatory grievance logged with anti-retaliation shield."
+      "Your issue report has been saved with full protection."
     );
-    const grievanceRegion = grievanceCard.locator(
-      '[role="region"][aria-labelledby="grievance-result-heading"]'
-    );
-    await expect(grievanceRegion).toBeVisible();
-    await expect(grievanceRegion.locator("pre.mono")).not.toHaveAttribute("aria-live", /.+/);
+    await expect(page.locator("#grievance-result-heading")).toBeVisible();
     await expect(bookingRegion).toBeVisible();
   });
 
@@ -438,7 +390,7 @@ test.describe("Role-gated route groups, session isolation, and live feedback", (
     expect(fonts.tabBtnFont).toBe(fonts.bodyFont);
 
     // Secondary button hover keeps soft sage surface with dark ink text >= 4.5:1 contrast
-    const grievanceBtn = page.getByRole("button", { name: "Submit Protected Grievance" });
+    const grievanceBtn = page.getByRole("button", { name: "Submit Issue" });
     await grievanceBtn.hover();
     const secondaryHover = await grievanceBtn.evaluate((el) => {
       const cs = getComputedStyle(el);
@@ -470,63 +422,59 @@ test.describe("Role-gated route groups, session isolation, and live feedback", (
 
     // Finance page
     await page.goto("/finance");
-    const statusRegion = page.locator(
-      '[role="status"][aria-live="polite"][aria-atomic="true"]'
-    );
-    await expect(
-      page.getByRole("button", { name: "Verify FIN-04 Live Referral Blocked" })
-    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Verify FIN-04 Live Referral Blocked" })).toHaveCount(0);
 
-    await page
-      .getByRole("button", { name: "Calculate Hypothetical Estimate" })
-      .click();
+    const statusRegion = page.locator('[role="status"][aria-atomic="true"]');
+    const alertRegion = page.locator('[role="alert"][aria-atomic="true"]');
+    await page.getByRole("button", { name: "Calculate Credit Estimate" }).click();
     await expect(statusRegion).toContainText(
-      "Hypothetical finance estimate calculated for WHEAT (educational illustration only)."
+      "Credit estimate ready for WHEAT. This is an estimate only."
     );
+    const financeRegion = page.locator('[role="region"][aria-labelledby="finance-output-heading"]');
+    await expect(financeRegion).toBeVisible();
+    await expect(financeRegion).toContainText("₹32,500");
+    await expect(page.locator("pre")).toHaveCount(0);
 
-    await page
-      .getByRole("button", { name: "Generate NOT_SUBMITTED Handoff Receipt" })
-      .click();
+    await page.getByRole("button", { name: "Save Branch Visit Checklist" }).click();
     await expect(statusRegion).toContainText(
-      "Manual handoff receipt generated (NOT_SUBMITTED — zero outbound referral)."
+      "Branch visit checklist saved. Nothing was sent to any lender."
     );
+    await expect(page.locator("pre")).toHaveCount(0);
 
-    // Privacy page
+    const checkLoanBtn = page.getByRole("button", { name: "Check Online Loan Availability" });
+    await checkLoanBtn.focus();
+    await checkLoanBtn.click();
+    await expect(alertRegion).toContainText(
+      "Online loan referrals are closed right now. Visit your local bank branch directly."
+    );
+    await expect(checkLoanBtn).toBeFocused();
+    await expect(page.locator("pre")).toHaveCount(0);
+
+    // Tab 3: Privacy & Data
     await page.goto("/privacy");
-    await expect(page.getByText("farmer_pilot_001")).toHaveCount(0);
+    const privacyRegion = page.locator('[role="region"][aria-labelledby="privacy-output-heading"]');
+    await expect(privacyRegion).toBeVisible();
+    await expect(privacyRegion).toContainText("No request yet");
 
-    await page.getByRole("button", { name: "Export My Data" }).click();
+    await page.getByRole("button", { name: "Download My Data Summary" }).click();
+    await expect(statusRegion).toContainText("Your data summary is ready below.");
+    await expect(page.locator("pre")).toHaveCount(0);
+
+    await page.getByRole("button", { name: /Stop Sharing/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Stop Sharing" }).click();
     await expect(statusRegion).toContainText(
-      "Personal data export generated and displayed in the rights execution output."
+      "Sharing stopped. Future data sharing with this crew is blocked."
     );
+    await expect(page.locator("pre")).toHaveCount(0);
 
-    await page
-      .getByRole("button", { name: "Withdraw Consent Immediately" })
-      .click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Withdraw Consent" })
-      .click();
+    await page.getByRole("button", { name: "Request Data Deletion" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete My Data" }).click();
     await expect(statusRegion).toContainText(
-      "Consent withdrawn — future partner sharing immediately blocked."
+      "Your deletion request is complete. Eligible items were removed."
     );
+    await expect(page.locator("pre")).toHaveCount(0);
 
-    await page
-      .getByRole("button", {
-        name: "Request Deletion (Purge Eligible Media & Drafts)",
-      })
-      .click();
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: "Confirm Deletion" })
-      .click();
-    await expect(statusRegion).toContainText(
-      "Deletion propagated across object storage, search index, and cache."
-    );
-
-    expect(
-      recordedPaths.some((p) => p.includes("/api/v1/ops/"))
-    ).toBe(false);
+    expect(recordedPaths.some(p => p.includes("/ops/"))).toBe(false);
   });
 
   test("Ops session can manage compliance controls on /ops/compliance and view /ops/audit", async ({

@@ -207,27 +207,22 @@ test.describe("WCAG 2.2 SC 1.4.10 Reflow", () => {
     });
   }
 
-  test("contains long unbreakable strings inside .mono blocks without causing page overflow at 320x640", async ({
+  test("contains long unbreakable strings inside responses without causing page overflow at 320x640", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await mockComplianceApi(page);
     await setSessionCookie(page, "FARMER");
 
-    // Tab 2: trigger finance hypothetical estimate and expand technical audit details (<pre class="mono">)
     await page.goto("/finance");
-    await page.getByRole("button", { name: "Calculate Hypothetical Estimate" }).click();
-    const financeDetails = page.locator("#finance-output-heading").locator("..").locator("details");
-    await financeDetails.locator("summary").click();
-    await expect(financeDetails.locator("pre.mono")).toBeVisible();
-    await assertNoHorizontalOverflow(page, "320x640 / finance with expanded .mono");
-
-    // Tab 3: trigger privacy export and expand technical audit details (<pre class="mono">)
+    await page.getByRole("button", { name: "Calculate Credit Estimate" }).click();
+    await expect(page.locator("#finance-output-heading")).toBeVisible();
+    await expect(page.locator("main pre")).toHaveCount(0);
+    await assertNoHorizontalOverflow(page, "320x640 / finance");
     await page.goto("/privacy");
-    await page.getByRole("button", { name: "Export My Data" }).click();
-    const privacyDetails = page.locator("#privacy-output-heading").locator("..").locator("details");
-    await privacyDetails.locator("summary").click();
-    await expect(privacyDetails.locator("pre.mono")).toBeVisible();
-    await assertNoHorizontalOverflow(page, "320x640 / privacy with expanded .mono");
+    await page.getByRole("button", { name: "Download My Data Summary" }).click();
+    await expect(page.getByTestId("privacy-outcome-card")).toBeVisible();
+    await expect(page.locator("main pre")).toHaveCount(0);
+    await assertNoHorizontalOverflow(page, "320x640 / privacy");
   });
 });

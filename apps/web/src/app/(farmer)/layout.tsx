@@ -1,3 +1,4 @@
+import { LocaleProvider } from "@/lib/i18n/LocaleProvider";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
@@ -23,7 +24,9 @@ export default async function FarmerGroupLayout({
 
   return (
     <SessionProvider initialSession={session}>
-      <FarmerShell>{children}</FarmerShell>
+      <LocaleProvider>
+        <FarmerShell>{children}</FarmerShell>
+      </LocaleProvider>
     </SessionProvider>
   );
 }

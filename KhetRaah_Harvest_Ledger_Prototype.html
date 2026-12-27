@@ -719,8 +719,8 @@ function labourScreen(){
 function soilScreen(){
  let pending=soil==='REVIEW_PENDING',approved=soil==='APPROVED';
  return title('Understand soil card','Report evidence · East field')
-  +'<div class="card"><div class="card-top"><h3>Sample soil report</h3>'+tag(pretty[soil],approved?'':'warn')+'</div><div class="quiet">Illustrative extracted field values · not a live card</div>'+row('Sample date','15 Dec 2026')+row('Plot','East field')+row('Nitrogen','Reported low')+row('Phosphorus','18 · unit unclear')+row('Crop','Wheat (declared)')+'</div>'
-  +'<div class="alert"><strong>'+(approved?'Review completed in demo':'An uncertain unit needs review')+'</strong><p>'+(approved?'The sample outcome does not provide a fertilizer quantity.':'A model must not infer the measurement unit or provide a treatment dose.')+'</p></div>'
+  +'<div class="card"><div class="card-top"><h3>Soil test report</h3>'+tag(pretty[soil],approved?'':'warn')+'</div><div class="quiet">Illustrative extracted field values · not a live card</div>'+row('Sample date','15 Dec 2026')+row('Plot','East field')+row('Nitrogen','Reported low')+row('Phosphorus','18 · unit unclear')+row('Crop','Wheat (declared)')+'</div>'
+  +'<div class="alert"><strong>'+(approved?'Review completed in demo':'Phosphorus needs an adviser check')+'</strong><p>'+(approved?'The sample outcome does not provide a fertilizer quantity.':'A model must not infer the measurement unit or provide a treatment dose.')+'</p></div>'
   +(!pending&&!approved?'<div class="field"><label for="plot-confirm">Confirm plot</label><select id="plot-confirm"><option>East field</option><option>West field — mismatch</option></select></div>'+button('Request qualified adviser review',"if(document.getElementById('plot-confirm').value==='East field')confirmSoil();else msg('Plot mismatch — obtain the right card')"):(pending?button('Check review progress',"msg('Switch to Ops → Evidence review to simulate a qualified decision')",'secondary full'):button('Return to work plan',"goto('plan')",'secondary full')));
 }
 
@@ -731,9 +731,9 @@ function seedScreen(){
   +row('Variety (label)','Not declared on label (Rabi wheat plot)')
   +row('Lot (label)','SB-4421')
   +row('Germination','92% · label only')
-  +row('Registry',seed==='MISMATCH'?'SEED-04 mismatch preview':seed==='MANUAL_VERIFIED_NOTE'?'Manual note logged (no live registry)':seed==='ESCALATED'?'Escalated to seed inspector':'Not connected')
-  +'<div class="quiet">No authoritative lookup has been performed. A matching tag would still not establish pack contents or germination.</div></div>'
-  +(seed==='MISMATCH'?'<div class="alert"><strong>SEED-04 mismatch warning (preview)</strong><p>Label variety or lot does not match the Rabi wheat plot record. Never mark as genuine; preserve pack evidence and escalate for verification.</p></div>':'')
+  +row('Registry',seed==='MISMATCH'?'Details do not match plot record':seed==='MANUAL_VERIFIED_NOTE'?'Manual note logged (no live registry)':seed==='ESCALATED'?'Escalated to seed inspector':'Not connected')
+  +'<div class="quiet">Official seed records could not be reached. A matching tag does not prove pack contents or germination.</div></div>'
+  +(seed==='MISMATCH'?'<div class="alert"><strong>Seed variety or lot does not match</strong><p>Label variety or lot does not match the Rabi wheat plot record. Never mark as genuine; preserve pack evidence and escalate for verification.</p></div>':'')
   +'<div class="stack-actions">'
   +button(seed==='MANUAL_PENDING'?'Manual review pending':isResolved?'Manual review recorded':'Request manual verification',"seedReview()",'primary full',seed==='MANUAL_PENDING'||isResolved)
   +button(seed==='MISMATCH'?'Reset to source unavailable':'Preview SEED-04 mismatch warning',"toggleSeedMismatch()",'secondary full')
@@ -752,7 +752,7 @@ function warehouseScreen(){
 function voice(){
  return title('Say what you need','Review what was heard before creating a request.')
   +'<div class="bubble">Tell us your next task, or type a custom request to create draft cards for your work plan.</div>'
-  +'<div class="card" style="text-align:center;background:var(--sage)"><div style="font-size:30px;color:var(--green)" aria-hidden="true">'+svgIcon('voice',30)+'</div><h3>Voice transcript preview</h3><p class="small">No microphone or AI service connected.</p><div class="stack-actions">'+button('Use sample transcript',"document.getElementById('draft').value='Need a rotavator Friday and four workers Saturday';draft=document.getElementById('draft').value;msg('Sample transcript loaded')",'secondary full')+'</div></div>'
+  +'<div class="card" style="text-align:center;background:var(--sage)"><div style="font-size:30px;color:var(--green)" aria-hidden="true">'+svgIcon('voice',30)+'</div><h3>Voice transcript preview</h3><p class="small">This demo uses typed requests. No microphone or AI service connected.</p><div class="stack-actions">'+button('Use sample transcript',"document.getElementById('draft').value='Need a rotavator Friday and four workers Saturday';draft=document.getElementById('draft').value;msg('Sample transcript loaded')",'secondary full')+'</div></div>'
   +'<div class="field"><label for="draft">Your request</label><textarea oninput="draft=this.value" id="draft" placeholder="Example: Need irrigation pump repair tomorrow morning">'+safe(draft)+'</textarea></div>'
   +button(offline?'Save draft only':'Review interpreted tasks','submitVoiceDraft()')
   +'<p class="tiny" style="margin-top:10px">Local draft parser creates editable draft cards only; no live booking or AI call is made.</p>';

@@ -201,6 +201,97 @@ main:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: rgba(16, 44, 31, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.lang-toggle-btn {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.lang-toggle-btn:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--text-inverse);
+}
+
+.lang-toggle-btn.active {
+  background: var(--surface);
+  color: var(--primary);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+.lang-toggle-btn:focus-visible {
+  outline: 3px solid var(--text-inverse);
+  outline-offset: 2px;
+}
+
+.consent-quote-summary {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.crew-helper-text {
+  margin: 8px 0 0 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.receipt-card {
+  margin-top: 12px;
+  border: var(--border-width-decorative) solid var(--border-decorative);
+  border-radius: var(--radius-md);
+  background: #f8faf9;
+  padding: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.receipt-row-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.receipt-status-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.receipt-total {
+  color: var(--primary) !important;
+  font-weight: 700 !important;
+}
+
 .pill {
   display: inline-flex;
   align-items: center;
