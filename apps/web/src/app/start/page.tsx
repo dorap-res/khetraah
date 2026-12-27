@@ -27,7 +27,7 @@ function StartForm() {
       if (ok && data?.authenticated && data.session) {
         const routes =
           data.session.role === "OPS"
-            ? ["/ops/compliance", "/ops/audit"]
+            ? ["/ops/compliance", "/ops/audit", "/ops/crews"]
             : ["/home", "/work", "/finance", "/privacy"];
         const next = params.get("next");
         window.location.replace(

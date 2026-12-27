@@ -9,7 +9,8 @@ function getCurrencyFormatter(locale: SupportedLocale): Intl.NumberFormat {
     formatter = new Intl.NumberFormat(locale, {
       style: "currency",
       currency: "INR",
-      maximumFractionDigits: 0,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
     });
     formatters.set(locale, formatter);
   }

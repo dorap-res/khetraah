@@ -34,5 +34,15 @@
   "closed": "Closed",
   "failed": "Could not complete this request. Check the details and try again.",
   "actor": "Verified actor",
-  "resource": "Resource"
+  "resource": "Resource",
+  "crewDesk": "Crew desk",
+  "queue": "Waiting for a crew reply",
+  "replyRef": "Call or register reference (no personal details)",
+  "acceptCrew": "Record acceptance",
+  "declineCrew": "Record decline",
+  "verifyReply": "Record only a reply you received from this crew. This will update the farmer\u2019s request.",
+  "requester": "Farmer ID",
+  "deskEmpty": "No crew replies outstanding",
+  "replySaved": "Crew response recorded",
+  "deskError": "Could not save this response. Refresh the queue and check the capacity or permission."
 }

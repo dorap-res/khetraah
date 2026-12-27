@@ -15,6 +15,15 @@ uv run --extra dev python -m uvicorn khetraah_api.main:app --host 127.0.0.1 --po
 
 In a second terminal, run `npm --prefix apps/web run dev`. Open http://127.0.0.1:3000 and enter `KHED-FARMER-01` or `KHED-OPS-DPO` for local staged testing. The API docs are at http://127.0.0.1:8080/docs. Alternatively activate a virtual environment and use `pip install -e ".[dev]"`. Both processes need the same `SESSION_SIGNING_SECRET` when overriding the local default. Do not deploy the staged identities or default secret. To override all demo invites, point `PILOT_INVITES_FILE` at a private JSON file outside the repository with the shape of `src/khetraah_api/pilot_invites.json`. `TENANT_BRAND_NAME` and `TENANT_ALLOWED_DOMAIN` set the initial tenant. Restart the API after changing these settings.
 
+### Try the crew desk without an AI key
+
+1. Sign in as `KHED-FARMER-01` and type “4 workers tomorrow” or “उद्या ४ कामगार”. Choose **Check cost and dates**. The shortcut only fills a draft, using a local rule for a worker count and today/tomorrow. You can also open **Farm work** directly.
+2. With the staged ₹500 daily wage, four workers cost ₹2,000 for one day. Enter ₹1,500 to see the gap and optionally switch to three workers. The budget stays on the device. Estimates exclude any other costs. Check the selected date, crew and two permissions before confirming the request.
+3. In another browser profile, sign in as `KHED-OPS-DPO` and open **Crew desk**. In a pilot demonstration, simulate receiving the crew’s reply and enter a test register reference. An operator records acceptance or decline; the platform does not contact a crew, verify a phone call, make a payment or guarantee attendance.
+4. Refresh **My crew requests** as the farmer to see the result. A pending request is cancellable and does not reserve anyone. Only accepted requests reduce the pilot ledger’s remaining capacity for that day. Sign in as `KHED-FARMER-02` to try a conflicting request and see an alternative day.
+
+Work dates follow Indian Standard Time and span today through the next 29 days. The pilot allows one pending or accepted request per farmer, crew and date. Consent, eligibility and remaining capacity are rechecked when accepting. No job data survives an API restart. Chat and recorded speech still require Sarvam; the crew desk, estimates and status checks do not.
+
 ### Workspace and assistant
 
 The private workspace uses the KhetRaah wordmark and Harvest Ledger palette. The public invitation screen identifies the configured tenant. The install manifest uses the tenant name until trademark clearance is recorded.

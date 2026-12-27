@@ -134,6 +134,7 @@ export interface ComplianceSnapshot {
 }
 
 export interface CrewProfile {
+  confirmed_by_date?: Record<string,number>;
   crew_id: string;
   crew_name: string;
   region: string;

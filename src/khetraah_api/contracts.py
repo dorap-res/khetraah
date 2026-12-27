@@ -7,9 +7,9 @@ integer ranges are part of the public API contract used by existing clients.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     AfterValidator,
@@ -487,7 +487,13 @@ class CrewProfile(Contract):
     created_at: UtcDateTime
 
 
+class CrewSchedule(CrewProfile):
+    confirmed_by_date: dict[date, U32]
+
+
 class DispatchCrewRequest(Contract):
+    work_date: date | None = None
+    quoted_wage_paise: I64 | None = None
     farmer_id: StrictStr = ""
     crew_id: uuid.UUID
     region: StrictStr
@@ -498,7 +504,14 @@ class DispatchCrewRequest(Contract):
     continuous_location_surveillance: StrictBool
 
 
+class CrewReply(Contract):
+    decision: Literal["ACCEPTED", "DECLINED"]
+    reference: StrictStr = Field(min_length=1, max_length=80, pattern=r"\S")
+
+
 class DispatchConfirmation(Contract):
+    work_date: date
+    crew_name: StrictStr
     dispatch_id: uuid.UUID
     crew_id: uuid.UUID
     farmer_id: StrictStr

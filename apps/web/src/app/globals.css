@@ -1230,3 +1230,124 @@ dialog::backdrop {
     max-height: 200px;
   }
 }
+
+/* A field request is a pilot ledger entry, not a model response. */
+.crew-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px auto 0;
+  max-width: 480px;
+  padding: 12px 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--primary);
+}
+.crew-shortcut:hover {
+  background: var(--sage);
+}
+.crew-shortcut > svg:last-child {
+  margin-left: auto;
+}
+.crew-shortcut strong,
+.crew-shortcut small,
+.cost-line small {
+  display: block;
+}
+.crew-shortcut strong {
+  font-size: 0.875rem;
+}
+.crew-shortcut small,
+.cost-line small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.plan-fields {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 12px;
+  align-items: end;
+}
+.plan-fields .field {
+  margin: 0;
+}
+.crew-estimate,
+.ticket {
+  padding: 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.crew-estimate > * + *,
+.ticket > * + *,
+.ticket .field {
+  margin-top: 12px;
+}
+.ticket-line,
+.desk-header,
+.cost-line,
+.ticket-line > span:first-child {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ticket-line,
+.desk-header,
+.cost-line {
+  justify-content: space-between;
+}
+.ticket-line {
+  font-size: 0.875rem;
+}
+.cost-line {
+  padding: 12px 0;
+  border-block: 1px solid var(--outline);
+}
+.cost-line strong {
+  font-size: 1.5rem;
+  font-weight: 500;
+  color: var(--primary);
+}
+.budget-difference {
+  padding: 12px;
+  background: white;
+  border-radius: 8px;
+  font-weight: 500;
+}
+.capacity-warning,
+.ticket-status {
+  color: var(--warningText);
+}
+.ticket-status[data-state="ACCEPTED"] {
+  color: var(--primary);
+}
+.crew-desk {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.ticket h3 {
+  font-size: 1rem;
+  margin-top: 8px;
+}
+.crew-desk + h2 {
+  margin-top: 32px;
+}
+.desk-header h2 {
+  margin: 0;
+  flex: 1;
+}
+@media (max-width: 480px) {
+  .plan-fields {
+    grid-template-columns: 1fr;
+  }
+  .crew-estimate,
+  .ticket {
+    padding: 12px;
+  }
+  .crew-shortcut {
+    padding: 12px;
+  }
+}

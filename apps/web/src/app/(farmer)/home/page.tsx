@@ -11,6 +11,9 @@ import {
   Warehouse,
   X,
 } from "@phosphor-icons/react";
+import { useRouter } from "next/navigation";
+import { crewHint, crewTarget } from "@/lib/crewPlan";
+import { CrewShortcut } from "@/components/CrewShortcut";
 import { useChats, type Message } from "@/components/ChatSession";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { apiFetch } from "@/lib/api";
@@ -35,6 +38,8 @@ function Chat() {
     setConsent,
   } = useChats()!;
   const { locale, settings, ui, t } = useLocale();
+  const router = useRouter();
+  const localCrew = !settings.enabled ? crewHint(draft) : null;
   const { requestJson, busy } = usePilotMutation();
   const [pending, setPending] = useState<Action>();
   const [sending, setSending] = useState(false);
@@ -141,6 +146,10 @@ function Chat() {
     }
   }
   function begin(action: Action) {
+    if (action === "send" && localCrew) {
+      router.push(crewTarget(localCrew));
+      return;
+    }
     if (
       !settings.enabled ||
       pending !== undefined ||
@@ -269,7 +278,9 @@ function Chat() {
                   ? ui.listening
                   : mic.phase !== "idle"
                     ? t.dialog.processing
-                    : ui.input
+                    : settings.enabled
+                      ? ui.input
+                      : ui.planInput
               }
               rows={2}
               maxLength={2500}
@@ -337,9 +348,9 @@ function Chat() {
               ) : (
                 <button
                   className="icon send"
-                  aria-label={ui.send}
+                  aria-label={localCrew ? ui.reviewPlan : ui.send}
                   disabled={
-                    !settings.enabled ||
+                    (!settings.enabled && !localCrew) ||
                     waiting ||
                     !draft.trim() ||
                     draft.length > 2500
@@ -355,12 +366,15 @@ function Chat() {
               {ui.tooLong}
             </p>
           )}
+          {!waiting && (
+            <CrewShortcut text={draft || messages.at(-2)?.content || ""} />
+          )}
           {!settings.enabled && (
             <div className="service-note" role="status">
               {ui.unavailable}
             </div>
           )}
-          {empty && !draft && (
+          {settings.enabled && empty && !draft && (
             <div className="starters">
               {starters.map((item) => (
                 <button
