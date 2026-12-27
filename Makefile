@@ -8,6 +8,7 @@ format:
 
 lint:
 	cargo clippy --workspace --all-targets -- -D warnings
+	node scripts/check_harvest_ledger_tokens.mjs
 	npm --prefix apps/web run lint
 	npm --prefix apps/web run typecheck
 	ruff check src tests

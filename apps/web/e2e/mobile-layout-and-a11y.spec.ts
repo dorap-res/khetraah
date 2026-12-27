@@ -1,3 +1,4 @@
+import { setSessionCookie } from "./pilot-session";
 import { expect, Page, test } from "@playwright/test";
 
 const MOCK_COMPLIANCE = {
@@ -141,7 +142,8 @@ test.describe("Compact mobile header, scrollable ARIA tab strip, and async state
     }) => {
       await page.setViewportSize(viewport);
       await mockComplianceApi(page);
-      await page.goto("/");
+      await setSessionCookie(page, "FARMER");
+    await page.goto("/home");
 
       await expect(
         page.getByRole("heading", { name: "Khed Verified Harvest Crew A" })
@@ -150,7 +152,7 @@ test.describe("Compact mobile header, scrollable ARIA tab strip, and async state
       // Header + tab strip height <= 160px and primary booking card starts at <= 160px
       const metrics = await page.evaluate(() => {
         const topbar = document.querySelector(".topbar");
-        const tabs = document.querySelector(".tabs");
+        const tabs = document.querySelector(".route-nav");
         const firstCard = document.querySelector(".card");
         const toggle = document.querySelector("#pilot-details-toggle");
         return {
@@ -165,7 +167,7 @@ test.describe("Compact mobile header, scrollable ARIA tab strip, and async state
       expect(metrics.firstCardTop).toBeLessThanOrEqual(160);
       expect(metrics.toggleHeight).toBeGreaterThanOrEqual(48);
 
-      // Pilot details disclosure starts collapsed and expands domain metadata + compliance pills
+      // Pilot details disclosure starts collapsed and expands session controls
       const detailsToggle = page.locator("#pilot-details-toggle");
       const detailsPanel = page.locator("#pilot-details-panel");
       await expect(detailsToggle).toHaveAttribute("aria-expanded", "false");
@@ -174,18 +176,17 @@ test.describe("Compact mobile header, scrollable ARIA tab strip, and async state
       await detailsToggle.click();
       await expect(detailsToggle).toHaveAttribute("aria-expanded", "true");
       await expect(detailsPanel).toBeVisible();
-      await expect(detailsPanel).toContainText("pilot.khed-fpo.internal");
-      await expect(detailsPanel).toContainText("INVITE-ONLY FPO PILOT");
-      await expect(detailsPanel).toContainText("FINANCE GATE: NO_OUTBOUND_REFERRAL");
-
+      await expect(detailsPanel.getByTestId("farmer-session-badge")).toBeVisible();
+      await expect(detailsPanel.getByRole("button", { name: "Sign out" })).toBeVisible();
+      await expect(detailsPanel).not.toContainText("pilot.khed-fpo.internal");
       await detailsToggle.click();
       await expect(detailsToggle).toHaveAttribute("aria-expanded", "false");
       await expect(detailsPanel).toBeHidden();
 
-      // Check zero horizontal overflow across all four tabs
-      const tabs = page.getByRole("tab");
+      // Check zero horizontal overflow across all farmer routes
+      const tabs = page.locator(".route-nav a");
       const tabCount = await tabs.count();
-      expect(tabCount).toBe(4);
+      expect(tabCount).toBe(3);
 
       for (let i = 0; i < tabCount; i++) {
         await tabs.nth(i).click();
@@ -202,70 +203,24 @@ test.describe("Compact mobile header, scrollable ARIA tab strip, and async state
     });
   }
 
-  test("WAI-ARIA tablist keyboard navigation, visible focus rings, and tab-scoped banner clearing", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
+  test("Keyboard navigation and feedback reset between routes", async ({ page }) => {
     await mockComplianceApi(page);
-    await page.goto("/");
-
-    const tabs = page.getByRole("tab");
-    const firstTab = tabs.nth(0);
-    await firstTab.focus();
-    await expect(firstTab).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("tabpanel")).toHaveAttribute(
-      "aria-labelledby",
-      "compliance-tab-labour"
-    );
-
-    // ArrowRight -> Finance
-    await page.keyboard.press("ArrowRight");
-    await expect(tabs.nth(1)).toBeFocused();
-    await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("tabpanel")).toHaveAttribute(
-      "aria-labelledby",
-      "compliance-tab-finance"
-    );
-
-    // End -> Ops
-    await page.keyboard.press("End");
-    await expect(tabs.nth(3)).toBeFocused();
-    await expect(tabs.nth(3)).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("tabpanel")).toHaveAttribute(
-      "aria-labelledby",
-      "compliance-tab-ops"
-    );
-
-    // ArrowLeft -> Privacy
-    await page.keyboard.press("ArrowLeft");
-    await expect(tabs.nth(2)).toBeFocused();
-    await expect(tabs.nth(2)).toHaveAttribute("aria-selected", "true");
-
-    // Home -> Farm Work
-    await page.keyboard.press("Home");
-    await expect(tabs.nth(0)).toBeFocused();
-    await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
-
-    // Visible focus ring on keyboard-focused tab
-    const outlineStyle = await firstTab.evaluate((el) => {
-      const style = window.getComputedStyle(el);
-      return {
-        outlineStyle: style.outlineStyle,
-        outlineWidth: parseFloat(style.outlineWidth),
-      };
-    });
-    expect(outlineStyle.outlineStyle).not.toBe("none");
-    expect(outlineStyle.outlineWidth).toBeGreaterThanOrEqual(2);
-
-    // Trigger an error alert on Farm Work, then switch tabs and verify it clears
-    const alertRegion = page.locator('[role="alert"][aria-live="assertive"][aria-atomic="true"]');
-    await page.getByRole("button", { name: "Grant Consent & Book Crew" }).click();
-    await expect(alertRegion).toContainText(
-      "Please review and acknowledge both the DPDP privacy notice"
-    );
-
-    await tabs.nth(1).click();
-    await expect(alertRegion).toHaveText("");
+    await setSessionCookie(page, "FARMER");
+    await page.goto("/home");
+    const links = page.locator(".route-nav a");
+    await expect(links.first()).toHaveAttribute("aria-current", "page");
+    await links.first().focus();
+    for (const [key, index] of [["ArrowRight", 1], ["End", 2], ["ArrowLeft", 1], ["Home", 0]] as const) {
+      await page.keyboard.press(key);
+      await expect(links.nth(index)).toBeFocused();
+    }
+    expect(await links.first().evaluate(el => parseFloat(getComputedStyle(el).outlineWidth))).toBeGreaterThanOrEqual(2);
+    await page.getByRole("button", { name: /Grant Consent & Book Crew/ }).click();
+    const alert = page.locator('[role="alert"][aria-atomic="true"]');
+    await expect(alert).not.toHaveText("");
+    await links.nth(1).click();
+    await expect(links.nth(1)).toHaveAttribute("aria-current", "page");
+    await expect(alert).toHaveText("");
   });
 
   test("renders loading skeletons during pending fetches and plain-language empty states when lists are empty", async ({
@@ -273,7 +228,8 @@ test.describe("Compact mobile header, scrollable ARIA tab strip, and async state
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await mockComplianceApi(page, { empty: true, delayMs: 600 });
-    await page.goto("/");
+    await setSessionCookie(page, "FARMER");
+    await page.goto("/home");
 
     // Loading skeleton shown for crews before response arrives
     await expect(page.locator('[aria-busy="true"]').first()).toBeVisible();
@@ -287,7 +243,7 @@ test.describe("Compact mobile header, scrollable ARIA tab strip, and async state
     ).toBeVisible();
 
     // Finance empty states
-    await page.getByRole("tab", { name: /Finance/ }).click();
+    await page.goto("/finance");
     await expect(
       page.getByText("No educational eligibility checklist items are loaded yet.")
     ).toBeVisible();
@@ -296,7 +252,8 @@ test.describe("Compact mobile header, scrollable ARIA tab strip, and async state
     ).toBeVisible();
 
     // Ops empty states
-    await page.getByRole("tab", { name: /Ops/ }).click();
+    await setSessionCookie(page, "OPS");
+    await page.goto("/ops/compliance");
     await expect(
       page.getByText("No region or channel feature flags are loaded.")
     ).toBeVisible();

@@ -18,7 +18,7 @@ button,
 input,
 select,
 textarea {
-  font-family: var(--font-sans);
+  font-family: inherit;
 }
 
 .skip-link {
@@ -274,6 +274,7 @@ main:focus-visible {
   border: var(--border-width-interactive) solid var(--border-interactive);
   background: var(--surface);
   color: var(--text);
+  font-family: inherit;
   font-weight: 600;
   font-size: 0.95rem;
   white-space: normal;
@@ -306,7 +307,6 @@ main:focus-visible {
   border-radius: var(--radius-lg);
   padding: 18px;
   overflow-wrap: anywhere;
-  min-width: 0;
 }
 
 .card h2 {
@@ -383,7 +383,7 @@ main:focus-visible {
   border-radius: var(--radius-sm);
   border: var(--border-width-interactive) solid var(--border-interactive);
   font-size: 0.95rem;
-  font-family: var(--font-sans);
+  font-family: inherit;
   background: var(--surface);
   color: var(--text);
 }
@@ -403,7 +403,12 @@ main:focus-visible {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  margin-bottom: 4px;
+  min-height: var(--touch-target-min);
+  margin-bottom: 6px;
+  padding: 6px 10px 6px 4px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-warm);
+  border: var(--border-width-decorative) solid var(--border-decorative);
   font-size: 0.9rem;
   cursor: pointer;
 }
@@ -417,9 +422,9 @@ main:focus-visible {
 .checkbox-row input {
   appearance: none;
   -webkit-appearance: none;
-  flex: 0 0 48px;
-  width: 48px;
-  height: 48px;
+  flex: 0 0 var(--touch-target-min);
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
   margin: 0;
   padding: 0;
   position: relative;
@@ -480,7 +485,7 @@ main:focus-visible {
   padding: 14px var(--space-4);
   border-radius: var(--radius-md);
   border: var(--border-width-decorative) solid var(--border-decorative);
-  background: #f8faf7;
+  background: var(--bg);
   min-width: 0;
   max-width: 100%;
 }
@@ -523,6 +528,7 @@ main:focus-visible {
   border: none;
   background: var(--primary);
   color: var(--text-inverse);
+  font-family: inherit;
   font-weight: 700;
   font-size: 0.95rem;
   white-space: normal;
@@ -547,15 +553,16 @@ main:focus-visible {
 }
 
 .btn-secondary {
-  background: var(--surface-muted);
-  color: var(--text);
+  background: var(--surface);
+  color: var(--primary);
   border: var(--border-width-interactive) solid var(--border-interactive);
   padding: calc(10px - var(--border-width-delta))
     calc(var(--space-4) - var(--border-width-delta));
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: var(--bg);
+  background: var(--surface-muted-hover);
+  color: var(--text);
 }
 
 .btn-danger {
@@ -564,8 +571,8 @@ main:focus-visible {
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: var(--danger-solid);
-  filter: brightness(0.9);
+  background: var(--danger-hover);
+  color: var(--text-inverse);
 }
 
 .btn-row {
@@ -647,7 +654,7 @@ main:focus-visible {
   margin-top: 14px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: #fafbf9;
+  background: var(--surface-warm);
   padding: 14px 16px;
   min-width: 0;
   max-width: 100%;
@@ -807,6 +814,104 @@ main:focus-visible {
   font-size: 0.88rem;
 }
 
+.session-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.session-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.12);
+  color: #e6f4ec;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.btn-signout {
+  min-height: 48px;
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: transparent;
+  color: var(--text-inverse);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.btn-signout:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.btn-signout:focus-visible {
+  outline: 3px solid var(--text-inverse);
+  outline-offset: 2px;
+}
+
+.route-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.route-nav-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  max-width: 100%;
+  padding: calc(10px - var(--border-width-delta))
+    calc(var(--space-4) - var(--border-width-delta));
+  border-radius: var(--radius-md);
+  border: var(--border-width-interactive) solid var(--border-interactive);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transition: background-color 0.15s ease;
+}
+
+.route-nav-link:hover {
+  background: var(--surface-muted);
+}
+
+.route-nav-link.active {
+  background: var(--primary);
+  color: var(--text-inverse);
+  border-color: var(--primary);
+}
+
+.start-container {
+  max-width: 520px;
+  margin: 40px auto;
+}
+
+.start-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.audit-table-list {
+  display: grid;
+  gap: var(--space-2);
+}
+
 .skeleton-list {
   display: flex;
   flex-direction: column;
@@ -924,6 +1029,10 @@ main:focus-visible {
     font-size: 0.78rem;
   }
 
+  .route-nav {
+    margin-bottom: 8px;
+  }
+
   .tabs-scroll-wrap {
     margin: 0 0 8px 0;
   }
@@ -939,6 +1048,7 @@ main:focus-visible {
     background: linear-gradient(to left, var(--bg), rgba(246, 244, 234, 0));
   }
 
+  .route-nav,
   .tabs {
     flex-direction: row;
     flex-wrap: nowrap;
@@ -947,13 +1057,15 @@ main:focus-visible {
     scrollbar-width: none;
     gap: 8px;
     padding: 4px 20px 4px 4px;
-    margin: -4px 0 -4px -4px;
+    margin: -4px 0 4px -4px;
   }
 
+  .route-nav::-webkit-scrollbar,
   .tabs::-webkit-scrollbar {
     display: none;
   }
 
+  .route-nav-link,
   .tab-btn {
     flex: 0 0 auto;
     width: auto;
