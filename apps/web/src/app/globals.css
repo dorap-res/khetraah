@@ -318,7 +318,12 @@ main:focus-visible {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  margin-bottom: 4px;
+  min-height: var(--touch-target-min);
+  margin-bottom: 6px;
+  padding: 6px 10px 6px 4px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-warm);
+  border: var(--border-width-decorative) solid var(--border-decorative);
   font-size: 0.9rem;
   cursor: pointer;
 }
@@ -332,9 +337,9 @@ main:focus-visible {
 .checkbox-row input {
   appearance: none;
   -webkit-appearance: none;
-  flex: 0 0 48px;
-  width: 48px;
-  height: 48px;
+  flex: 0 0 var(--touch-target-min);
+  width: var(--touch-target-min);
+  height: var(--touch-target-min);
   margin: 0;
   padding: 0;
   position: relative;
@@ -395,7 +400,7 @@ main:focus-visible {
   padding: 14px var(--space-4);
   border-radius: var(--radius-md);
   border: var(--border-width-decorative) solid var(--border-decorative);
-  background: #f8faf7;
+  background: var(--bg);
   min-width: 0;
   max-width: 100%;
 }
@@ -462,15 +467,16 @@ main:focus-visible {
 }
 
 .btn-secondary {
-  background: var(--surface-muted);
-  color: var(--text);
+  background: var(--surface);
+  color: var(--primary);
   border: var(--border-width-interactive) solid var(--border-interactive);
   padding: calc(10px - var(--border-width-delta))
     calc(var(--space-4) - var(--border-width-delta));
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: var(--bg);
+  background: var(--surface-muted);
+  color: var(--primary);
 }
 
 .btn-danger {
@@ -479,8 +485,8 @@ main:focus-visible {
 }
 
 .btn-danger:hover:not(:disabled) {
-  background: var(--danger-solid);
-  filter: brightness(0.9);
+  background: var(--danger-hover);
+  color: var(--text-inverse);
 }
 
 .btn-row {
@@ -562,7 +568,7 @@ main:focus-visible {
   margin-top: 14px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: #fafbf9;
+  background: var(--surface-warm);
   padding: 14px 16px;
   min-width: 0;
   max-width: 100%;
