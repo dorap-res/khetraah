@@ -25,6 +25,7 @@ export function LanguageToggle({
         return (
           <button
             key={option.code}
+            data-locale={option.code}
             type="button"
             className={`lang-toggle-btn ${active ? "active" : ""}`}
             aria-pressed={active}

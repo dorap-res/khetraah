@@ -210,6 +210,7 @@ h4{font-size:14px;line-height:1.25}
 }
 .tag.info{background:var(--info);color:var(--blue)}.toast.ok{background:var(--green);border-color:var(--green);color:var(--paper)}.toast.warn{background:var(--warning);border-color:var(--amber);color:var(--amber)}.toast.error{background:var(--error);border-color:var(--red);color:var(--red)}.toast.info{background:var(--info);border-color:var(--blue);color:var(--blue)}.icon-svg{display:block;flex:none}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+#status-banner:not(:empty),.draft-note{padding:10px;background:var(--info);color:var(--blue);border-radius:8px;overflow-wrap:anywhere;margin-bottom:8px}.alert-error{background:var(--error);color:var(--red)}.recovery-actions{display:grid;gap:8px;margin-top:8px}
 </style>
 </head>
 <body class="role-farmer">
@@ -226,17 +227,26 @@ h4{font-size:14px;line-height:1.25}
 <section id="demoDrawer" class="demo-drawer" aria-label="Demo controls"></section>
 <div class="workspace">
  <aside class="side"><h3 id="sideTitle">Farmer experience</h3><nav id="navigation" aria-label="Prototype screens"></nav><div class="side-note"><strong>Operates locally in this browser.</strong><br>All farm, provider, price, card and receipt data are fictional. Switch roles to simulate acceptance and review. No messages, bookings, payments or loan referrals are sent.</div></aside>
- <main class="main"><div class="head"><div><h1 id="heading">Your farm's next actions</h1><p id="subheading">One plot, one plan, separate accountable work orders.</p></div><span class="sample">Prototype</span></div><div id="content"></div></main>
+ <main class="main" id="main-content" tabindex="-1"><div id="status-banner" role="status" aria-live="polite" aria-atomic="true"></div><div class="head"><div><h1 id="heading">Your farm's next actions</h1><p id="subheading">One plot, one plan, separate accountable work orders.</p></div><span class="sample">Prototype</span></div><div id="content"></div></main>
  <aside class="right" id="right"></aside>
 </div>
 <footer class="foot">KhetRaah · Harvest Ledger design system · Local interactive prototype only. Proposed branding pending clearance.</footer>
-<div role="status" class="toast" id="toast"></div>
+<div aria-hidden="true" class="toast" id="toast"></div>
 <script>
 let role='farmer',screen='home',farmerParentTab='home',demoOpen=false,offline=false,lang='English',scenario='drafts',machinery='DRAFT',labour='DRAFT',soil='NEEDS_CORRECTION',seed='SOURCE_UNAVAILABLE',warehouse='INQUIRY',receipt=false,referral='NOT_SUBMITTED',consent=false,quoteChoice='B',draft='',parsedDrafts=[],customTasks=[],support=[],selectedJob='machine';
 let sampleActual=0,events=['Farmer created 3 draft tasks (0 orders created; forecast ₹4,640)'];
 const $=id=>document.getElementById(id);
 const safe=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'₹'+n.toLocaleString('en-IN');
+let helpDraft='',soilPlot='East field',soilMismatchError=false;
+const localeMeta={English:{code:'en',name:'English',greet:'Namaste, Farmer A',homeSub:'Your next farm actions, in one place.',helpTitle:'Help & profile',helpSub:'Get support and manage preferences.',prefLang:'Preferred language',langLabel:'Display language',langNote:'Full native-language translation and audio in production specification.',deskTitle:'Talk to Saathi Desk',whatHappened:'What happened?',helpPlaceholder:'Describe the issue',draftSaved:'Draft preserved',createTicket:'Create sample help ticket',ticketCount:'sample ticket(s) open.',voiceCta:'Speak or type a request',nextAction:'Next action',viewFullPlan:'View full plan',services:'Farm services',statusChanged:'Language switched to English'},Hindi:{code:'hi',name:'हिंदी (Hindi)',greet:'नमस्ते, किसान अ',homeSub:'आपके खेत के अगले काम, एक ही जगह पर।',helpTitle:'मदद और प्रोफ़ाइल',helpSub:'सहायता पाएं और भाषा व सेटिंग्स बदलें।',prefLang:'पसंदीदा भाषा',langLabel:'भाषा चुनें',langNote:'पूर्ण स्थानीय भाषा अनुवाद और आवाज़ सहायता मुख्य ऐप में उपलब्ध है।',deskTitle:'साथी डेस्क से बात करें',whatHappened:'क्या हुआ?',helpPlaceholder:'अपनी समस्या यहाँ लिखें',draftSaved:'ड्राफ्ट सुरक्षित है (Draft preserved)',createTicket:'मदद टिकट बनाएं',ticketCount:'मदद टिकट खुले हैं।',voiceCta:'बोलें या लिखकर अनुरोध करें',nextAction:'अगला काम',viewFullPlan:'पूरी योजना देखें',services:'खेती की सेवाएं',statusChanged:'भाषा हिंदी में बदली गई'},Marathi:{code:'mr',name:'मराठी (Marathi)',greet:'नमस्कार, शेतकरी अ',homeSub:'तुमच्या शेतातील पुढील कामे, एकाच ठिकाणी.',helpTitle:'मदत आणि प्रोफाइल',helpSub:'मदत मिळवा आणि भाषा सेटिंग्ज व्यवस्थापित करा.',prefLang:'आवडती भाषा',langLabel:'भाषा निवडा',langNote:'पूर्ण स्थानिक भाषा भाषांतर आणि आवाज सहाय्य मुख्य ॲपमध्ये उपलब्ध आहे.',deskTitle:'साथी डेस्कशी बोला',whatHappened:'काय झाले?',helpPlaceholder:'येथे समस्या लिहा...',draftSaved:'मसुदा जतन केला (Draft preserved)',createTicket:'मदत तिकीट तयार करा',ticketCount:'मदत तिकिटे उघडी आहेत.',voiceCta:'बोला किंवा लिहून विनंती करा',nextAction:'पुढील काम',viewFullPlan:'संपूर्ण योजना पहा',services:'शेती सेवा',statusChanged:'भाषा मराठीत बदलली आहे'}};
+const L=()=>localeMeta[lang]||localeMeta.English;
+function setLocale(nextLang){const map={en:'English','en-IN':'English',English:'English',hi:'Hindi','hi-IN':'Hindi',Hindi:'Hindi',mr:'Marathi','mr-IN':'Marathi',Marathi:'Marathi'};const normalized=map[nextLang]||'English';lang=normalized;document.documentElement.lang=localeMeta[normalized].code;render();msg(localeMeta[normalized].statusChanged)}
+function selectSoilPlot(val){soilPlot=val;soilMismatchError=val!=='East field';render();if(soilMismatchError){msg('Plot mismatch — West field soil card cannot be submitted for East field. Re-select East field or request FPO coordinator help.')}else{msg('East field selected. Ready for qualified adviser review.')}}
+function escalateSoilMismatch(){if(!helpDraft.trim()){helpDraft='Soil card plot mismatch: West field card shown for East field plot. Need FPO coordinator help.'}goto('help');msg('Opened Help & profile with soil plot mismatch draft for FPO coordinator.')}
+function submitSoilReview(){if(soilPlot!=='East field'){soilMismatchError=true;render();msg('Plot mismatch — West field soil card cannot be submitted for East field. Re-select East field or request FPO coordinator help.');return}confirmSoil()}
+function captureFocus(){const ae=document.activeElement;if(!ae||ae===document.body||ae===document.documentElement)return null;const info={id:ae.id||null,focusId:ae.getAttribute('data-focus-id')||null,roleKey:ae.dataset&&ae.dataset.role?ae.dataset.role:null,selStart:null,selEnd:null,selDir:null};if(typeof ae.selectionStart==='number'){try{info.selStart=ae.selectionStart;info.selEnd=ae.selectionEnd;info.selDir=ae.selectionDirection||'none'}catch(_){}}return info}
+function restoreFocus(info){if(!info)return;let target=null;if(info.id)target=$(info.id);if(!target&&info.focusId)target=document.querySelector('[data-focus-id="'+info.focusId+'"]');if(!target&&info.roleKey)target=document.querySelector('[data-role="'+info.roleKey+'"]');if(!target||target.disabled)target=$('main-content');if(target&&typeof target.focus==='function'){target.focus({preventScroll:true});if(info.selStart!==null&&typeof target.setSelectionRange==='function'){try{target.setSelectionRange(info.selStart,info.selEnd,info.selDir||'none')}catch(_){}}}}
 const ICONS={home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-6h5v6"/>',plan:'<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',voice:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M9 21h6"/>',machine:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M2 12h3M19 12h3M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/>',labour:'<circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 19a5 5 0 0 1 5-4"/>',soil:'<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',seed:'<path d="M12 21V11"/><path d="M12 11c0-4.5 3.5-7 8-7 0 4.5-2.5 7-8 7Z"/><path d="M12 14c0-3.5-2.8-5.5-7-5.5 0 3.5 2 5.5 7 5.5Z"/>',warehouse:'<path d="M3 9.5 12 4l9 5.5V20H3V9.5Z"/><path d="M7 20v-7h10v7M7 16h10"/>',help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.8"/><circle cx="12" cy="17" r=".6" fill="currentColor"/>',inbox:'<path d="M4 5h16l1 9v5H3v-5l1-9Z"/><path d="M3 14h5l2 2h4l2-2h5"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>',records:'<path d="M6 3h9l5 5v13H6V3Z"/><path d="M14 3v6h6M9 13h6M9 17h6"/>',queue:'<path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5"/><circle cx="12" cy="17" r=".6" fill="currentColor"/>',review:'<circle cx="11" cy="11" r="6"/><path d="m20 20-4.2-4.2"/>',verification:'<path d="M12 3 4 6v6c0 5 3.5 8.5 8 9 4.5-.5 8-4 8-9V6l-8-3Z"/><path d="m8.5 12 2.3 2.3 4.7-4.7"/>',audit:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'};
 const svgIcon=(name,size=18)=>'<svg class="icon-svg" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'+(ICONS[name]||ICONS.plan)+'</svg>';
 const navFarmer=[['home','home','My farm'],['plan','plan','Work plan'],['voice','voice','Speak / type'],['machine','machine','Machine rental'],['labour','labour','Farm labour'],['soil','soil','Soil card'],['seed','seed','Seed check'],['warehouse','warehouse','Storage & finance'],['help','help','Help / profile']];
@@ -269,7 +279,7 @@ const tag=(s,kind='')=>'<span class="tag '+kind+'">'+safe(s)+'</span>';
 const button=(label,fn,cls='primary full',disabled=false)=>'<button type="button" class="'+cls+'" '+(disabled?'disabled':'')+' onclick="'+fn+'">'+safe(label)+'</button>';
 const row=(l,v)=>'<div class="row"><span>'+safe(l)+'</span><strong>'+safe(v)+'</strong></div>';
 
-function msg(s,severity='ok'){const el=$('toast');const sev=(severity==='ok'||severity==='warn'||severity==='error'||severity==='info')?severity:'info';el.textContent=s;el.setAttribute('role',sev==='error'||sev==='warn'?'alert':'status');el.className='toast on '+sev;clearTimeout(window._t);window._t=setTimeout(()=>{el.className='toast'},3200)}
+function msg(s,severity='ok'){$('status-banner').textContent=s;const el=$('toast');const sev=(severity==='ok'||severity==='warn'||severity==='error'||severity==='info')?severity:'info';el.textContent=s;el.className='toast on '+sev;clearTimeout(window._t);window._t=setTimeout(()=>{el.className='toast'},3200)}
 
 function toggleDemo(force){
  demoOpen=typeof force==='boolean'?force:!demoOpen;
@@ -318,6 +328,7 @@ function setRole(r){
 function event(s){events.unshift(s)}
 
 function reset(){
+ helpDraft='';soilPlot='East field';soilMismatchError=false;
  scenario='drafts';machinery='DRAFT';labour='DRAFT';soil='NEEDS_CORRECTION';seed='SOURCE_UNAVAILABLE';warehouse='INQUIRY';
  receipt=false;referral='NOT_SUBMITTED';consent=false;quoteChoice='B';draft='';parsedDrafts=[];customTasks=[];sampleActual=0;support=[];
  farmerParentTab='home';
@@ -402,7 +413,7 @@ function completeMachine(){
  sampleActual=scenario==='replacement_accepted'?2700:2400;
  event('Sample machine work and settlement acknowledged by both parties ('+money(sampleActual)+')');
  render();
- msg('Sample two-party completion recorded · '+money(sampleActual));
+ msg('Sample machine work completed · '+money(sampleActual));
 }
 
 function confirmSoil(){
@@ -446,6 +457,7 @@ function toggleSeedMismatch(){
  seed=seed==='MISMATCH'?'SOURCE_UNAVAILABLE':'MISMATCH';
  event(seed==='MISMATCH'?'Previewed SEED-04 variety/lot mismatch warning':'Returned seed check to SOURCE_UNAVAILABLE');
  render();
+ msg('SEED-04 preview updated');
 }
 
 function intakeRequest(){
@@ -453,6 +465,7 @@ function intakeRequest(){
  warehouse='INTAKE_REQUESTED';
  event('Farmer requested warehouse intake capacity check');
  render();
+ msg('Warehouse intake requested');
 }
 
 function acceptIntake(){
@@ -460,6 +473,7 @@ function acceptIntake(){
  warehouse='INTAKE_ACCEPTED';
  event('Sample warehouse accepted intake window; receipt not issued');
  render();
+ msg('Warehouse intake accepted');
 }
 
 function verifyReceipt(){
@@ -468,6 +482,7 @@ function verifyReceipt(){
  warehouse='RECEIPT_VERIFIED';
  event('Synthetic authorized receipt source simulated in prototype; not live');
  render();
+ msg('Sample warehouse receipt verified');
 }
 
 function requestReferral(){
@@ -482,7 +497,7 @@ function requestReferral(){
 function createHelpTicket(){
  let el=$('helptext');
  if(!el||!el.value.trim()){msg('Describe your issue first','error');return}
- let text=el.value.trim();
+ let text=el.value.trim();helpDraft='';
  support.push({text,status:'Open'});
  event('Sample help ticket #'+(support.length)+' opened: '+text);
  msg('Help ticket recorded locally');
@@ -640,12 +655,12 @@ const services=[
 ];
 
 function home(){
- let greet=lang==='Marathi'?'नमस्कार':lang==='Hindi'?'नमस्ते':'Namaste';
+
  let isA=scenario==='drafts'||scenario==='initial';
- return title(greet+', Farmer A','Your next farm actions, in one place.')
+ return title(L().greet,L().homeSub)
   +(scenario==='breakdown'?'<div class="alert"><strong>Machine provider cancelled</strong><p>Sat, 2 Jan 2027 cleanup may be affected. Review an alternative before changing any booking.</p>'+button('Review replacement',"goto('machine')",'primary full')+'</div>':scenario==='replacement_requested'?'<div class="alert"><strong>Waiting for Provider B</strong><p>Your labour booking is still confirmed but at risk.</p></div>':'')
   +costHero()
-  +'<button type="button" class="voicebar" onclick="goto(\'voice\')"><span class="mic" aria-hidden="true">'+svgIcon('voice')+'</span> Speak or type a request</button>'
+  +'<button type="button" class="voicebar" onclick="goto(\'voice\')"><span class="mic" aria-hidden="true">'+svgIcon('voice')+'</span> '+safe(L().voiceCta)+'</button>'
   +'<div class="section"><h3>Next action</h3><button type="button" class="link" onclick="goto(\'plan\')">View full plan</button></div>'
   +'<div class="card"><div class="card-top"><h3>'+(scenario==='breakdown'?'Review alternative machine':'Prepare field')+'</h3>'+tag(pretty[machinery],machinery==='CONFIRMED'||machinery==='COMPLETED'?'':'warn')+'</div><p class="small">'+(scenario==='breakdown'?'Alternative B: +₹300 estimated · Fri, 1 Jan 2027, 1:00-3:00 pm IST.':'Rotavator with operator · '+(isA?'Fri, 1 Jan 2027, 9:00-11:00 am IST':'Fri, 1 Jan 2027, 1:00-3:00 pm IST'))+'</p><div class="card-foot">'+button('Open work detail ›',"goto('machine')",'link')+'</div></div>'
   +'<div class="section"><h3>Farm services</h3></div>'
@@ -674,7 +689,7 @@ function machine(){
    +row('Change vs previous','+₹300')
    +row('New plan forecast','₹4,940')
    +'<div class="quiet">Price estimate and slot are illustrative. Confirming requests the provider, not final acceptance or payment.</div></div>'
-   +'<label class="check"><input type="checkbox" onchange="consent=this.checked;document.getElementById(\'confirm-replacement\').disabled=!consent" '+(consent?'checked':'')+'> I reviewed this revised sample job, price and affected cleanup task.</label>'
+   +'<label class="check"><input id="replacement-consent" type="checkbox" onchange="consent=this.checked;document.getElementById(\'confirm-replacement\').disabled=!consent" '+(consent?'checked':'')+'> I reviewed this revised sample job, price and affected cleanup task.</label>'
    +'<button type="button" id="confirm-replacement" class="primary full" onclick="confirmReplacement()" '+(!consent?'disabled':'')+'>Request Provider B</button>'
    +button('Back to alternatives',"goto('machine')",'secondary full');
  }
@@ -716,13 +731,7 @@ function labourScreen(){
   +'<div class="stack-actions">'+button('Need to change or report an issue',"goto('help')",'secondary full')+'</div>';
 }
 
-function soilScreen(){
- let pending=soil==='REVIEW_PENDING',approved=soil==='APPROVED';
- return title('Understand soil card','Report evidence · East field')
-  +'<div class="card"><div class="card-top"><h3>Soil test report</h3>'+tag(pretty[soil],approved?'':'warn')+'</div><div class="quiet">Illustrative extracted field values · not a live card</div>'+row('Sample date','15 Dec 2026')+row('Plot','East field')+row('Nitrogen','Reported low')+row('Phosphorus','18 · unit unclear')+row('Crop','Wheat (declared)')+'</div>'
-  +'<div class="alert"><strong>'+(approved?'Review completed in demo':'Phosphorus needs an adviser check')+'</strong><p>'+(approved?'The sample outcome does not provide a fertilizer quantity.':'A model must not infer the measurement unit or provide a treatment dose.')+'</p></div>'
-  +(!pending&&!approved?'<div class="field"><label for="plot-confirm">Confirm plot</label><select id="plot-confirm"><option>East field</option><option>West field — mismatch</option></select></div>'+button('Request qualified adviser review',"if(document.getElementById('plot-confirm').value==='East field')confirmSoil();else msg('Plot mismatch — obtain the right card')"):(pending?button('Check review progress',"msg('Switch to Ops → Evidence review to simulate a qualified decision')",'secondary full'):button('Return to work plan',"goto('plan')",'secondary full')));
-}
+function soilScreen(){let pending=soil==='REVIEW_PENDING',approved=soil==='APPROVED',mismatch=soilMismatchError||soilPlot!=='East field';return title('Understand soil card','Report evidence · East field')+'<div class="card"><div class="card-top"><h3>Soil test report</h3>'+tag(pretty[soil],approved?'':'warn')+'</div><div class="quiet">Illustrative extracted field values · not a live card</div>'+row('Sample date','15 Dec 2026')+row('Plot','East field')+row('Nitrogen','Reported low')+row('Phosphorus','18 · unit unclear')+row('Crop','Wheat (declared)')+'</div><div class="alert"><strong>'+(approved?'Review completed in demo':'Phosphorus needs an adviser check')+'</strong><p>'+(approved?'The sample outcome does not provide a fertilizer quantity.':'A model must not infer the measurement unit or provide a treatment dose.')+'</p></div>'+(!pending&&!approved?'<div class="field"><label for="plot-confirm">Confirm plot</label><select id="plot-confirm" aria-invalid="'+(mismatch?'true':'false')+'" '+(mismatch?'aria-describedby="soil-mismatch-error" ':'')+'onchange="selectSoilPlot(this.value)"><option value="East field" '+(soilPlot==='East field'?'selected':'')+'>East field</option><option value="West field — mismatch" '+(soilPlot!=='East field'?'selected':'')+'>West field — mismatch</option></select></div>'+(mismatch?'<div id="soil-mismatch-error" class="alert alert-error" role="alert"><strong>Plot mismatch: West field card cannot be submitted for East field</strong><p>The uploaded soil report belongs to East field. Submitting a mismatched plot card is blocked to prevent wrong fertilizer interpretation.</p><div class="recovery-actions">'+button('Re-select East field',"selectSoilPlot('East field')",'primary full',false,'soil-reselect-east')+button('Request FPO coordinator help',"escalateSoilMismatch()",'secondary full',false,'soil-request-help')+'</div></div>':'')+button('Request qualified adviser review',"submitSoilReview()",'primary full',false,'soil-submit-review'):(pending?button('Check review progress',"msg('Switch to FPO / Operations → Evidence review to simulate a qualified decision')",'secondary full',false,'soil-check-progress'):button('Return to work plan',"goto('plan')",'secondary full',false,'soil-return-plan')))}
 
 function seedScreen(){
  let isResolved=seed==='MANUAL_VERIFIED_NOTE'||seed==='ESCALATED';
@@ -778,14 +787,7 @@ function intakeDraft(){
   +'</div>';
 }
 
-function help(){
- let openCount=support.filter(t=>t.status==='Open').length;
- let resolvedCount=support.length-openCount;
- return title('Help & profile','Get support and manage preferences.')
-  +'<div class="card"><h3>Preferred language</h3><div class="field"><label for="locale">Greeting preview</label><select id="locale" onchange="lang=this.value;document.documentElement.lang=lang===\'Marathi\'?\'mr-IN\':lang===\'Hindi\'?\'hi-IN\':\'en-IN\';render()">'+['English','Hindi','Marathi'].map(l=>'<option '+(l===lang?'selected':'')+'>'+l+'</option>').join('')+'</select></div><p class="small">Full native-language translation and audio in production specification.</p></div>'
-  +'<div class="card"><h3>Talk to Saathi Desk</h3><div class="field"><label for="helptext">What happened?</label><textarea id="helptext" placeholder="Describe the issue"></textarea></div>'+button('Create sample help ticket','createHelpTicket()')+(support.length?'<p class="quiet">'+openCount+' open, '+resolvedCount+' resolved sample ticket(s).</p>':'')+'</div>'
-  +'<div class="quiet">Shared-device and finance privacy: production requires verified linking and step-up. No real account stored here.</div>';
-}
+function help(){const t=L();return title(t.helpTitle,t.helpSub)+'<div class="card"><h3>'+safe(t.prefLang)+'</h3><div class="field"><label for="locale">'+safe(t.langLabel)+'</label><select id="locale" onchange="setLocale(this.value)">'+['English','Hindi','Marathi'].map(l=>'<option value="'+l+'" '+(l===lang?'selected':'')+'>'+safe(localeMeta[l].name)+'</option>').join('')+'</select></div><p class="small">'+safe(t.langNote)+'</p></div><div class="card"><h3>'+safe(t.deskTitle)+'</h3><div class="field"><label for="helptext">'+safe(t.whatHappened)+'</label><textarea id="helptext" oninput="helpDraft=this.value" placeholder="'+safe(t.helpPlaceholder)+'">'+safe(helpDraft)+'</textarea>'+(helpDraft.trim()?'<div class="draft-note" id="help-draft-status">✓ '+safe(t.draftSaved)+'</div>':'')+'</div>'+button(t.createTicket,'createHelpTicket()','primary full',false,'help-submit-ticket')+(support.length?'<p class="quiet">'+support.filter(ticket=>ticket.status==='Open').length+' '+safe(t.ticketCount)+'</p>':'')+'</div><div class="quiet">Shared-device and finance privacy: production requires verified linking and step-up. No real account stored here.</div>'}
 
 function farmerDesktopHeading(){
  if(screen==='home')return 'Your farm’s next actions';
@@ -906,6 +908,8 @@ function renderRight(){
 }
 
 function render(){
+ const focusState=captureFocus();
+ document.documentElement.lang=L().code;
  document.body.className='role-'+role;
  document.querySelectorAll('[data-role]').forEach(x=>{
   let isActive=x.dataset.role===role;
@@ -914,12 +918,16 @@ function render(){
  });
  let n=role==='farmer'?navFarmer:role==='provider'?navProvider:navOps;
  $('sideTitle').textContent=role==='farmer'?'Farmer experience':role==='provider'?'Provider workspace':'Operations desk';
- $('navigation').innerHTML=n.map(a=>'<button type="button" class="'+(screen===a[0]?'active':'')+'" onclick="goto(\''+a[0]+'\')"><span class="navicon">'+svgIcon(a[1])+'</span>'+a[2]+'</button>').join('');
+ $('navigation').innerHTML=n.map(a=>'<button data-focus-id="nav-'+a[0]+'" type="button" class="'+(screen===a[0]?'active':'')+'" onclick="goto(\''+a[0]+'\')"><span class="navicon">'+svgIcon(a[1])+'</span>'+a[2]+'</button>').join('');
  if(role==='farmer')renderFarmer();
  else if(role==='provider')renderProvider();
  else renderOps();
  renderRight();
  renderDemoDrawer();
+ const controls=$('right').querySelectorAll('button');
+ if(controls[0])controls[0].dataset.focusId='right-confirm-orders';
+ if(controls[1])controls[1].dataset.focusId='right-break-machine';
+ restoreFocus(focusState);
 }
 
 document.querySelectorAll('[data-role]').forEach(x=>x.addEventListener('click',()=>setRole(x.dataset.role)));
