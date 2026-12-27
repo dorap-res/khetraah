@@ -5,6 +5,7 @@ import { useRef, type KeyboardEvent, type ReactNode } from "react";
 export interface ComplianceTabItem<T extends string> {
   id: T;
   label: string;
+  shortLabel?: string;
 }
 
 export interface ComplianceTabsProps<T extends string> {
@@ -63,33 +64,46 @@ export function ComplianceTabs<T extends string>({
     }
 
     onChange(nextTab.id);
-    tabRefs.current[nextIndex]?.focus();
+    const nextButton = tabRefs.current[nextIndex];
+    nextButton?.focus();
+    nextButton?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
   return (
-    <div className="tabs" role="tablist" aria-label={ariaLabel}>
-      {tabs.map((item, index) => {
-        const isActive = item.id === activeTab;
-        return (
-          <button
-            key={item.id}
-            ref={(el) => {
-              tabRefs.current[index] = el;
-            }}
-            type="button"
-            role="tab"
-            id={getTabId(item.id, idPrefix)}
-            aria-selected={isActive}
-            aria-controls={getTabPanelId(item.id, idPrefix)}
-            tabIndex={isActive ? 0 : -1}
-            className={`tab-btn ${isActive ? "active" : ""}`}
-            onClick={() => onChange(item.id)}
-            onKeyDown={(event) => handleKeyDown(event, index)}
-          >
-            {item.label}
-          </button>
-        );
-      })}
+    <div className="tabs-scroll-wrap">
+      <div className="tabs" role="tablist" aria-label={ariaLabel}>
+        {tabs.map((item, index) => {
+          const isActive = item.id === activeTab;
+          return (
+            <button
+              key={item.id}
+              ref={(el) => {
+                tabRefs.current[index] = el;
+              }}
+              type="button"
+              role="tab"
+              id={getTabId(item.id, idPrefix)}
+              aria-selected={isActive}
+              aria-controls={getTabPanelId(item.id, idPrefix)}
+              tabIndex={isActive ? 0 : -1}
+              className={`tab-btn ${isActive ? "active" : ""}`}
+              onClick={() => onChange(item.id)}
+              onKeyDown={(event) => handleKeyDown(event, index)}
+            >
+              {item.shortLabel ? (
+                <>
+                  <span className="tab-label-full">{item.label}</span>
+                  <span className="tab-label-short" aria-hidden="true">
+                    {item.shortLabel}
+                  </span>
+                </>
+              ) : (
+                item.label
+              )}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

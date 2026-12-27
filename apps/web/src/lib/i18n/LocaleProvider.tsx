@@ -11,14 +11,14 @@ import {
 } from "react";
 import {
   MESSAGES,
-  type LocaleMessages,
+  type FarmerMessages,
   type SupportedLocale,
-} from "./messages";
+} from "./index";
 
 interface LocaleContextValue {
   locale: SupportedLocale;
   setLocale: (next: SupportedLocale) => void;
-  t: LocaleMessages;
+  t: FarmerMessages;
 }
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);

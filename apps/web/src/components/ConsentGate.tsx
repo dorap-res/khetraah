@@ -2,32 +2,19 @@
 
 import { FieldError, getFieldErrorProps } from "./FieldError";
 
-export interface ConsentGateCopy {
-  legend: string;
-  dpdpNotice: string;
-  labourTerms: string;
-  helperChecked: string;
-  helperUnchecked: string;
-}
-
-const DEFAULT_COPY: ConsentGateCopy = {
-  legend: "Required DPDP privacy and Mazdoor labour consent acknowledgements",
-  dpdpNotice:
-    "I have reviewed the counsel-approved DPDP privacy notice (minimal sharing, 30-day raw audio / 180-day transcript retention, withdrawable anytime).",
-  labourTerms:
-    "I acknowledge the Mazdoor labour platform terms: verified adult crews, lawful minimum wage protection, and zero continuous worker location surveillance.",
-  helperChecked:
-    "Both notices reviewed. Review the booking details before confirming.",
-  helperUnchecked: "Check both boxes to review terms before booking.",
-};
-
 export interface ConsentGateProps {
   errors: { dpdp?: string; labour?: string };
   dpdpAck: boolean;
   labourAck: boolean;
   onDpdpChange: (checked: boolean) => void;
   onLabourChange: (checked: boolean) => void;
-  copy?: ConsentGateCopy;
+  legend?: string;
+  dpdpLabel?: string;
+  labourLabel?: string;
+  helperChecked?: string;
+  helperUnchecked?: string;
+  quoteSummaryTitle?: string;
+  quoteSummaryBody?: string;
 }
 
 export function ConsentGate({
@@ -36,13 +23,19 @@ export function ConsentGate({
   labourAck,
   onDpdpChange,
   onLabourChange,
-  copy = DEFAULT_COPY,
+  legend = "Required privacy and fair-wage confirmations before booking",
+  dpdpLabel = "Share my village and work date with this crew (withdraw anytime).",
+  labourLabel = "Confirm fair daily wage and no worker location tracking.",
+  helperChecked = "Both boxes checked. You can now review and book a crew.",
+  helperUnchecked = "Check both boxes above to book.",
+  quoteSummaryTitle,
+  quoteSummaryBody,
 }: ConsentGateProps) {
   const bothChecked = dpdpAck && labourAck;
 
   return (
     <fieldset className="consent-gate">
-      <legend className="sr-only">{copy.legend}</legend>
+      <legend className="sr-only">{legend}</legend>
       <div
         className={`checkbox-field ${errors.dpdp ? "checkbox-field-invalid" : ""}`}
       >
@@ -54,7 +47,7 @@ export function ConsentGate({
             {...getFieldErrorProps("dpdp-ack-checkbox-error", errors.dpdp)}
             onChange={(e) => onDpdpChange(e.target.checked)}
           />
-          <span>{copy.dpdpNotice}</span>
+          <span>{dpdpLabel}</span>
         </label>
         <FieldError id="dpdp-ack-checkbox-error" message={errors.dpdp} />
       </div>
@@ -69,12 +62,18 @@ export function ConsentGate({
             {...getFieldErrorProps("labour-ack-checkbox-error", errors.labour)}
             onChange={(e) => onLabourChange(e.target.checked)}
           />
-          <span>{copy.labourTerms}</span>
+          <span>{labourLabel}</span>
         </label>
         <FieldError id="labour-ack-checkbox-error" message={errors.labour} />
       </div>
+      {quoteSummaryBody && (
+        <div className="consent-quote-summary">
+          {quoteSummaryTitle && <strong>{quoteSummaryTitle}: </strong>}
+          <span>{quoteSummaryBody}</span>
+        </div>
+      )}
       <p className="consent-helper">
-        {bothChecked ? copy.helperChecked : copy.helperUnchecked}
+        {bothChecked ? helperChecked : helperUnchecked}
       </p>
     </fieldset>
   );

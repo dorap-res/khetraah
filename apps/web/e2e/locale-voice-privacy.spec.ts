@@ -1,3 +1,4 @@
+import { setSessionCookie } from "./pilot-session";
 import path from "node:path";
 import { expect, Page, test } from "@playwright/test";
 
@@ -236,7 +237,8 @@ test.describe("PWA: localized shell, dynamic consent locale, voice readback, and
   }) => {
     const consentPayloads: Array<Record<string, unknown>> = [];
     await mockComplianceApi(page, (body) => consentPayloads.push(body));
-    await page.goto("/");
+    await setSessionCookie(page, "FARMER");
+    await page.goto("/home");
 
     await expect(page.locator("html")).toHaveAttribute("lang", "en-IN");
 
@@ -244,27 +246,27 @@ test.describe("PWA: localized shell, dynamic consent locale, voice readback, and
     await page.locator('button[data-locale="mr-IN"]').click();
     await expect(page.locator("html")).toHaveAttribute("lang", "mr-IN");
     await expect(page.locator("h1.brand-title")).toContainText("खेड FPO");
-    await expect(page.getByRole("tab").first()).toContainText("शेतकाम");
+    await expect(page.locator(".route-nav a").first()).toContainText("शेतीचे काम");
 
     // Book a crew in Marathi and verify POST /api/v1/consents sends locale: "mr-IN"
     await page.locator("#dpdp-ack-checkbox").check();
     await page.locator("#labour-ack-checkbox").check();
-    await page.getByRole("button", { name: /संमती द्या व मजूर गट नोंदणी करा/ }).click();
-    await page.getByRole("dialog").getByRole("button", { name: /निश्चित करा व नोंदणी करा/ }).click();
+    await page.getByRole("button", { name: /संमती द्या आणि टोळी बुक करा/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /निश्चित करा आणि बुक करा/ }).click();
 
-    expect(consentPayloads.length).toBeGreaterThanOrEqual(1);
+    await expect.poll(() => consentPayloads.length).toBeGreaterThanOrEqual(1);
     expect(consentPayloads[0].locale).toBe("mr-IN");
 
     // Switch to Hindi and verify html lang + UI copy + consent locale
     await page.locator('button[data-locale="hi-IN"]').click();
     await expect(page.locator("html")).toHaveAttribute("lang", "hi-IN");
-    await expect(page.locator("h1.brand-title")).toContainText("खेड़ FPO");
-    await expect(page.getByRole("tab").first()).toContainText("खेती कार्य");
+    await expect(page.locator("h1.brand-title")).toContainText("खेड FPO");
+    await expect(page.locator(".route-nav a").first()).toContainText("खेती का काम");
 
-    await page.getByRole("button", { name: /सहमति दें व दल बुक करें/ }).click();
-    await page.getByRole("dialog").getByRole("button", { name: /पुष्टि करें व बुक करें/ }).click();
+    await page.getByRole("button", { name: /पुष्टि करें और टोली बुक करें/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /पुष्टि करें और बुक करें/ }).click();
 
-    expect(consentPayloads.length).toBeGreaterThanOrEqual(2);
+    await expect.poll(() => consentPayloads.length).toBeGreaterThanOrEqual(2);
     expect(consentPayloads[1].locale).toBe("hi-IN");
   });
 
@@ -280,7 +282,8 @@ test.describe("PWA: localized shell, dynamic consent locale, voice readback, and
     });
 
     await mockComplianceApi(page);
-    await page.goto("/");
+    await setSessionCookie(page, "FARMER");
+    await page.goto("/home");
 
     // Transcript must NOT auto-open or auto-play before user taps Listen
     await expect(page.locator("#voice-transcript-fallback")).toHaveCount(0);
@@ -299,7 +302,8 @@ test.describe("PWA: localized shell, dynamic consent locale, voice readback, and
     page,
   }) => {
     await mockComplianceApi(page);
-    await page.goto("/");
+    await setSessionCookie(page, "FARMER");
+    await page.goto("/home");
 
     // Activate shared-phone lock from header pill
     const headerLock = page.locator("#header-lock-btn");
@@ -308,13 +312,13 @@ test.describe("PWA: localized shell, dynamic consent locale, voice readback, and
     await expect(headerLock).toHaveAttribute("aria-pressed", "true");
 
     // Tab 2 (Finance): sensitive estimate form must be hidden behind masked panel
-    await page.getByRole("tab", { name: /2\. Storage & Finance/ }).click();
+    await page.getByRole("link", { name: /2\. Storage & Finance/ }).click();
     await expect(page.locator("#declaredVal")).toHaveCount(0);
     await expect(page.getByTestId("privacy-masked-panel")).toBeVisible();
 
-    // Tab 3 (Privacy & Data Rights): consents and export/delete must be masked
-    await page.getByRole("tab", { name: /3\. Privacy & Data Rights/ }).click();
-    await expect(page.getByRole("button", { name: "Export My Data" })).toHaveCount(0);
+    // Tab 3 (Privacy & Data): consents and export/delete must be masked
+    await page.getByRole("link", { name: /3\. Privacy & Data/ }).click();
+    await expect(page.getByRole("button", { name: "Download My Data Summary" })).toHaveCount(0);
     await expect(page.getByTestId("privacy-masked-panel")).toBeVisible();
 
     // Click unlock CTA -> step-up PIN dialog opens
@@ -332,7 +336,7 @@ test.describe("PWA: localized shell, dynamic consent locale, voice readback, and
     await dialog.locator('input[type="password"]').fill("1234");
     await dialog.getByRole("button", { name: "Unlock Session" }).click();
     await expect(headerLock).toHaveAttribute("aria-pressed", "false");
-    await expect(page.getByRole("button", { name: "Export My Data" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download My Data Summary" })).toBeVisible();
   });
 
   test("maintains zero horizontal overflow and >=48px touch targets at 320px width", async ({
@@ -340,8 +344,10 @@ test.describe("PWA: localized shell, dynamic consent locale, voice readback, and
   }) => {
     await page.setViewportSize({ width: 320, height: 800 });
     await mockComplianceApi(page);
-    await page.goto("/");
+    await setSessionCookie(page, "FARMER");
+    await page.goto("/home");
 
+    await page.locator("#pilot-details-toggle").click();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth
     );

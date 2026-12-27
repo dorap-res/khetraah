@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { SupportedLocale } from "@/lib/i18n/messages";
+import type { SupportedLocale } from "@/lib/i18n/types";
 
 export interface VoiceReadbackBarProps {
   locale: SupportedLocale;
