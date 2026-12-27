@@ -64,6 +64,7 @@
   --surface: var(--hl-white);
   --surface-warm: var(--hl-surface-warm);
   --surface-muted: var(--hl-sage);
+  --surface-muted-hover: #D4E3D0;
 
   --text: var(--hl-ink);
   --text-muted: var(--hl-muted-olive);

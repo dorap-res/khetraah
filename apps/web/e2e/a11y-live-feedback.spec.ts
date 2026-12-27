@@ -1,53 +1,5 @@
-import { createHmac } from "node:crypto";
+import { setSessionCookie } from "./pilot-session";
 import { expect, Page, test } from "@playwright/test";
-
-const SESSION_COOKIE_NAME = "khetraah_session";
-const DEV_SESSION_SECRET =
-  process.env.SESSION_SIGNING_SECRET ??
-  "khetraah-pilot-dev-session-secret-change-me";
-
-function createSignedSessionCookie(role: "FARMER" | "OPS") {
-  const payload =
-    role === "FARMER"
-      ? {
-          actor_id: "farmer_pilot_001",
-          display_name: "Ramesh Patil",
-          location: "Khed",
-          role: "FARMER",
-          exp: Math.floor(Date.now() / 1000) + 3600,
-        }
-      : {
-          actor_id: "ops_dpo_khed",
-          display_name: "Anita Kulkarni (DPO)",
-          location: "Khed FPO Ops",
-          role: "OPS",
-          exp: Math.floor(Date.now() / 1000) + 3600,
-        };
-  const payloadB64 = Buffer.from(JSON.stringify(payload), "utf8").toString(
-    "base64url"
-  );
-  const sigB64 = createHmac("sha256", DEV_SESSION_SECRET)
-    .update(payloadB64)
-    .digest("base64url");
-  return `${payloadB64}.${sigB64}`;
-}
-
-async function setSessionCookie(page: Page, role: "FARMER" | "OPS") {
-  const baseURL = new URL(
-    process.env.PLAYWRIGHT_BASE_URL ??
-      `http://127.0.0.1:${process.env.PLAYWRIGHT_PORT ?? 3100}`
-  );
-  await page.context().addCookies([
-    {
-      name: SESSION_COOKIE_NAME,
-      value: createSignedSessionCookie(role),
-      domain: baseURL.hostname,
-      path: "/",
-      httpOnly: true,
-      sameSite: "Lax",
-    },
-  ]);
-}
 
 const MOCK_RETENTION = {
   policy_version: 1,
@@ -414,12 +366,99 @@ test.describe("Role-gated route groups, session isolation, and live feedback", (
       "Crew booking dispatched under verified labour & DPDP controls."
     );
 
-    await page
-      .getByRole("button", { name: "Submit Protected Grievance" })
-      .click();
+    const crewCard = page.locator(".card", { hasText: "Book Verified Mazdoor Crew" });
+    const grievanceCard = page.locator(".card", {
+      hasText: "Worker & Service Support",
+    });
+    const bookingRegion = crewCard.locator('[role="region"][aria-labelledby="booking-result-heading"]');
+    await expect(bookingRegion).toBeVisible();
+    await expect(bookingRegion.locator("pre.mono")).not.toHaveAttribute("aria-live", /.+/);
+    await expect(
+      grievanceCard.locator('[role="region"][aria-labelledby="booking-result-heading"]')
+    ).toHaveCount(0);
+
+    // Grievance submission announces politely and renders inside the grievance card without clearing booking receipt
+    await page.getByRole("button", { name: "Submit Protected Grievance" }).click();
     await expect(statusRegion).toContainText(
       "Non-retaliatory grievance logged with anti-retaliation shield."
     );
+    const grievanceRegion = grievanceCard.locator(
+      '[role="region"][aria-labelledby="grievance-result-heading"]'
+    );
+    await expect(grievanceRegion).toBeVisible();
+    await expect(grievanceRegion.locator("pre.mono")).not.toHaveAttribute("aria-live", /.+/);
+    await expect(bookingRegion).toBeVisible();
+  });
+
+  test("preserves >= 4.5:1 hover contrast on button variants and inherits body font on form controls", async ({
+    page,
+  }) => {
+    await mockComplianceApi(page);
+    await setSessionCookie(page, "FARMER");
+    await page.goto("/home");
+
+    const parseRgb = (color: string): [number, number, number] => {
+      const match = color.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+      if (!match) {
+        throw new Error(`Unexpected color format: ${color}`);
+      }
+      return [Number(match[1]), Number(match[2]), Number(match[3])];
+    };
+
+    const relativeLuminance = ([r, g, b]: [number, number, number]): number => {
+      const toLinear = (v: number) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      };
+      return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+    };
+
+    const contrastRatio = (fg: string, bg: string): number => {
+      const l1 = relativeLuminance(parseRgb(fg));
+      const l2 = relativeLuminance(parseRgb(bg));
+      const lighter = Math.max(l1, l2);
+      const darker = Math.min(l1, l2);
+      return (lighter + 0.05) / (darker + 0.05);
+    };
+
+    // Form controls and buttons inherit body sans-serif font stack
+    const fonts = await page.evaluate(() => {
+      const bodyFont = getComputedStyle(document.body).fontFamily;
+      const numberInputFont = getComputedStyle(document.querySelector("#workersCount")!).fontFamily;
+      const textareaFont = getComputedStyle(document.querySelector("#grievanceText")!).fontFamily;
+      const secondaryBtnFont = getComputedStyle(
+        document.querySelector(".btn-secondary")!
+      ).fontFamily;
+      const tabBtnFont = getComputedStyle(document.querySelector(".route-nav-link")!).fontFamily;
+      return { bodyFont, numberInputFont, textareaFont, secondaryBtnFont, tabBtnFont };
+    });
+    expect(fonts.numberInputFont).toBe(fonts.bodyFont);
+    expect(fonts.textareaFont).toBe(fonts.bodyFont);
+    expect(fonts.secondaryBtnFont).toBe(fonts.bodyFont);
+    expect(fonts.tabBtnFont).toBe(fonts.bodyFont);
+
+    // Secondary button hover keeps soft sage surface with dark ink text >= 4.5:1 contrast
+    const grievanceBtn = page.getByRole("button", { name: "Submit Protected Grievance" });
+    await grievanceBtn.hover();
+    const secondaryHover = await grievanceBtn.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { color: cs.color, bg: cs.backgroundColor };
+    });
+    expect(contrastRatio(secondaryHover.color, secondaryHover.bg)).toBeGreaterThanOrEqual(4.5);
+
+    // Danger button hover stays dark crimson red with white text >= 4.5:1 contrast
+    await setSessionCookie(page, "OPS");
+    await page.goto("/ops/compliance");
+    const dangerBtn = page.getByRole("button", { name: "Verify FIN-04 Live Referral Blocked" });
+    await dangerBtn.hover();
+    const dangerHover = await dangerBtn.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { color: cs.color, bg: cs.backgroundColor };
+    });
+    const [r, g, b] = parseRgb(dangerHover.bg);
+    expect(r).toBeGreaterThan(g * 2);
+    expect(r).toBeGreaterThan(b * 2);
+    expect(contrastRatio(dangerHover.color, dangerHover.bg)).toBeGreaterThanOrEqual(4.5);
   });
 
   test("Farmer /finance and /privacy work end-to-end without QA buttons or ops calls", async ({

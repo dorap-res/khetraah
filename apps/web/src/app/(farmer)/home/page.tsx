@@ -52,7 +52,9 @@ export default function FarmerHomePage() {
   }>({});
   const [workersCount, setWorkersCount] = useState(4);
   const [grievanceText, setGrievanceText] = useState("");
-  const [bookingRecord, setBookingRecord] =
+  const [grievanceRecord, setGrievanceRecord] =
+    useState<RecordSummaryCardProps | null>(null);
+  const [dispatchRecord, setDispatchRecord] =
     useState<RecordSummaryCardProps | null>(null);
 
   const { isOffline, reportApiSuccess, reportApiFailure } = useOnlineStatus();
@@ -121,9 +123,10 @@ export default function FarmerHomePage() {
   }
 
   async function handleBookCrew(crew: CrewProfile) {
+    setDispatchRecord(null);
     if (isOffline) {
-      setBookingRecord({
-        title: "Recent Response",
+      setDispatchRecord({
+        title: "Crew Booking Receipt",
         badgeStatus: "DRAFT_NOT_SENT",
         badgeLabel: "PENDING — DRAFT NOT SENT",
         badgeTone: "warn",
@@ -193,8 +196,8 @@ export default function FarmerHomePage() {
         );
         return;
       }
-      setBookingRecord({
-        title: "Recent Response",
+      setDispatchRecord({
+        title: "Crew Booking Receipt",
         badgeStatus: String(dispatchRes.data.status ?? "CONFIRMED"),
         badgeLabel: String(dispatchRes.data.status ?? "CONFIRMED"),
         rows: [
@@ -230,9 +233,10 @@ export default function FarmerHomePage() {
   }
 
   async function handleSubmitGrievance() {
+    setGrievanceRecord(null);
     if (isOffline) {
-      setBookingRecord({
-        title: "Recent Response",
+      setGrievanceRecord({
+        title: "Protected Grievance Receipt",
         badgeStatus: "DRAFT_NOT_SENT",
         badgeLabel: "PENDING — DRAFT NOT SENT",
         badgeTone: "warn",
@@ -276,8 +280,8 @@ export default function FarmerHomePage() {
         return;
       }
       setGrievanceText("");
-      setBookingRecord({
-        title: "Recent Response",
+      setGrievanceRecord({
+        title: "Protected Grievance Receipt",
         badgeStatus: String(data.status ?? "OPEN_ANTI_RETALIATION"),
         badgeLabel: String(data.status ?? "OPEN_ANTI_RETALIATION"),
         subtitle:
@@ -426,6 +430,12 @@ export default function FarmerHomePage() {
               ]}
             />
           ))}
+          {dispatchRecord && (
+            <div role="region" aria-labelledby="booking-result-heading">
+              <h3 id="booking-result-heading">Verified Booking Receipt</h3>
+              <RecordSummaryCard {...dispatchRecord} />
+            </div>
+          )}
         </section>
 
         <section className="card" aria-labelledby="support-heading">
@@ -451,10 +461,10 @@ export default function FarmerHomePage() {
           >
             Submit Protected Grievance
           </button>
-          {bookingRecord && (
-            <div role="region" aria-labelledby="booking-result-heading">
-              <h3 id="booking-result-heading">Booking &amp; Support Summary</h3>
-              <RecordSummaryCard {...bookingRecord} />
+          {grievanceRecord && (
+            <div role="region" aria-labelledby="grievance-result-heading">
+              <h3 id="grievance-result-heading">Protected Grievance Receipt</h3>
+              <RecordSummaryCard {...grievanceRecord} />
             </div>
           )}
         </section>

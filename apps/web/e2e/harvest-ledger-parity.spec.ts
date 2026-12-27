@@ -1,3 +1,4 @@
+import { setSessionCookie } from "./pilot-session";
 import { expect, Page, test } from "@playwright/test";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -114,7 +115,8 @@ test.describe("Harvest Ledger token & severity parity", () => {
     page,
   }) => {
     await mockComplianceApi(page);
-    await page.goto("/");
+    await setSessionCookie(page, "FARMER");
+    await page.goto("/home");
 
     // Warm cream canvas (#F6F4EA) and deep field-green primary header (#164C36)
     const bodyStyles = await page.evaluate(() => {
@@ -175,7 +177,8 @@ test.describe("Harvest Ledger token & severity parity", () => {
     expect(contrastRatio(secondaryHover.color, secondaryHover.bg)).toBeGreaterThanOrEqual(4.5);
 
     // Danger button contrast >= 4.5:1 in default and hover states (Tab 4 Ops -> Revoke Partner)
-    await page.getByRole("tab", { name: /4\. Ops Compliance Control Plane/ }).click();
+    await setSessionCookie(page, "OPS");
+    await page.goto("/ops/compliance");
     const dangerBtn = page.getByRole("button", { name: /Revoke Partner Immediately/ });
     const dangerDefault = await dangerBtn.evaluate((el) => {
       const style = getComputedStyle(el);

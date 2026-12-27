@@ -1,3 +1,4 @@
+import { setSessionCookie } from "./pilot-session";
 import { expect, Page, test } from "@playwright/test";
 
 const LONG_UNBREAKABLE_TOKEN =
@@ -86,12 +87,7 @@ const MOCK_CHECKLIST = {
   official_manual_pathway: "Visit local regulated bank branch directly.",
 };
 
-const TABS = [
-  { key: "labour", name: /1\. Farm Work/ },
-  { key: "finance", name: /2\. Storage & Finance/ },
-  { key: "privacy", name: /3\. Privacy & Data Rights/ },
-  { key: "ops", name: /4\. Ops Compliance Control Plane/ },
-] as const;
+const ROUTES = ["/home", "/finance", "/privacy", "/ops/compliance"] as const;
 
 const VIEWPORTS = [
   { label: "320x640", width: 320, height: 640 },
@@ -182,18 +178,17 @@ async function assertNoHorizontalOverflow(page: Page, contextLabel: string) {
 
 test.describe("WCAG 2.2 SC 1.4.10 Reflow", () => {
   for (const viewport of VIEWPORTS) {
-    test(`reflows cleanly with no horizontal overflow at ${viewport.label} across all four tabs`, async ({
+    test(`reflows cleanly with no horizontal overflow at ${viewport.label} across all four routes`, async ({
       page,
     }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await mockComplianceApi(page);
-      await page.goto("/");
+      for (const route of ROUTES) {
+        await setSessionCookie(page, route.startsWith("/ops") ? "OPS" : "FARMER");
+        await page.goto(route);
+        await expect(page.locator(".card").first()).toBeVisible();
 
-      for (const tab of TABS) {
-        await page.getByRole("tab", { name: tab.name }).click();
-        await expect(page.getByRole("tabpanel")).toBeVisible();
-
-        const metrics = await assertNoHorizontalOverflow(page, `${viewport.label} / ${tab.key}`);
+        const metrics = await assertNoHorizontalOverflow(page, `${viewport.label} / ${route}`);
         expect(metrics.cardBoxes.length).toBeGreaterThanOrEqual(2);
 
         if (viewport.width === 320) {
@@ -217,10 +212,10 @@ test.describe("WCAG 2.2 SC 1.4.10 Reflow", () => {
   }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await mockComplianceApi(page);
-    await page.goto("/");
+    await setSessionCookie(page, "FARMER");
 
     // Tab 2: trigger finance hypothetical estimate and expand technical audit details (<pre class="mono">)
-    await page.getByRole("tab", { name: /2\. Storage & Finance/ }).click();
+    await page.goto("/finance");
     await page.getByRole("button", { name: "Calculate Hypothetical Estimate" }).click();
     const financeDetails = page.locator("#finance-output-heading").locator("..").locator("details");
     await financeDetails.locator("summary").click();
@@ -228,7 +223,7 @@ test.describe("WCAG 2.2 SC 1.4.10 Reflow", () => {
     await assertNoHorizontalOverflow(page, "320x640 / finance with expanded .mono");
 
     // Tab 3: trigger privacy export and expand technical audit details (<pre class="mono">)
-    await page.getByRole("tab", { name: /3\. Privacy & Data Rights/ }).click();
+    await page.goto("/privacy");
     await page.getByRole("button", { name: "Export My Data" }).click();
     const privacyDetails = page.locator("#privacy-output-heading").locator("..").locator("details");
     await privacyDetails.locator("summary").click();
