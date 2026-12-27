@@ -1,0 +1,24 @@
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff
+        files: ^(src|tests)/
+      - id: ruff-format
+        files: ^(src|tests)/
+
+  - repo: local
+    hooks:
+      - id: web-lint
+        name: npm --prefix apps/web run lint
+        entry: npm --prefix apps/web run lint
+        language: system
+        files: ^apps/web/
+        pass_filenames: false
+
+      - id: web-typecheck
+        name: npm --prefix apps/web run typecheck
+        entry: npm --prefix apps/web run typecheck
+        language: system
+        files: ^apps/web/
+        pass_filenames: false

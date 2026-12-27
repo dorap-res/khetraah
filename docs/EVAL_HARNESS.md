@@ -1,6 +1,6 @@
 # KhetRaah Synthetic AI Evaluation Harness
 
-This harness bootstraps KhetRaah's Section 9.1 AI evaluation pipeline (`KhetRaah_Engineering_Buildbook_v2.0.md:L490-L492`) using a versioned 900-utterance synthetic seed corpus so Python and Rust engineers can validate Pydantic schemas, intent routing, slot extraction, and adversarial guardrails in CI before field calibration.
+This harness bootstraps KhetRaah's Section 9.1 AI evaluation pipeline (`KhetRaah_Engineering_Buildbook_v2.0.md:L490-L492`) using a versioned 900-utterance synthetic seed corpus so Python (FastAPI) engineers can validate Pydantic schemas, intent routing, slot extraction, and adversarial guardrails in CI before field calibration.
 
 > **IMPORTANT:** Every utterance and audio clip in `eval/` is **explicitly synthetic (`synthetic: true`, `sandbox_only: true`)**. Synthetic pass rates unblock Slice A/B engineering only and **never** unlock G3 product safety, G4 assisted pilot, or G5 cohort expansion. See [`docs/G4_G5_RELEASE_GATE_CHECKLIST.md`](G4_G5_RELEASE_GATE_CHECKLIST.md).
 

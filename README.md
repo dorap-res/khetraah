@@ -1,6 +1,30 @@
-# KhetRaah v2.0
+# KhetRaah
 
-Read the Product PRD PDF first, then the Engineering Buildbook. The Markdown files are editable input for coding agents. The CSV maps requirements to test groups; the JSON is a sandbox-only golden fixture. Open the HTML in a browser, simulate Provider A breakdown, review Provider B quote, request the replacement and switch to Provider to accept. Switch FPO / Operations to review soil evidence. All records are synthetic; no live transactions. Proposed brand and all external permissions require approval.
+An invite-only farm assistant with a FastAPI service, a Next.js PWA and a separate synthetic evaluation harness. The pilot stores compliance state and retry keys **in memory**. Use one API process: restarting discards that state. The PostgreSQL migrations and smoke tests are a separate schema check, not runtime persistence. Pilot identities and approval records are synthetic, not clearance to go live.
+
+## Run locally
+
+From the repository root with Python 3.11+ and Node as specified in `.nvmrc`:
+
+```bash
+uv sync --extra dev
+npm --prefix apps/web ci
+# Set SARVAM_API_KEY in the API process environment before starting it.
+uv run --extra dev python -m uvicorn khetraah_api.main:app --host 127.0.0.1 --port 8080
+```
+
+In a second terminal, run `npm --prefix apps/web run dev`. Open http://127.0.0.1:3000 and enter `KHED-FARMER-01` or `KHED-OPS-DPO` for local staged testing. The API docs are at http://127.0.0.1:8080/docs. Alternatively activate a virtual environment and use `pip install -e ".[dev]"`. Both processes need the same `SESSION_SIGNING_SECRET` when overriding the local default. Do not deploy the staged identities or default secret. To override all demo invites, point `PILOT_INVITES_FILE` at a private JSON file outside the repository with the shape of `src/khetraah_api/pilot_invites.json`. `TENANT_BRAND_NAME` and `TENANT_ALLOWED_DOMAIN` set the initial tenant. Restart the API after changing these settings.
+
+### Workspace and assistant
+
+The private workspace uses the KhetRaah wordmark and Harvest Ledger palette. The public invitation screen identifies the configured tenant. The install manifest uses the tenant name until trademark clearance is recorded.
+
+On desktop, **New chat** starts a separate thread and the sidebar lists recent conversations. On a phone, open the side panel for recent conversations and use the bottom navigation for farm tools. Language changes preserve your draft. **Speak** appends an editable transcript; **Listen** reads an answer in the language in which it was written.
+
+- Credentials belong only in the API environment. See `.env.example`; env files are not loaded automatically by the API. Do not use a `NEXT_PUBLIC_` variable for a secret.
+- Sarvam Conversations answers text questions, Saaras transcribes voice clips and Bulbul reads responses aloud. The first chat or microphone action requires consent. Review a transcript before sending it. Withdrawing in Privacy or revoking Sarvam in Operations blocks further processing. No provider key means chat and voice are unavailable; the farm tools still work.
+- The chat is read-only and cannot book a crew or make a finance decision. Only the last five exchanges and new question go to the model, not session or farm records. Threads and drafts stay in memory in the signed-in farmer workspace. New chat starts a separate thread. Reloading, locking or signing out clears all threads. No chat history is written to browser storage. Lock ends the signed session; re-enter an invite code to resume.
+- `GET /api/v1/assistant/ui` combines tenant configuration and service availability with `src/khetraah_assistant/content/`. To change wording without a frontend build, copy the four JSON catalogs to a directory and set `KHETRAAH_CONTENT_DIR` to its absolute path. Reload the page to pick up edits. Keep the same keys and numbered substitutions. No live model or real field data is used for automated tests.
 
 ## Staged Compliance Gates for Non-Lending Pilot Launch
 
@@ -27,19 +51,26 @@ This repository implements the staged Gate G3 compliance architecture that unblo
 6. **AI Policy Guard**
    - Blocks AI-originated automated wage, lending, or access decisions and promises of external third-party erasure.
 
-### Quick Start
+### Verification
 
 ```bash
-# Rust checks & tests
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+# Python backend (FastAPI), eval harness and dev tools
+pip install -e ".[dev]"      # or: uv sync --extra dev
 
-# Run Rust Compliance API (127.0.0.1:8080)
-cargo run -p khetraah-api
+# Format check, lint, tests
+ruff format --check src tests
+ruff check src tests
+pytest -v
 
-# Run Invite-Only Pilot PWA (127.0.0.1:3000)
-cd apps/web && npm install && npm run dev
+# 900-utterance AI evaluation gate and G3/G4/G5 pilot blocker check
+make eval
+
+# Browser integration (activate the Python environment, leave ports 8080 and 3100 free)
+npm --prefix apps/web run build
+npm --prefix apps/web run test:e2e
+
+# Full CI-equivalent suite
+make check
 ```
 
 See `docs/compliance/approval-register.md` and `db/migrations/0001_compliance_gates.sql` for the compliance register and schema.

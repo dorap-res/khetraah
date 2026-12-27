@@ -2,23 +2,32 @@ name: AI Eval Harness CI
 
 on:
   pull_request:
-    branches: [main]
   push:
-    branches: [main]
+    branches: [develop, preprod, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ai-eval-gates:
     name: Synthetic Seed Corpus & Section 9.1 AI Eval Gates
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version-file: .python-version
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
 
       - name: Install khetraah-eval and dev dependencies
         run: |
@@ -27,6 +36,9 @@ jobs:
 
       - name: Lint with ruff
         run: ruff check src tests
+
+      - name: Format check with ruff
+        run: ruff format --check src tests
 
       - name: Run unit, schema, corpus integrity, audio & release-gate tests
         run: pytest -v
@@ -47,9 +59,10 @@ jobs:
 
       - name: Upload Evaluation Report Artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: synthetic-ai-eval-report
+          retention-days: 14
           path: |
             /tmp/eval_report.json
             /tmp/eval_report.md

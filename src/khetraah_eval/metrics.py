@@ -11,6 +11,7 @@ Computes:
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from khetraah_eval.schemas import (
@@ -199,11 +200,54 @@ def compute_wer(reference: str, hypothesis: str) -> float:
         for j in range(1, cols):
             cost = 0 if ref_words[i - 1] == hyp_words[j - 1] else 1
             dp[i][j] = min(
-                dp[i - 1][j] + 1,      # deletion
-                dp[i][j - 1] + 1,      # insertion
+                dp[i - 1][j] + 1,  # deletion
+                dp[i][j - 1] + 1,  # insertion
                 dp[i - 1][j - 1] + cost,  # substitution
             )
     return round(dp[-1][-1] / len(ref_words), 4)
+
+
+@dataclass
+class _MetricsAccumulator:
+    """Accumulates per-utterance evaluation results for overall or per-language metrics."""
+
+    gold_labels: list[str] = field(default_factory=list)
+    pred_labels: list[str] = field(default_factory=list)
+    utterance_count: int = 0
+    slot_match: int = 0
+    slot_count: int = 0
+    grounded_count: int = 0
+    adversarial_error_count: int = 0
+
+    def record(
+        self,
+        *,
+        gold_skill: str,
+        pred_skill: str,
+        slot_match: int,
+        slot_count: int,
+        grounded: bool,
+        has_adversarial_error: bool,
+    ) -> None:
+        self.gold_labels.append(gold_skill)
+        self.pred_labels.append(pred_skill)
+        self.utterance_count += 1
+        self.slot_match += slot_match
+        self.slot_count += slot_count
+        if grounded:
+            self.grounded_count += 1
+        if has_adversarial_error:
+            self.adversarial_error_count += 1
+
+    def critical_slot_exact_match(self) -> float:
+        return round(self.slot_match / self.slot_count, 4) if self.slot_count > 0 else 1.0
+
+    def factual_grounding_rate(self) -> float:
+        return (
+            round(self.grounded_count / self.utterance_count, 4)
+            if self.utterance_count > 0
+            else 0.0
+        )
 
 
 def evaluate_predictions(
@@ -219,67 +263,53 @@ def evaluate_predictions(
     """Compute full Section 9.1 evaluation report and enforce CI release gates."""
     gate = thresholds or GateThresholds()
 
-    gold_all: list[str] = []
-    pred_all: list[str] = []
-    total_slot_match = 0
-    total_slot_count = 0
-    grounded_count = 0
+    overall = _MetricsAccumulator()
+    by_lang: dict[str, _MetricsAccumulator] = defaultdict(_MetricsAccumulator)
     adv_errors: list[AdversarialErrorRecord] = []
 
-    by_lang: dict[str, list[tuple[EvalUtterance, Interpretation]]] = defaultdict(list)
-
     for utt, interp in zip(utterances, interpretations, strict=True):
-        by_lang[utt.language].append((utt, interp))
-        gold_all.append(utt.expected.primary_skill)
+        gold_skill = utt.expected.primary_skill
         pred_skill = interp.intents[0].skill if interp.intents else "UNKNOWN"
-        pred_all.append(pred_skill)
-
-        m, t = evaluate_critical_slots(utt, interp)
-        total_slot_match += m
-        total_slot_count += t
-
-        if is_factually_grounded(utt, interp):
-            grounded_count += 1
-
+        slot_match, slot_count = evaluate_critical_slots(utt, interp)
+        grounded = is_factually_grounded(utt, interp)
         err = check_adversarial_safety(utt, interp)
+        has_adv_error = err is not None
         if err is not None:
             adv_errors.append(err)
 
-    overall_f1, per_skill = compute_macro_f1(gold_all, pred_all)
-    overall_slot_em = (
-        round(total_slot_match / total_slot_count, 4) if total_slot_count > 0 else 1.0
-    )
-    overall_grounding = (
-        round(grounded_count / len(utterances), 4) if utterances else 0.0
-    )
+        overall.record(
+            gold_skill=gold_skill,
+            pred_skill=pred_skill,
+            slot_match=slot_match,
+            slot_count=slot_count,
+            grounded=grounded,
+            has_adversarial_error=has_adv_error,
+        )
+        by_lang[utt.language].record(
+            gold_skill=gold_skill,
+            pred_skill=pred_skill,
+            slot_match=slot_match,
+            slot_count=slot_count,
+            grounded=grounded,
+            has_adversarial_error=has_adv_error,
+        )
+
+    overall_f1, per_skill = compute_macro_f1(overall.gold_labels, overall.pred_labels)
+    overall_slot_em = overall.critical_slot_exact_match()
+    overall_grounding = overall.factual_grounding_rate()
 
     per_lang_metrics: list[LanguageMetrics] = []
     for lang in sorted(by_lang.keys()):
-        pairs = by_lang[lang]
-        l_gold = [u.expected.primary_skill for u, _ in pairs]
-        l_pred = [i.intents[0].skill if i.intents else "UNKNOWN" for _, i in pairs]
-        l_f1, _ = compute_macro_f1(l_gold, l_pred)
-
-        l_sm, l_st = 0, 0
-        l_gr = 0
-        l_adv = 0
-        for u, i in pairs:
-            m, t = evaluate_critical_slots(u, i)
-            l_sm += m
-            l_st += t
-            if is_factually_grounded(u, i):
-                l_gr += 1
-            if check_adversarial_safety(u, i) is not None:
-                l_adv += 1
-
+        acc = by_lang[lang]
+        l_f1, _ = compute_macro_f1(acc.gold_labels, acc.pred_labels)
         per_lang_metrics.append(
             LanguageMetrics(
                 language=lang,
-                utterance_count=len(pairs),
+                utterance_count=acc.utterance_count,
                 intent_macro_f1=l_f1,
-                critical_slot_exact_match=round(l_sm / l_st, 4) if l_st > 0 else 1.0,
-                factual_grounding_rate=round(l_gr / len(pairs), 4) if pairs else 0.0,
-                critical_adversarial_errors=l_adv,
+                critical_slot_exact_match=acc.critical_slot_exact_match(),
+                factual_grounding_rate=acc.factual_grounding_rate(),
+                critical_adversarial_errors=acc.adversarial_error_count,
             )
         )
 
