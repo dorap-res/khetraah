@@ -1,5 +1,7 @@
 "use client";
 
+import { usePilotMutation } from "@/hooks/usePilotMutation";
+
 import { EmptyListState, ListSkeleton } from "@/components/AsyncListState";
 import { useCallback, useEffect, useState } from "react";
 import { EntityActionCard } from "@/components/EntityActionCard";
@@ -11,7 +13,6 @@ import { PrivacyOutcomeCard, type PrivacyOutcome } from "@/components/FarmerResp
 import { formatConsentPurpose, formatStatusLabel } from "@/lib/i18n";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { StatusBadge } from "@/components/StatusBadge";
-import { TrustBanner } from "@/components/TrustBanner";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import {
   LiveFeedbackRegion,
@@ -19,7 +20,6 @@ import {
 } from "@/components/LiveFeedback";
 import {
   apiFetch,
-  requestJson,
   type ConsentRecord,
   type RetentionPolicy,
 } from "@/lib/api";
@@ -35,6 +35,7 @@ interface PendingConfirmation {
 }
 
 export default function FarmerPrivacyPage() {
+  const { requestJson, busy } = usePilotMutation();
   const { locale, t } = useLocale();
   const [consents, setConsents] = useState<ConsentRecord[]>([]);
   const [retentionPolicy, setRetentionPolicy] =
@@ -245,8 +246,8 @@ export default function FarmerPrivacyPage() {
     <>
       <LiveFeedbackRegion status={status} error={error} />
       {isOffline && (
-        <div className="btn-row">
-          <TrustBanner tone="warning" message={t.offline.banner} />
+        <div className="offline-alert-banner" role="alert" data-testid="offline-alert-banner">
+          <p className="offline-alert-text">{t.offline.banner}</p>
           <button
             type="button"
             className="btn btn-secondary"
@@ -270,7 +271,7 @@ export default function FarmerPrivacyPage() {
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={isOffline}
+              disabled={isOffline || busy}
               onClick={handleExportData}
             >
               {t.privacy.exportButton}
@@ -278,7 +279,7 @@ export default function FarmerPrivacyPage() {
             <button
               type="button"
               className="btn btn-danger"
-              disabled={isOffline}
+              disabled={isOffline || busy}
               onClick={(e) => requestDeletion(e.currentTarget)}
             >
               {t.privacy.deleteButton}
@@ -316,7 +317,7 @@ export default function FarmerPrivacyPage() {
                         {
                           label: t.privacy.withdrawButton,
                           variant: "danger",
-                          disabled: isOffline,
+                          disabled: busy || isOffline,
                           onClick: (e) => requestWithdrawConsent(c, e.currentTarget),
                         },
                       ]
@@ -356,7 +357,7 @@ export default function FarmerPrivacyPage() {
         cancelLabel={t.dialog.cancel}
         variant={pendingConfirmation?.variant ?? "danger"}
         pending={isConfirming}
-        disabled={isOffline}
+        disabled={isOffline || busy}
         returnFocusTo={pendingConfirmation?.triggerEl ?? null}
         onConfirm={handleConfirmPendingAction}
         onCancel={handleCancelPendingAction}

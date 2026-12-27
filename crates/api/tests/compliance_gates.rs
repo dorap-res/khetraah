@@ -824,3 +824,171 @@ async fn session_cookie_sets_security_flags_and_logout_clears_cookie() {
         .unwrap();
     assert!(cleared.contains("Max-Age=0"));
 }
+
+async fn send_json_with_idempotency_key(
+    app: &axum::Router,
+    method: Method,
+    uri: &str,
+    cookie: &str,
+    idempotency_key: &str,
+    body: Value,
+) -> (StatusCode, Value, Option<String>) {
+    let req = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .header(header::COOKIE, cookie)
+        .header("idempotency-key", idempotency_key)
+        .body(Body::from(body.to_string()))
+        .unwrap();
+
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let replayed = resp
+        .headers()
+        .get("x-idempotent-replayed")
+        .and_then(|v| v.to_str().ok())
+        .map(ToOwned::to_owned);
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let json_val: Value = serde_json::from_slice(&bytes).unwrap_or_else(|_| json!({}));
+    (status, json_val, replayed)
+}
+
+#[tokio::test]
+async fn idempotency_key_deduplicates_retried_post_and_put_requests() {
+    let app = build_router(AppState::new_pilot_staged());
+
+    let farmer = sign_in(&app, "KHED-FARMER-01").await;
+    let ops = sign_in(&app, "KHED-OPS-DPO").await;
+
+    // 1. Two identical POST /api/v1/labour/grievances with the same Idempotency-Key
+    let grievance_key = Uuid::new_v4().to_string();
+    let grievance_payload = json!({
+        "reporter_id": "farmer_pilot_001",
+        "reporter_role": "FARMER",
+        "crew_id": null,
+        "summary": "Drinking water shade needed near plot 4"
+    });
+
+    let (status1, body1, replayed1) = send_json_with_idempotency_key(
+        &app,
+        Method::POST,
+        "/api/v1/labour/grievances",
+        &farmer,
+        &grievance_key,
+        grievance_payload.clone(),
+    )
+    .await;
+    assert_eq!(status1, StatusCode::CREATED);
+    assert!(replayed1.is_none());
+
+    let (status2, body2, replayed2) = send_json_with_idempotency_key(
+        &app,
+        Method::POST,
+        "/api/v1/labour/grievances",
+        &farmer,
+        &grievance_key,
+        grievance_payload,
+    )
+    .await;
+    assert_eq!(status2, StatusCode::CREATED);
+    assert_eq!(replayed2.as_deref(), Some("true"));
+    assert_eq!(body1["grievance_id"], body2["grievance_id"]);
+
+    let (list_status, grievances) = send_json_with_cookie(
+        &app,
+        Method::GET,
+        "/api/v1/labour/grievances",
+        None,
+        Some(&farmer),
+    )
+    .await;
+    assert_eq!(list_status, StatusCode::OK);
+    assert_eq!(grievances.as_array().unwrap().len(), 1);
+
+    // 2. Two identical POST /api/v1/consents with the same Idempotency-Key
+    let consent_key = Uuid::new_v4().to_string();
+    let consent_payload = json!({
+        "subject_id": "farmer_pilot_001",
+        "actor_id": "farmer_pilot_001",
+        "purpose": "LABOUR_BOOKING",
+        "recipient": "Sahyadri Harvest Crew",
+        "field_scope": ["coarse_village", "work_window"],
+        "policy_version": "COUNSEL-DPDP-2026-01",
+        "locale": "mr-IN",
+        "ttl_days": 30
+    });
+
+    let (c_status1, c_body1, c_replayed1) = send_json_with_idempotency_key(
+        &app,
+        Method::POST,
+        "/api/v1/consents",
+        &farmer,
+        &consent_key,
+        consent_payload.clone(),
+    )
+    .await;
+    assert_eq!(c_status1, StatusCode::CREATED);
+    assert!(c_replayed1.is_none());
+
+    let (c_status2, c_body2, c_replayed2) = send_json_with_idempotency_key(
+        &app,
+        Method::POST,
+        "/api/v1/consents",
+        &farmer,
+        &consent_key,
+        consent_payload,
+    )
+    .await;
+    assert_eq!(c_status2, StatusCode::CREATED);
+    assert_eq!(c_replayed2.as_deref(), Some("true"));
+    assert_eq!(c_body1["consent_id"], c_body2["consent_id"]);
+
+    let (cl_status, consents) = send_json_with_cookie(
+        &app,
+        Method::GET,
+        "/api/v1/consents?subject_id=farmer_pilot_001",
+        None,
+        Some(&farmer),
+    )
+    .await;
+    assert_eq!(cl_status, StatusCode::OK);
+    assert_eq!(consents.as_array().unwrap().len(), 1);
+
+    // 3. Two identical PUT /api/v1/ops/retention-policy with the same Idempotency-Key
+    let retention_key = Uuid::new_v4().to_string();
+    let retention_payload = json!({
+        "actor_id": "ops_dpo_khed",
+        "reason": "Idempotent retention update",
+        "raw_media_days": 45,
+        "unverified_drafts_days": 30,
+        "transcripts_days": 180,
+        "ai_checkpoint_ttl_hours": 24,
+        "audit_and_financial_days": 2555
+    });
+
+    let (r_status1, r_body1, r_replayed1) = send_json_with_idempotency_key(
+        &app,
+        Method::PUT,
+        "/api/v1/ops/retention-policy",
+        &ops,
+        &retention_key,
+        retention_payload.clone(),
+    )
+    .await;
+    assert_eq!(r_status1, StatusCode::OK);
+    assert!(r_replayed1.is_none());
+
+    let (r_status2, r_body2, r_replayed2) = send_json_with_idempotency_key(
+        &app,
+        Method::PUT,
+        "/api/v1/ops/retention-policy",
+        &ops,
+        &retention_key,
+        retention_payload,
+    )
+    .await;
+    assert_eq!(r_status2, StatusCode::OK);
+    assert_eq!(r_replayed2.as_deref(), Some("true"));
+    assert_eq!(r_body1["policy_version"], r_body2["policy_version"]);
+}

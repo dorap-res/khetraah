@@ -1204,6 +1204,60 @@ main:focus-visible {
   gap: var(--space-2);
 }
 
+.offline-alert-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: 12px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--danger-bg);
+  border: var(--border-width-decorative) solid var(--danger-border);
+  color: var(--danger-text);
+}
+
+.offline-alert-text {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  flex: 1 1 260px;
+}
+
+.recovery-card {
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: #f4f8f5;
+  border: var(--border-width-decorative) solid var(--border-decorative);
+}
+
+.recovery-card-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.recovery-card-desc {
+  margin: 4px 0 12px 0;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.offline-inline-notice {
+  margin: 10px 0 0 0;
+  padding: 6px 10px;
+  display: inline-block;
+  border-radius: var(--radius-sm);
+  background: var(--warning-bg);
+  border: var(--border-width-decorative) solid var(--warning-border);
+  color: var(--warning-text);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
 .skeleton-list {
   display: flex;
   flex-direction: column;

@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod idempotency;
 
 use auth::{
     build_clear_session_cookie_header, build_session_cookie_header, resolve_pilot_invite_code,
@@ -8,11 +9,13 @@ use auth::{
 use axum::{
     extract::{Path, Query, State},
     http::{header, HeaderMap, HeaderValue, Method, StatusCode},
+    middleware,
     response::{IntoResponse, Response},
     routing::{get, post, put},
     Json, Router,
 };
 use chrono::Utc;
+use idempotency::{idempotency_middleware, IdempotencyStore};
 use khetraah_contracts::{
     AiActionCheckRequest, Channel, CreateLegalHoldRequest, CreateSessionRequest,
     DataDeletionRequest, DataExportRequest, DispatchCrewRequest, FinanceConsentRequest,
@@ -35,6 +38,7 @@ use uuid::Uuid;
 #[derive(Clone)]
 pub struct AppState {
     pub platform: Arc<RwLock<CompliancePlatform>>,
+    pub idempotency: IdempotencyStore,
 }
 
 impl AppState {
@@ -43,6 +47,7 @@ impl AppState {
             platform: Arc::new(RwLock::new(
                 CompliancePlatform::new_pilot_staged(Utc::now()),
             )),
+            idempotency: IdempotencyStore::default(),
         }
     }
 
@@ -51,6 +56,7 @@ impl AppState {
             platform: Arc::new(RwLock::new(CompliancePlatform::new_empty_fail_closed(
                 Utc::now(),
             ))),
+            idempotency: IdempotencyStore::default(),
         }
     }
 }
@@ -102,6 +108,7 @@ pub fn build_router(state: AppState) -> Router {
             header::ACCEPT,
             header::AUTHORIZATION,
             header::COOKIE,
+            header::HeaderName::from_static(idempotency::IDEMPOTENCY_KEY_HEADER),
         ])
         .allow_credentials(true);
 
@@ -182,6 +189,10 @@ pub fn build_router(state: AppState) -> Router {
             post(release_legal_hold),
         )
         .route("/api/v1/ops/audit", get(list_audit_events))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            idempotency_middleware,
+        ))
         .layer(cors)
         .with_state(state)
 }

@@ -1,11 +1,12 @@
 "use client";
 
+import { usePilotMutation } from "@/hooks/usePilotMutation";
+
 import { EmptyListState, ListSkeleton } from "@/components/AsyncListState";
 import { useCallback, useEffect, useState } from "react";
 import { FinanceEstimateCard, ManualHandoffCard, LoanAvailabilityCard, type FinanceOutcome } from "@/components/FarmerResponseCards";
 import { formatInr } from "@/lib/i18n";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
-import { TrustBanner } from "@/components/TrustBanner";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import {
   LiveFeedbackRegion,
@@ -13,11 +14,11 @@ import {
 } from "@/components/LiveFeedback";
 import {
   apiFetch,
-  requestJson,
   type ChecklistResponse,
 } from "@/lib/api";
 
 export default function FarmerFinancePage() {
+  const { requestJson, busy } = usePilotMutation();
   const { locale, t } = useLocale();
   const [checklist, setChecklist] = useState<ChecklistResponse | null>(null);
   const [commodity, setCommodity] = useState("WHEAT");
@@ -139,8 +140,8 @@ export default function FarmerFinancePage() {
     <>
       <LiveFeedbackRegion status={status} error={error} />
       {isOffline && (
-        <div className="btn-row">
-          <TrustBanner tone="warning" message={t.offline.banner} />
+        <div className="offline-alert-banner" role="alert" data-testid="offline-alert-banner">
+          <p className="offline-alert-text">{t.offline.banner}</p>
           <button
             type="button"
             className="btn btn-secondary"
@@ -239,7 +240,7 @@ export default function FarmerFinancePage() {
             <button
               type="button"
               className="btn btn-secondary"
-              disabled={isOffline}
+              disabled={isOffline || busy}
               onClick={handleHypotheticalCalc}
             >
               {t.finance.calculateButton}
@@ -247,7 +248,7 @@ export default function FarmerFinancePage() {
             <button
               type="button"
               className="btn"
-              disabled={isOffline}
+              disabled={isOffline || busy}
               onClick={handleManualHandoff}
             >
               {t.finance.handoffButton}

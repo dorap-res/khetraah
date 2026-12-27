@@ -63,7 +63,10 @@ export interface FarmerMessages {
     grievanceCardDesc: string;
     grievanceLabel: string;
     grievancePlaceholder: string;
-    grievanceDefaultSummary: string;
+    grievanceRequired: string;
+    offlineIssue: string;
+    reloadCrews: string;
+    workerLimit: (capacity: number) => string;
     grievanceSubmit: string;
     grievanceSentBanner: string;
     grievanceFailed: string;

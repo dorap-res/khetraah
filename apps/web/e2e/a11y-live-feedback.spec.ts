@@ -503,6 +503,7 @@ test.describe("Role-gated route groups, session isolation, and live feedback", (
     await page
       .getByRole("button", { name: "Place Dispute Legal Hold" })
       .click();
+    await page.getByRole("dialog").getByRole("button", { name: "Confirm Legal Hold" }).click();
     await expect(statusRegion).toContainText(
       "Legal hold placed on dispute_case_001 for farmer_pilot_001."
     );

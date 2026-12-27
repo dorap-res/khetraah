@@ -1,7 +1,11 @@
 "use client";
 
+import { FieldError, getFieldErrorProps } from "@/components/FieldError";
+import { generateIdempotencyKey } from "@/lib/apiClient";
+import { usePilotMutation } from "@/hooks/usePilotMutation";
+
 import { EmptyListState, ListSkeleton } from "@/components/AsyncListState";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { EntityActionCard } from "@/components/EntityActionCard";
 import {
   ConfirmActionDialog,
@@ -11,7 +15,6 @@ import { ConsentGate } from "@/components/ConsentGate";
 import { BookingReceiptCard, GrievanceConfirmationCard, type BookingReceiptData, type GrievanceConfirmationData } from "@/components/FarmerResponseCards";
 import { formatInrFromPaise } from "@/lib/i18n";
 import { useLocale } from "@/lib/i18n/LocaleProvider";
-import { TrustBanner } from "@/components/TrustBanner";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import {
   LiveFeedbackRegion,
@@ -19,7 +22,6 @@ import {
 } from "@/components/LiveFeedback";
 import {
   apiFetch,
-  requestJson,
   type CrewProfile,
 } from "@/lib/api";
 
@@ -34,6 +36,7 @@ interface PendingConfirmation {
 }
 
 export default function FarmerHomePage() {
+  const { requestJson, busy } = usePilotMutation();
   const { locale, t } = useLocale();
   const [crews, setCrews] = useState<CrewProfile[]>([]);
   const { status, error, announceStatus, announceError } =
@@ -49,6 +52,10 @@ export default function FarmerHomePage() {
     dpdp?: string;
     labour?: string;
   }>({});
+  // A dispatch retry must reuse the original consent as well as the dispatch.
+  const bookingAttempt = useRef<{ signature: string; consent: string; dispatch: string } | null>(null);
+  const [workersError, setWorkersError] = useState<string | null>(null);
+  const [grievanceError, setGrievanceError] = useState<string | null>(null);
   const [workersCount, setWorkersCount] = useState(4);
   const [grievanceText, setGrievanceText] = useState("");
   const [grievanceOutcome, setGrievanceOutcome] = useState<GrievanceConfirmationData | null>(null);
@@ -86,6 +93,13 @@ export default function FarmerHomePage() {
     if (!dpdpAck || !labourAck) {
       return;
     }
+    if (!Number.isInteger(workersCount) || workersCount < 1 || workersCount > crew.capacity) {
+      const message = t.labour.workerLimit(crew.capacity);
+      setWorkersError(message);
+      announceError(message);
+      return;
+    }
+    setWorkersError(null);
     setConsentErrors({});
     const perWorkerWage = formatInrFromPaise(crew.wage_paise, locale);
     const totalDailyWage = formatInrFromPaise(crew.wage_paise * safeWorkersCount, locale);
@@ -130,6 +144,11 @@ export default function FarmerHomePage() {
       return;
     }
     try {
+      const signature = JSON.stringify([crew.crew_id, safeWorkersCount, locale]);
+      if (bookingAttempt.current?.signature !== signature) {
+        bookingAttempt.current = { signature, consent: generateIdempotencyKey(), dispatch: generateIdempotencyKey() };
+      }
+      const attempt = bookingAttempt.current;
       const consentRes = await requestJson<{ consent_id?: string; detail?: string }>(
         "/api/v1/consents",
         {
@@ -139,9 +158,11 @@ export default function FarmerHomePage() {
           policy_version: "COUNSEL-DPDP-2026-01",
           locale,
           ttl_days: 30,
-        }
+        },
+        { retryKey: attempt.consent }
       );
       if (!consentRes.ok || !consentRes.data?.consent_id) {
+        if (consentRes.status < 500) bookingAttempt.current = null;
         announceError(t.labour.consentFailed);
         return;
       }
@@ -160,7 +181,8 @@ export default function FarmerHomePage() {
         consent_id: consentRes.data.consent_id,
         labour_disclaimer_acknowledged: labourAck,
         continuous_location_surveillance: false,
-      });
+      }, { retryKey: attempt.dispatch });
+      if (dispatchRes.status < 500) bookingAttempt.current = null;
       if (!dispatchRes.ok || !dispatchRes.data) {
         announceError(t.labour.bookingFailed);
         return;
@@ -186,7 +208,13 @@ export default function FarmerHomePage() {
   }
 
   async function handleSubmitGrievance() {
-    const summaryText = grievanceText.trim() || t.labour.grievanceDefaultSummary;
+    const summaryText = grievanceText.trim();
+    if (!summaryText) {
+      setGrievanceError(t.labour.grievanceRequired);
+      announceError(t.labour.grievanceRequired);
+      return;
+    }
+    setGrievanceError(null);
     setGrievanceOutcome(null);
     if (isOffline) {
       setGrievanceOutcome({
@@ -271,8 +299,8 @@ export default function FarmerHomePage() {
     <>
       <LiveFeedbackRegion status={status} error={error} />
       {isOffline && (
-        <div className="btn-row">
-          <TrustBanner tone="warning" message={t.offline.banner} />
+        <div className="offline-alert-banner" role="alert" data-testid="offline-alert-banner">
+          <p className="offline-alert-text">{t.offline.banner}</p>
           <button
             type="button"
             className="btn btn-secondary"
@@ -309,16 +337,23 @@ export default function FarmerHomePage() {
             <label htmlFor="workersCount">{t.labour.workersLabel}</label>
             <input
               id="workersCount"
+              {...getFieldErrorProps("workersCount-error", workersError)}
               className="num-tabular"
               type="number"
               min={1}
               max={6}
               value={workersCount}
-              onChange={(e) => setWorkersCount(Number(e.target.value))}
+              onChange={(e) => { setWorkersCount(Number(e.target.value)); setWorkersError(null); }}
             />
+            <FieldError id="workersCount-error" message={workersError} />
           </div>
-          {loading ? <ListSkeleton label={t.labour.bookCardTitle} /> : crews.length === 0 && (
-            <EmptyListState message={isOffline ? t.labour.noCrewsOffline : t.labour.noCrewsEmpty}
+          {isOffline ? (
+            <div className="recovery-card" data-testid="crews-recovery-card">
+              <p className="recovery-card-desc">{t.labour.noCrewsOffline}</p>
+              <button type="button" className="btn btn-secondary" onClick={() => void loadCrews()}>{t.labour.reloadCrews}</button>
+            </div>
+          ) : loading ? <ListSkeleton label={t.labour.bookCardTitle} /> : crews.length === 0 && (
+            <EmptyListState message={t.labour.noCrewsEmpty}
               retryLabel={t.offline.retryButton} onRetry={() => void loadCrews()} />
           )}
           {crews.map((crew) => {
@@ -342,7 +377,7 @@ export default function FarmerHomePage() {
                   actions={[
                     {
                       label: t.labour.bookButton,
-                      disabled: isOffline || !bothConsentsChecked,
+                      disabled: busy || isOffline || !bothConsentsChecked,
                       onClick: (e) => requestBookCrew(crew, e.currentTarget),
                     },
                   ]}
@@ -368,20 +403,23 @@ export default function FarmerHomePage() {
             <label htmlFor="grievanceText">{t.labour.grievanceLabel}</label>
             <textarea
               id="grievanceText"
+              {...getFieldErrorProps("grievanceText-error", grievanceError)}
               rows={3}
               placeholder={t.labour.grievancePlaceholder}
               value={grievanceText}
-              onChange={(e) => setGrievanceText(e.target.value)}
+              onChange={(e) => { setGrievanceText(e.target.value); setGrievanceError(null); }}
             />
+            <FieldError id="grievanceText-error" message={grievanceError} />
           </div>
           <button
             type="button"
             className="btn btn-secondary"
-            disabled={isOffline}
+            disabled={isOffline || busy}
             onClick={handleSubmitGrievance}
           >
             {t.labour.grievanceSubmit}
           </button>
+          {isOffline && <p className="offline-inline-notice">{t.labour.offlineIssue}</p>}
           {grievanceOutcome && (
             <div role="region" aria-labelledby="grievance-result-heading">
               <h3 id="grievance-result-heading">{t.labour.grievanceReceiptTitle}</h3>
@@ -399,7 +437,7 @@ export default function FarmerHomePage() {
         cancelLabel={t.dialog.cancel}
         variant={pendingConfirmation?.variant ?? "danger"}
         pending={isConfirming}
-        disabled={isOffline}
+        disabled={isOffline || busy}
         returnFocusTo={pendingConfirmation?.triggerEl ?? null}
         onConfirm={handleConfirmPendingAction}
         onCancel={handleCancelPendingAction}

@@ -1,5 +1,8 @@
 "use client";
 
+import { FieldError, getFieldErrorProps } from "@/components/FieldError";
+import { usePilotMutation } from "@/hooks/usePilotMutation";
+
 import { EmptyListState, ListSkeleton } from "@/components/AsyncListState";
 import { useCallback, useEffect, useState } from "react";
 import { EntityActionCard } from "@/components/EntityActionCard";
@@ -21,7 +24,6 @@ import {
 import {
   apiFetch,
   getErrorDetail,
-  requestJson,
   type AuditEvent,
   type ComplianceSnapshot,
   type PartnerRecord,
@@ -38,8 +40,15 @@ interface PendingConfirmation {
 }
 
 export default function OpsCompliancePage() {
+  const { requestJson, busy } = usePilotMutation();
   const [snapshot, setSnapshot] = useState<ComplianceSnapshot | null>(null);
   const [audit, setAudit] = useState<AuditEvent[]>([]);
+  const [retentionErrors, setRetentionErrors] = useState<{
+    rawMedia?: string;
+    drafts?: string;
+    transcripts?: string;
+  }>({});
+
   const [rawMediaDays, setRawMediaDays] = useState(30);
   const [draftsDays, setDraftsDays] = useState(30);
   const [transcriptsDays, setTranscriptsDays] = useState(180);
@@ -89,6 +98,29 @@ export default function OpsCompliancePage() {
   }, [loadCompliance]);
 
   async function handleUpdateRetention() {
+    const nextErrors: {
+      rawMedia?: string;
+      drafts?: string;
+      transcripts?: string;
+    } = {};
+    if (!Number.isInteger(rawMediaDays) || rawMediaDays < 1) {
+      nextErrors.rawMedia = "Raw media retention must be at least 1 day.";
+    }
+    if (!Number.isInteger(draftsDays) || draftsDays < 1) {
+      nextErrors.drafts = "Unverified drafts retention must be at least 1 day.";
+    }
+    if (!Number.isInteger(transcriptsDays) || transcriptsDays < 1) {
+      nextErrors.transcripts = "Transcripts retention must be at least 1 day.";
+    }
+    if (nextErrors.rawMedia || nextErrors.drafts || nextErrors.transcripts) {
+      setRetentionErrors(nextErrors);
+      announceError(
+        "Invalid request: All DPDP retention durations must be greater than zero."
+      );
+      return;
+    }
+    setRetentionErrors({});
+
     try {
       const { ok, data } = await requestJson(
         "/api/v1/ops/retention-policy",
@@ -118,6 +150,26 @@ export default function OpsCompliancePage() {
         "Unable to reach Rust compliance API while updating retention policy."
       );
     }
+  }
+
+  function requestPlaceLegalHold(triggerEl: HTMLElement | null) {
+    setPendingConfirmation({
+      title: "Confirm Dispute Legal Hold",
+      description:
+        "Placing a legal hold preserves records in scope from automated deletion until the open wage dispute is resolved and the hold is released.",
+      details: [
+        { label: "Subject", value: legalHoldSubjectId.trim() || "farmer_pilot_001" },
+        { label: "Resource scope", value: "dispute_case_001" },
+        {
+          label: "Legal basis",
+          value: "Open wage dispute statutory preservation",
+        },
+      ],
+      confirmLabel: "Confirm Legal Hold",
+      variant: "danger",
+      triggerEl,
+      execute: handlePlaceLegalHold,
+    });
   }
 
   async function handlePlaceLegalHold() {
@@ -317,31 +369,46 @@ export default function OpsCompliancePage() {
             <label htmlFor="rawMediaDays">Raw Media Retention (days)</label>
             <input
               id="rawMediaDays"
+              {...getFieldErrorProps("rawMediaDays-error", retentionErrors.rawMedia)}
               className="num-tabular"
               type="number"
               value={rawMediaDays}
-              onChange={(e) => setRawMediaDays(Number(e.target.value))}
+              onChange={(e) => {
+                setRawMediaDays(Number(e.target.value));
+                setRetentionErrors((prev) => ({ ...prev, rawMedia: undefined }));
+              }}
             />
+            <FieldError id="rawMediaDays-error" message={retentionErrors.rawMedia} />
           </div>
           <div className="field">
             <label htmlFor="draftsDays">Unverified Drafts Retention (days)</label>
             <input
               id="draftsDays"
+              {...getFieldErrorProps("draftsDays-error", retentionErrors.drafts)}
               className="num-tabular"
               type="number"
               value={draftsDays}
-              onChange={(e) => setDraftsDays(Number(e.target.value))}
+              onChange={(e) => {
+                setDraftsDays(Number(e.target.value));
+                setRetentionErrors((prev) => ({ ...prev, drafts: undefined }));
+              }}
             />
+            <FieldError id="draftsDays-error" message={retentionErrors.drafts} />
           </div>
           <div className="field">
             <label htmlFor="transcriptsDays">Transcripts Retention (days)</label>
             <input
               id="transcriptsDays"
+              {...getFieldErrorProps("transcriptsDays-error", retentionErrors.transcripts)}
               className="num-tabular"
               type="number"
               value={transcriptsDays}
-              onChange={(e) => setTranscriptsDays(Number(e.target.value))}
+              onChange={(e) => {
+                setTranscriptsDays(Number(e.target.value));
+                setRetentionErrors((prev) => ({ ...prev, transcripts: undefined }));
+              }}
             />
+            <FieldError id="transcriptsDays-error" message={retentionErrors.transcripts} />
           </div>
           <div className="field">
             <label htmlFor="legalHoldSubjectId">
@@ -356,15 +423,15 @@ export default function OpsCompliancePage() {
           <div className="btn-row">
             <button
               className="btn"
-              disabled={isOffline}
+              disabled={isOffline || busy}
               onClick={() => void handleUpdateRetention()}
             >
               Save Retention Policy
             </button>
             <button
               className="btn btn-secondary"
-              disabled={isOffline}
-              onClick={() => void handlePlaceLegalHold()}
+              disabled={isOffline || busy}
+              onClick={(event) => requestPlaceLegalHold(event.currentTarget)}
             >
               Place Dispute Legal Hold
             </button>
@@ -394,7 +461,7 @@ export default function OpsCompliancePage() {
           <div className="btn-row">
             <button
               className="btn btn-danger"
-              disabled={isOffline}
+              disabled={isOffline || busy}
               onClick={() => void handleVerifyFin04Blocked()}
             >
               Verify FIN-04 Live Referral Blocked
@@ -464,7 +531,7 @@ export default function OpsCompliancePage() {
                         {
                           label: "Revoke Partner Immediately",
                           variant: "danger",
-                          disabled: isOffline,
+                          disabled: busy || isOffline,
                           onClick: (e) =>
                             requestRevokePartner(p, e.currentTarget),
                         },
@@ -499,7 +566,7 @@ export default function OpsCompliancePage() {
         confirmLabel={pendingConfirmation?.confirmLabel ?? "Confirm"}
         variant={pendingConfirmation?.variant ?? "danger"}
         pending={isConfirming}
-        disabled={isOffline}
+        disabled={isOffline || busy}
         returnFocusTo={pendingConfirmation?.triggerEl ?? null}
         onConfirm={handleConfirmPendingAction}
         onCancel={handleCancelPendingAction}

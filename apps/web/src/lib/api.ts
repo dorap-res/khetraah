@@ -21,6 +21,7 @@ export async function apiFetch(
   init: RequestInit = {}
 ): Promise<Response> {
   return fetch(`${API_BASE}${path}`, {
+    signal: AbortSignal.timeout(10_000),
     ...init,
     credentials: "include",
   });
