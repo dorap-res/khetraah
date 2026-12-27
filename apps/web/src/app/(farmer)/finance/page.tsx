@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyListState, ListSkeleton } from "@/components/AsyncListState";
 import { useCallback, useEffect, useState } from "react";
 import {
   RecordSummaryCard,
@@ -33,7 +34,9 @@ export default function FarmerFinancePage() {
     useFeedbackAnnouncer();
   const { isOffline, reportApiSuccess, reportApiFailure } = useOnlineStatus();
 
+  const [loading, setLoading] = useState(true);
   const loadChecklist = useCallback(async () => {
+    setLoading(true);
     try {
       const checkRes = await apiFetch("/api/v1/finance/checklist");
       if (checkRes.ok) {
@@ -42,6 +45,8 @@ export default function FarmerFinancePage() {
       reportApiSuccess();
     } catch {
       reportApiFailure();
+    } finally {
+      setLoading(false);
     }
   }, [reportApiSuccess, reportApiFailure]);
 
@@ -213,6 +218,9 @@ export default function FarmerFinancePage() {
             credentials are collected.
           </div>
           <h3>Educational Eligibility Checklist</h3>
+          {loading ? <ListSkeleton label="Loading educational checklist" compact /> : !checklist?.educational_checklist?.length && (
+            <EmptyListState message="No educational eligibility checklist items are loaded yet." onRetry={() => void loadChecklist()} />
+          )}
           <ul>
             {(checklist?.educational_checklist ?? []).map((item, idx) => (
               <li key={idx} className="muted">
@@ -221,6 +229,9 @@ export default function FarmerFinancePage() {
             ))}
           </ul>
           <h3>Borrower Rights Notice</h3>
+          {loading ? <ListSkeleton label="Loading borrower rights notices" compact /> : !checklist?.borrower_rights_notices?.length && (
+            <EmptyListState message="No borrower rights notices are loaded yet." onRetry={() => void loadChecklist()} />
+          )}
           <ul>
             {(checklist?.borrower_rights_notices ?? []).map((item, idx) => (
               <li key={idx} className="muted">

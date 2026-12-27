@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyListState, ListSkeleton } from "@/components/AsyncListState";
 import { useCallback, useEffect, useState } from "react";
 import { EntityActionCard } from "@/components/EntityActionCard";
 import {
@@ -54,7 +55,9 @@ export default function OpsCompliancePage() {
     useFeedbackAnnouncer();
   const { isOffline, reportApiSuccess, reportApiFailure } = useOnlineStatus();
 
+  const [loading, setLoading] = useState(true);
   const loadCompliance = useCallback(async () => {
+    setLoading(true);
     try {
       const [snapRes, auditRes] = await Promise.all([
         apiFetch("/api/v1/ops/compliance"),
@@ -73,6 +76,8 @@ export default function OpsCompliancePage() {
       reportApiSuccess();
     } catch {
       reportApiFailure();
+    } finally {
+      setLoading(false);
     }
   }, [reportApiSuccess, reportApiFailure]);
 
@@ -366,6 +371,9 @@ export default function OpsCompliancePage() {
           </div>
 
           <h3>Region / Category / Channel Feature Flags</h3>
+          {loading ? <ListSkeleton label="Loading feature flags" compact /> : !snapshot?.feature_flags?.length && (
+            <EmptyListState message="No region or channel feature flags are loaded." onRetry={() => void loadCompliance()} />
+          )}
           {(snapshot?.feature_flags ?? []).map((flag, i) => (
             <div key={i} className="list-item">
               <strong>
@@ -414,6 +422,9 @@ export default function OpsCompliancePage() {
             </div>
           )}
 
+          {loading ? <ListSkeleton label="Loading approvals" compact /> : !snapshot?.approvals?.length && (
+            <EmptyListState message="No counsel signoff records are available." onRetry={() => void loadCompliance()} />
+          )}
           {(snapshot?.approvals ?? []).map((a) => (
             <div key={a.approval_id} className="list-item">
               <strong>{a.gate_key}</strong> <StatusBadge status={a.status} />
@@ -424,6 +435,9 @@ export default function OpsCompliancePage() {
           ))}
 
           <h3>Vendor &amp; Partner DPAs</h3>
+          {loading ? <ListSkeleton label="Loading partners" compact /> : !partners?.length && (
+            <EmptyListState message="No vendor or partner DPAs are registered." onRetry={() => void loadCompliance()} />
+          )}
           {partners.map((p) => {
             const partnerTitle = `${p.partner_name} (${p.kind})`;
             return (
@@ -462,6 +476,9 @@ export default function OpsCompliancePage() {
           })}
 
           <h3>Recent Compliance Audit Events ({audit.length})</h3>
+          {loading ? <ListSkeleton label="Loading audit" compact /> : !audit?.length && (
+            <EmptyListState message="No compliance audit events recorded yet." onRetry={() => void loadCompliance()} />
+          )}
           {audit.slice(0, 5).map((evt) => (
             <div key={evt.event_id} className="list-item">
               <strong>{evt.action}</strong> —{" "}

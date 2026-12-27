@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyListState, ListSkeleton } from "@/components/AsyncListState";
 import { useCallback, useEffect, useState } from "react";
 import { EntityActionCard } from "@/components/EntityActionCard";
 import {
@@ -59,7 +60,9 @@ export default function FarmerHomePage() {
 
   const { isOffline, reportApiSuccess, reportApiFailure } = useOnlineStatus();
 
+  const [loading, setLoading] = useState(true);
   const loadCrews = useCallback(async () => {
+    setLoading(true);
     try {
       const crewRes = await apiFetch("/api/v1/labour/crews");
       if (crewRes.ok) {
@@ -68,6 +71,8 @@ export default function FarmerHomePage() {
       reportApiSuccess();
     } catch {
       reportApiFailure();
+    } finally {
+      setLoading(false);
     }
   }, [reportApiSuccess, reportApiFailure]);
 
@@ -397,12 +402,10 @@ export default function FarmerHomePage() {
               onChange={(e) => setWorkersCount(Number(e.target.value))}
             />
           </div>
-          {crews.length === 0 && (
-            <p className="muted">
-              {isOffline
-                ? "Verified crews will load once connection returns."
-                : "No verified crews available yet."}
-            </p>
+          {loading ? <ListSkeleton label="Loading verified crews" /> : crews.length === 0 && (
+            <EmptyListState message="No verified crews are currently available."
+              guidance="Try again or contact your FPO coordinator." retryLabel="Retry loading crews"
+              onRetry={() => void loadCrews()} />
           )}
           {crews.map((crew) => (
             <EntityActionCard

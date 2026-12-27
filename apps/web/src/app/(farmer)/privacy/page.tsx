@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyListState, ListSkeleton } from "@/components/AsyncListState";
 import { useCallback, useEffect, useState } from "react";
 import { EntityActionCard } from "@/components/EntityActionCard";
 import {
@@ -51,7 +52,9 @@ export default function FarmerPrivacyPage() {
     useFeedbackAnnouncer();
   const { isOffline, reportApiSuccess, reportApiFailure } = useOnlineStatus();
 
+  const [loading, setLoading] = useState(true);
   const loadPrivacyState = useCallback(async () => {
+    setLoading(true);
     try {
       const [consentRes, policyRes] = await Promise.all([
         apiFetch("/api/v1/consents"),
@@ -66,6 +69,8 @@ export default function FarmerPrivacyPage() {
       reportApiSuccess();
     } catch {
       reportApiFailure();
+    } finally {
+      setLoading(false);
     }
   }, [reportApiSuccess, reportApiFailure]);
 
@@ -379,10 +384,8 @@ export default function FarmerPrivacyPage() {
           </div>
 
           <h3>Your Recorded Consents</h3>
-          {consents.length === 0 && (
-            <p className="muted">
-              No consents recorded yet. Book a crew in Farm Work to create one.
-            </p>
+          {loading ? <ListSkeleton label="Loading consents" /> : consents.length === 0 && (
+            <EmptyListState message="No recorded consents yet." onRetry={() => void loadPrivacyState()} />
           )}
           {consents.map((c) => {
             const consentTitle = `${c.purpose} → ${c.recipient}`;
