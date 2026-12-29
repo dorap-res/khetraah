@@ -23,10 +23,10 @@ assert result["demo"] == [], "Local demo credentials must not be exposed"
 assert result["enabled"] is False, "AI provider must be opt-in"
 PY
 test "$(curl -s -o /dev/null -w '%{http_code}' "$base/home")" = 307
-test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"inviteCode":"KHED-FARMER-01"}' "$base/api/v1/auth/session")" = 401
+test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"invite_code":"KHED-FARMER-01"}' "$base/api/v1/auth/session")" = 401
 curl --fail --silent --show-error -D "$tmp/headers" -o "$tmp/session.json" \
   -H 'Content-Type: application/json' \
-  -d "{\"inviteCode\":\"$invite\"}" "$base/api/v1/auth/session"
+  -d "{\"invite_code\":\"$invite\"}" "$base/api/v1/auth/session"
 cookie="$(python - "$tmp/headers" <<'PY'
 import sys
 
