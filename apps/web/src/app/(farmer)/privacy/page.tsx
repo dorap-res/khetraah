@@ -145,6 +145,15 @@ export default function FarmerPrivacyPage() {
     }
   }
 
+  function purposeName(record: ConsentRecord) {
+    return formatConsentPurpose(
+      record.purpose === "ASSISTANT" && record.field_scope?.includes("images")
+        ? "ASSISTANT_IMAGES"
+        : record.purpose,
+      t,
+    );
+  }
+
   function requestWithdrawConsent(
     consent: ConsentRecord,
     triggerEl: HTMLElement | null,
@@ -155,7 +164,7 @@ export default function FarmerPrivacyPage() {
       details: [
         {
           label: t.privacy.detailPurpose,
-          value: formatConsentPurpose(consent.purpose, t),
+          value: purposeName(consent),
         },
         { label: t.privacy.detailSharedWith, value: consent.recipient },
       ],
@@ -241,7 +250,7 @@ export default function FarmerPrivacyPage() {
 
   const consentTitleCounts = new Map<string, number>();
   for (const consent of consents) {
-    const title = `${formatConsentPurpose(consent.purpose, t)} — ${consent.recipient}`;
+    const title = `${purposeName(consent)} — ${consent.recipient}`;
     consentTitleCounts.set(title, (consentTitleCounts.get(title) ?? 0) + 1);
   }
 
@@ -306,7 +315,7 @@ export default function FarmerPrivacyPage() {
             )
           )}
           {consents.map((c) => {
-            const purposeLabel = formatConsentPurpose(c.purpose, t);
+            const purposeLabel = purposeName(c);
             const consentTitle = `${purposeLabel} — ${c.recipient}`;
             return (
               <EntityActionCard
@@ -320,6 +329,9 @@ export default function FarmerPrivacyPage() {
                 }
                 metadata={
                   <>
+                    {c.granted_at && (
+                      <p>{new Date(c.granted_at).toLocaleString(locale)}</p>
+                    )}
                     {t.privacy.statusLabel}:{" "}
                     <StatusBadge
                       status={c.status}

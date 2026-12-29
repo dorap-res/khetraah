@@ -13,7 +13,7 @@ test("a farmer plans within budget, a cooperative records a reply, and other far
   await page.locator("#inviteCode").fill("KHED-FARMER-02");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.locator("textarea").fill("उद्या ४ कामगार");
-  await page.locator("textarea").press("Enter");
+  await page.locator(".crew-shortcut").click();
   await expect(page.locator("#workersCount")).toHaveValue("4");
   // Use a separate day from any other test running in the same pilot.
   const nextWeek = new Date(Date.now() + 7 * 86400000)

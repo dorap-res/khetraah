@@ -28,6 +28,19 @@ interface Catalog {
 interface Settings {
   tenant: string;
   enabled: boolean;
+  provider: string;
+  voice: boolean;
+  // Operator switch for tap-to-listen with the device's own speech engine.
+  device_voice?: boolean;
+  vision: boolean;
+  weather: boolean;
+  demo: { code: string; name: string; role: "FARMER" | "OPS" }[];
+  photos: {
+    count: number;
+    fileBytes: number;
+    totalBytes: number;
+    formats: string[];
+  };
   locales: Record<SupportedLocale, Catalog>;
   ops: Record<string, string>;
   booking_consent: Omit<Settings["consent"], "recipient">;

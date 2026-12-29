@@ -5,7 +5,8 @@ import { CrewDesk, useCrewDesk } from "@/components/CrewDesk";
 import { CrewEstimate } from "@/components/CrewEstimate";
 import { workDay, dateLabel, remaining } from "@/lib/crewPlan";
 import { FieldError, getFieldErrorProps } from "@/components/FieldError";
-import { generateIdempotencyKey } from "@/lib/apiClient";
+import { WeatherButton } from "@/components/Weather";
+import { useCrewBooking } from "@/hooks/useCrewBooking";
 import { usePilotMutation } from "@/hooks/usePilotMutation";
 
 import { EmptyListState, ListSkeleton } from "@/components/AsyncListState";
@@ -58,12 +59,7 @@ export default function FarmWorkPage() {
     dpdp?: string;
     labour?: string;
   }>({});
-  // A dispatch retry must reuse the original consent as well as the dispatch.
-  const bookingAttempt = useRef<{
-    signature: string;
-    consent: string;
-    dispatch: string;
-  } | null>(null);
+  const book = useCrewBooking(requestJson);
   const [workersError, setWorkersError] = useState<string | null>(null);
   const [grievanceError, setGrievanceError] = useState<string | null>(null);
   const params = useSearchParams();
@@ -200,82 +196,21 @@ export default function FarmWorkPage() {
       return;
     }
     try {
-      const signature = JSON.stringify([
-        crew.crew_id,
-        day,
-        crew.wage_paise,
-        safeWorkersCount,
-        locale,
-      ]);
-      if (bookingAttempt.current?.signature !== signature) {
-        bookingAttempt.current = {
-          signature,
-          consent: generateIdempotencyKey(),
-          dispatch: generateIdempotencyKey(),
-        };
-      }
-      const attempt = bookingAttempt.current;
-      const consentRes = await requestJson<{
-        consent_id?: string;
-        detail?: string;
-      }>(
-        "/api/v1/consents",
-        {
-          ...settings.booking_consent,
-          recipient: crew.crew_name,
-          locale,
-        },
-        { retryKey: attempt.consent },
-      );
-      if (!consentRes.ok || !consentRes.data?.consent_id) {
-        if (consentRes.status < 500) bookingAttempt.current = null;
-        announceError(t.labour.consentFailed);
-        return;
-      }
-
-      const dispatchRes = await requestJson<{
-        detail?: string;
-        status?: string;
-        dispatch_id?: string;
-        workers_allocated?: number;
-        wage_paise_per_worker?: number;
-        total_wage_paise?: number;
-      }>(
-        "/api/v1/labour/dispatch",
-        {
-          crew_id: crew.crew_id,
-          work_date: day,
-          quoted_wage_paise: crew.wage_paise,
-          region: crew.region,
-          channel: "PWA",
-          workers_requested: safeWorkersCount,
-          consent_id: consentRes.data.consent_id,
-          labour_disclaimer_acknowledged: labourAck,
-          continuous_location_surveillance: false,
-        },
-        { retryKey: attempt.dispatch },
-      );
-      if (dispatchRes.status < 500) bookingAttempt.current = null;
-      if (
-        !dispatchRes.ok ||
-        !dispatchRes.data?.status ||
-        dispatchRes.data.workers_allocated == null ||
-        dispatchRes.data.wage_paise_per_worker == null ||
-        dispatchRes.data.total_wage_paise == null
-      ) {
-        announceError(t.labour.bookingFailed);
+      const result = await book(crew, day, safeWorkersCount, labourAck);
+      if (!result.receipt) {
+        announceError(result.error);
         void desk.refresh();
         void loadCrews();
         return;
       }
-      setLastDispatch(dispatchRes.data.dispatch_id);
+      setLastDispatch(result.receipt.id);
       setDispatchOutcome({
         kind: "booking",
-        status: dispatchRes.data.status,
+        status: result.receipt.status,
         crewName: crew.crew_name,
-        workersAllocated: dispatchRes.data.workers_allocated,
-        wagePaisePerWorker: dispatchRes.data.wage_paise_per_worker,
-        totalWagePaise: dispatchRes.data.total_wage_paise,
+        workersAllocated: result.receipt.count,
+        wagePaisePerWorker: result.receipt.wage,
+        totalWagePaise: result.receipt.total,
       });
       announceStatus(t.labour.bookingSentBanner(crew.crew_name));
       setDpdpAck(false);
@@ -442,6 +377,13 @@ export default function FarmWorkPage() {
               <FieldError id="workersCount-error" message={workersError} />
             </div>
           </div>
+          <WeatherButton
+            day={day}
+            crew={primaryCrew}
+            workers={workersCount}
+            apply={changeDay}
+            disabled={busy || isOffline}
+          />
           {!dateValid && (
             <p role="alert" className="field-error">
               {ui.crewDateError}

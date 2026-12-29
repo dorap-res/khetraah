@@ -25,7 +25,8 @@ MAX_KEY_LENGTH = 256
 
 # Authentication responses set or clear cookies and must never be replayed. Assistant chat/voice
 # responses carry assistant audio and per-request consent checks, so they are never cached.
-EXCLUDED_PATH_PREFIXES: tuple[str, ...] = ("/api/v1/auth/", "/api/v1/assistant")
+# Weather POSTs are private lookups, not writes. Always recheck source approval and freshness.
+EXCLUDED_PATH_PREFIXES: tuple[str, ...] = ("/api/v1/auth/", "/api/v1/assistant", "/api/v1/weather/")
 
 CacheKey = tuple[str, str, str]  # (method, uri, scoped key)
 

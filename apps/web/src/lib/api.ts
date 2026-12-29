@@ -21,10 +21,42 @@ export async function apiFetch(
   init: RequestInit = {}
 ): Promise<Response> {
   return fetch(`${API_BASE}${path}`, {
-    signal: AbortSignal.timeout(10_000),
     ...init,
+    signal: init.signal ?? withDeadline(undefined, 10_000),
     credentials: "include",
   });
+}
+
+// One signal for "the caller cancelled or the deadline passed". AbortSignal.any needs
+// Safari 17.4+ and Chrome 116+, so older phones get an equivalent controller.
+export function withDeadline(
+  signal: AbortSignal | undefined,
+  ms: number,
+): AbortSignal {
+  if (typeof AbortSignal.timeout === "function") {
+    if (!signal) return AbortSignal.timeout(ms);
+    if (typeof AbortSignal.any === "function")
+      return AbortSignal.any([signal, AbortSignal.timeout(ms)]);
+  }
+  const controller = new AbortController();
+  const abort = (reason?: unknown) => {
+    if (!controller.signal.aborted) controller.abort(reason);
+  };
+  const timer = setTimeout(
+    () => abort(new DOMException("The deadline passed", "TimeoutError")),
+    ms,
+  );
+  controller.signal.addEventListener("abort", () => clearTimeout(timer), {
+    once: true,
+  });
+  if (signal) {
+    if (signal.aborted) abort(signal.reason);
+    else
+      signal.addEventListener("abort", () => abort(signal.reason), {
+        once: true,
+      });
+  }
+  return controller.signal;
 }
 
 export async function requestJson<T = Record<string, unknown>>(
@@ -145,6 +177,8 @@ export interface CrewProfile {
 }
 
 export interface ConsentRecord {
+  field_scope?: string[];
+  granted_at?: string;
   consent_id: string;
   subject_id: string;
   purpose: string;

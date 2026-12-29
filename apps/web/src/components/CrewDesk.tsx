@@ -8,7 +8,7 @@ import { useLocale } from "@/lib/i18n/LocaleProvider";
 import { usePilotMutation } from "@/hooks/usePilotMutation";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 
-interface Ticket {
+export interface Ticket {
   dispatch_id: string;
   farmer_id: string;
   crew_id: string;

@@ -1351,3 +1351,439 @@ dialog::backdrop {
     padding: 12px;
   }
 }
+/* In a thread the composer stays reachable while replies and approval forms scroll. */
+.composer .icon {
+  border-radius: 12px;
+}
+.composer .photo-add,
+.composer .mute {
+  color: var(--primary);
+}
+.composer .mute[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--muted);
+}
+.composer .speak {
+  padding-inline: 12px;
+}
+.photo-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  max-width: 100%;
+  padding: 4px;
+}
+.photo-tile {
+  position: relative;
+  flex: none;
+}
+.photo-tile > button:first-child {
+  display: block;
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--outline);
+  border-radius: 12px;
+  width: 88px;
+  height: 88px;
+  background: var(--paper);
+}
+.photo-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photo-tile span {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  color: var(--surface);
+  background: var(--ink);
+  border-radius: 6px;
+  font-size: 0.75rem;
+}
+.photo-tile .remove-photo {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  background: var(--surface);
+  border: 1px solid var(--outline);
+  width: 32px;
+  min-height: 32px;
+  padding: 4px;
+  box-shadow: 0 2px 4px #0001;
+}
+.photo-viewer {
+  width: min(760px, 100% - 24px);
+  border: none;
+  border-radius: 16px;
+  padding: 16px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.photo-viewer > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.photo-viewer img {
+  width: 100%;
+  height: auto;
+  max-height: 62dvh;
+  object-fit: contain;
+}
+.photo-viewer button[aria-pressed="true"] {
+  background: var(--sage);
+}
+.reuse {
+  font-size: 0.8125rem;
+  color: var(--primary);
+  min-height: 40px;
+}
+.chat-plan,
+.action-receipt {
+  width: min(100%, 540px);
+  background: var(--surfaceWarm);
+  border: 1px solid var(--outline);
+  border-radius: 16px;
+  padding: 16px;
+}
+.chat-plan > * + *,
+.action-receipt > * + * {
+  margin-top: 12px;
+}
+.chat-plan .ticket-line button {
+  min-height: 36px;
+  color: var(--muted);
+}
+.chat-plan .btn-row:empty {
+  display: none;
+}
+.chat-plan a,
+.action-receipt a {
+  text-decoration: underline;
+  color: var(--primary);
+  text-underline-offset: 4px;
+}
+.action-receipt a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+.dock .field-error {
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.chat-stage:not(.fresh) .dock {
+  max-height: 55dvh;
+  overflow-y: auto;
+  padding: 4px;
+}
+.chat-stage:not(.fresh) .conversation {
+  min-height: 0;
+}
+.composer textarea {
+  max-height: 24dvh;
+}
+@media (max-width: 540px) {
+  .photo-tile > button:first-child {
+    width: 64px;
+    height: 64px;
+  }
+  .photo-strip {
+    gap: 8px;
+    padding: 4px 0;
+  }
+  .chat-stage:not(.fresh) {
+    gap: 4px;
+  }
+  .chat-stage:not(.fresh) .composer textarea {
+    min-height: 48px;
+    max-height: 30dvh;
+  }
+  .chat-stage:not(.fresh) .caption {
+    display: none;
+  }
+  .chat-stage:not(.fresh) .dock {
+    max-height: 44dvh;
+  }
+  .chat-plan,
+  .action-receipt {
+    padding: 12px;
+  }
+  .chat-stage:not(.fresh) .crew-shortcut {
+    display: none;
+  }
+  .composer-tools {
+    gap: 4px;
+  }
+  .composer .speak {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 360px) {
+  .photo-tile > button:first-child {
+    width: 52px;
+    height: 56px;
+  }
+  .composer .speak {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+  .composer-tools {
+    flex-wrap: wrap;
+  }
+}
+
+/* Town forecasts are a date picker, never an automatic booking decision. */
+.weather-dialog {
+  width: min(608px, 100% - 24px);
+  max-height: 90dvh;
+  border: 1px solid var(--outline);
+  border-radius: 16px;
+  padding: 24px;
+  color: var(--ink);
+  background: var(--surface);
+}
+.weather-title {
+  position: sticky;
+  top: -16px;
+  z-index: 1;
+  background: var(--surface);
+}
+.weather-dialog > * + * {
+  margin-top: 16px;
+}
+.weather-title,
+.weather-location,
+.place-choice,
+.weather-dialog form,
+.capacity-row,
+.weather-action,
+.day-options button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.weather-dialog form {
+  align-items: end;
+  flex-wrap: wrap;
+}
+.weather-dialog .field {
+  margin: 0;
+  flex: 1 1 180px;
+}
+.weather-location {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.weather-location strong {
+  margin-right: auto;
+}
+.weather-credit {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted);
+}
+.weather-credit a {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.place-choice,
+.weather-action {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  border-color: var(--outline);
+  background: var(--surface);
+  color: var(--primary);
+}
+.place-choice > svg:last-child,
+.weather-action > svg:last-child {
+  margin-left: auto;
+}
+.weather-action:hover:not(:disabled),
+.place-choice:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+.day-options {
+  display: grid;
+  gap: 4px;
+}
+.day-options button {
+  padding: 12px;
+  text-align: left;
+  border-color: var(--line);
+  font-weight: 400;
+}
+.day-options button > span {
+  flex: 1;
+}
+.day-options button[aria-pressed="true"] {
+  background: var(--sage);
+  border-color: var(--primary);
+}
+.day-options button:disabled {
+  opacity: 1;
+  background: var(--paper);
+  color: var(--muted);
+}
+.day-options button:disabled svg {
+  visibility: hidden;
+}
+.day-options small,
+.weather-action small,
+.capacity-row small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  font-weight: 400;
+}
+.capacity-row {
+  padding: 12px;
+  background: var(--paper);
+  border-radius: 8px;
+  font-size: 0.875rem;
+  flex-wrap: wrap;
+}
+.connections .card code {
+  display: block;
+  padding: 12px;
+  background: var(--paper);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+}
+.demo-invites {
+  margin-top: 24px;
+  background: var(--sage);
+  padding: 16px;
+  border-radius: 12px;
+}
+.demo-invites p {
+  font-weight: 500;
+  font-size: 0.875rem;
+}
+.sign-panel .demo-invites .btn {
+  margin-top: 12px;
+  font-size: 0.875rem;
+  flex: auto;
+  width: auto;
+}
+@media (max-width: 540px) {
+  .weather-dialog {
+    padding: 16px;
+  }
+  .day-options button {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 12px 8px;
+  }
+  .day-options .day-capacity {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .day-options button > span:nth-child(2) {
+    text-align: right;
+  }
+  .weather-title {
+    top: -12px;
+  }
+
+  .day-options button svg {
+    display: none;
+  }
+  .day-options button {
+    font-size: 0.8125rem;
+  }
+  .day-options small {
+    font-size: 0.75rem;
+  }
+  .weather-dialog form button {
+    flex: auto;
+  }
+  .starters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .starters button {
+    text-align: left;
+    padding: 8px;
+    gap: 8px;
+  }
+  .weather-location button {
+    padding-inline: 8px;
+  }
+}
+
+/* Interactive assistant: lead-owned layout hooks. Feature components style themselves in styles/*.css. */
+.chat-stage {
+  position: relative;
+}
+.conversation {
+  overscroll-behavior: contain;
+}
+/* The dock is height-capped. Only the reply tray may shrink and scroll inside it, so the
+   composer and its Speak, mute and Send controls always stay fully visible. */
+.chat-stage:not(.fresh) .dock {
+  display: flex;
+  flex-direction: column;
+}
+.chat-stage:not(.fresh) .dock > * {
+  flex: none;
+}
+.chat-stage:not(.fresh) .dock > .reply-tray {
+  flex: 0 1 auto;
+  /* Notices may take space first, but the "Replying to" row always stays usable. */
+  min-height: 3.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.user p .turn-voice {
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  color: var(--primary);
+}
+@media (max-width: 540px) {
+  /* Decisions open as bottom sheets within thumb reach. Confirm stays last in the DOM. */
+  .confirm-dialog,
+  .weather-dialog {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    max-height: 92dvh;
+    border-radius: 20px 20px 0 0;
+  }
+  .confirm-dialog-panel {
+    max-height: 92dvh;
+    overflow-y: auto;
+    border-bottom: 0;
+    border-radius: 20px 20px 0 0;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  }
+  .weather-dialog {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  .confirm-dialog-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .confirm-dialog-actions .btn {
+    width: 100%;
+  }
+}

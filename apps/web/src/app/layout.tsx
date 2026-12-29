@@ -1,8 +1,13 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { DEFAULT_LOCALE } from "@/lib/i18n";
 import { LocaleProvider } from "@/lib/i18n/LocaleProvider";
 import "./globals.css";
+import "./styles/feedback.css";
+import "./styles/tasks.css";
+import "./styles/photos.css";
+import "./styles/voice.css";
+import "./styles/reply.css";
 
 const sans = localFont({
   src: "../../node_modules/@fontsource-variable/noto-sans/files/noto-sans-latin-wght-normal.woff2",
@@ -22,6 +27,16 @@ const indic = localFont({
 
 // Even the invite screen is tenant-specific. Never prerender a shared app shell.
 export const dynamic = "force-dynamic";
+
+// Safe-area insets need viewport-fit=cover. Resizing content keeps the composer above the
+// on-screen keyboard instead of panning the page behind it.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
+  themeColor: "#164C36",
+};
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },

@@ -10,12 +10,15 @@ import { Brand } from "@/components/PilotShell";
 
 function StartForm() {
   const params = useSearchParams();
-  const { ui, t } = useLocale();
+  const { ui, t, settings } = useLocale();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const code = String(new FormData(event.currentTarget).get("code")).trim();
+    await signIn(code);
+  }
+  async function signIn(code: string) {
     if (!code || busy) return;
     setBusy(true);
     setError("");
@@ -27,7 +30,12 @@ function StartForm() {
       if (ok && data?.authenticated && data.session) {
         const routes =
           data.session.role === "OPS"
-            ? ["/ops/compliance", "/ops/audit", "/ops/crews"]
+            ? [
+                "/ops/compliance",
+                "/ops/audit",
+                "/ops/crews",
+                "/ops/integrations",
+              ]
             : ["/home", "/work", "/finance", "/privacy"];
         const next = params.get("next");
         window.location.replace(
@@ -62,6 +70,24 @@ function StartForm() {
               ? ui.restricted
               : ui.invite}
           </p>
+          {settings.demo.length > 0 && (
+            <section className="demo-invites">
+              <p>{ui.demo}</p>
+              <div className="btn-row">
+                {settings.demo.map((item) => (
+                  <button
+                    className="btn btn-secondary"
+                    type="button"
+                    key={item.code}
+                    disabled={busy}
+                    onClick={() => void signIn(item.code)}
+                  >
+                    {item.role === "FARMER" ? ui.demoFarmer : ui.demoOps}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
           <form onSubmit={submit}>
             <label htmlFor="inviteCode">{ui.code}</label>
             <div className="code">
