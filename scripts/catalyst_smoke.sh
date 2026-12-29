@@ -11,7 +11,37 @@ cleanup() {
 }
 trap cleanup EXIT
 base=http://127.0.0.1:9000
-curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 2 "$base/start" -o "$tmp/start.html"
+# The API starts first and the PWA may reset connections during startup. Wait
+# for an actual HTTP success, but fail immediately if the container exits.
+ready=false
+for attempt in $(seq 1 45); do
+  if curl --fail --silent --show-error --connect-timeout 2 --max-time 5 \
+    "$base/start" -o "$tmp/start.html" 2>"$tmp/readiness.err"; then
+    ready=true
+    break
+  fi
+  if [[ "$(docker inspect --format '{{.State.Running}}' "$container")" != true ]]; then
+    echo "Demo container exited before becoming ready" >&2
+    exit 1
+  fi
+  sleep 2
+done
+if [[ "$ready" != true ]]; then
+  echo "Demo readiness deadline exceeded" >&2
+  cat "$tmp/readiness.err" >&2
+  exit 1
+fi
+echo "Demo web server is ready"
+
+expect_status() {
+  local want="$1" actual
+  shift
+  actual="$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' "$@")"
+  if [[ "$actual" != "$want" ]]; then
+    printf 'Expected HTTP %s, got %s\n' "$want" "$actual" >&2
+    return 1
+  fi
+}
 curl --fail --silent --show-error "$base/api/v1/assistant/ui" -o "$tmp/ui.json"
 python - "$tmp/ui.json" <<'PY'
 import json
@@ -22,8 +52,8 @@ with open(sys.argv[1], encoding="utf-8") as f:
 assert result["demo"] == [], "Local demo credentials must not be exposed"
 assert result["enabled"] is False, "AI provider must be opt-in"
 PY
-test "$(curl -s -o /dev/null -w '%{http_code}' "$base/home")" = 307
-test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"invite_code":"KHED-FARMER-01"}' "$base/api/v1/auth/session")" = 401
+expect_status 307 "$base/home"
+expect_status 401 -H 'Content-Type: application/json' -d '{"invite_code":"KHED-FARMER-01"}' "$base/api/v1/auth/session"
 curl --fail --silent --show-error -D "$tmp/headers" -o "$tmp/session.json" \
   -H 'Content-Type: application/json' \
   -d "{\"invite_code\":\"$invite\"}" "$base/api/v1/auth/session"
@@ -41,6 +71,6 @@ with open(sys.argv[1], encoding="utf-8") as headers:
 PY
 )"
 curl --fail --silent --show-error -H "Cookie: $cookie" "$base/api/v1/auth/session" -o /dev/null
-test "$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: $cookie" "$base/home")" = 200
-test "$(curl -s -o /dev/null -w '%{http_code}' -H "Cookie: $cookie" "$base/ops")" = 307
+expect_status 200 -H "Cookie: $cookie" "$base/home"
+expect_status 307 -H "Cookie: $cookie" "$base/ops"
 echo "Hosted demo smoke tests passed"
