@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 
 from fastapi import FastAPI, Request
@@ -9,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from . import integrations, localenv, weather
 from .auth import load_invites
 from .contracts import ProblemDetails
 from .errors import ApiProblemError
@@ -82,6 +84,8 @@ def create_app(
     app.add_exception_handler(RequestValidationError, _validation_handler)
 
     app.include_router(router)
+    app.include_router(weather.router)
+    app.include_router(integrations.router)
 
     from khetraah_assistant.routes import router as assistant_router
 
@@ -100,4 +104,16 @@ def create_app(
     return app
 
 
+def _load_local_env() -> None:
+    """``uvicorn khetraah_api.main:app`` reads a developer's .env; tests build their own apps."""
+    count = localenv.load()
+    if count:
+        # uvicorn configures this logger, so the line appears in its startup output.
+        logging.getLogger("uvicorn.error").info(
+            "Variables loaded from the local env file: %d", count
+        )
+
+
+# Before create_app(): it reads APP_ENV, PILOT_INVITES_FILE, TENANT_* and ALLOWED_ORIGINS.
+_load_local_env()
 app = create_app()

@@ -9,6 +9,7 @@ export interface ConfirmActionDetail {
 }
 
 export interface ConfirmActionDialogProps {
+  children?: React.ReactNode;
   open: boolean;
   title: string;
   description: string;
@@ -33,6 +34,7 @@ const FOCUSABLE_SELECTOR = [
 ].join(", ");
 
 export function ConfirmActionDialog({
+  children,
   open,
   title,
   description,
@@ -151,6 +153,7 @@ export function ConfirmActionDialog({
             </dl>
           )}
         </div>
+        {children}
         <div className="confirm-dialog-actions">
           <button
             ref={cancelButtonRef}

@@ -6,6 +6,7 @@ pending, revoked, unexpiring or expired records block the dependent capability.
 
 from __future__ import annotations
 
+import os
 import uuid
 from datetime import datetime, timedelta
 
@@ -37,6 +38,8 @@ from .timeutil import display_dt
 
 DEFAULT_PILOT_REGION = "MH-PUNE-KHED"
 SARVAM_PARTNER_ID = "sarvam_ai"
+LOCAL_AI_ID = "ollama_local"
+WEATHER_SOURCE_ID = "open_meteo"
 INDIA_CLOUD_PARTNER_ID = "india_cloud_hosting"
 DEMO_LENDER_PARTNER_ID = "demo_regulated_lender"
 
@@ -221,6 +224,37 @@ class ComplianceRegistry:
                 revoked_reason=None,
             ),
         ]
+        # Synthetic development fixtures only. Never infer real approvals from an API key.
+        if os.getenv("APP_ENV", "development").strip().lower() in (
+            "development",
+            "local",
+            "demo",
+            "test",
+        ):
+            for source_id, name, kind, region in (
+                (LOCAL_AI_ID, "Ollama (local pilot)", PartnerKind.AI_PROCESSOR, "loopback"),
+                (
+                    WEATHER_SOURCE_ID,
+                    "Open-Meteo (non-commercial pilot)",
+                    PartnerKind.DATA_SOURCE,
+                    "public town forecasts",
+                ),
+            ):
+                seed_partners.append(
+                    PartnerApprovalRecord(
+                        partner_id=source_id,
+                        partner_name=name,
+                        kind=kind,
+                        status=ApprovalStatus.APPROVED,
+                        dpa_document_ref=f"SYNTHETIC-PILOT-{source_id}",
+                        hosting_region=region,
+                        dpdp_controls_validated=True,
+                        no_training_on_farmer_data=True,
+                        zero_retention_inference=False,
+                        signed_at=signed_yesterday,
+                        expires_at=valid_until,
+                    )
+                )
         for partner in seed_partners:
             reg.partners[partner.partner_id] = partner
 

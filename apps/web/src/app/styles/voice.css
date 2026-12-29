@@ -1,0 +1,184 @@
+/* voice styles — owned by WP-voice. Tokens: app/tokens.css. Animations only under prefers-reduced-motion: no-preference. */
+
+/* Recording: a clear danger outline and a soft ring, also while a control inside has focus. */
+.composer.recording,
+.composer.recording:focus-within {
+  border-color: var(--errorText);
+  box-shadow:
+    0 0 0 3px var(--errorBg),
+    0 4px 16px #00000009;
+}
+
+/* Starting the microphone or writing down the words: the composer waits quietly. */
+.composer[data-phase="starting"],
+.composer[data-phase="transcribing"] {
+  background: var(--surfaceWarm);
+}
+.composer[data-phase="starting"] textarea::placeholder,
+.composer[data-phase="transcribing"] textarea::placeholder {
+  color: var(--muted);
+}
+
+/* One status line above the textarea: level meter, recording time and the hint.
+   The hint sits beside the meter and wraps under it when the line is narrow. */
+.composer-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding-inline: 8px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.composer-status > span:last-child {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.composer[data-phase="starting"] .composer-status::before,
+.composer[data-phase="transcribing"] .composer-status::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--outline);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+}
+
+.recording-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--errorText);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.recording-time::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+/* In the last seconds the countdown takes the place of the elapsed time. */
+.composer-status:has(.voice-left) .recording-time {
+  display: none;
+}
+
+/* Live input level. VoiceMeter writes --level (0..1) on each bar. */
+.voice-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.voice-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 18px;
+}
+.voice-bar {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--primary);
+  transform: scaleY(calc(0.16 + 0.84 * var(--level, 0)));
+}
+.voice-left {
+  color: var(--warningText);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Speaking indicator inside the Listen button. Static bars under reduced motion. */
+.listen-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+}
+.listen-bars span {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleY(0.6);
+}
+.listen-bars span:nth-child(2) {
+  transform: scaleY(1);
+}
+.listen-bars span:nth-child(3) {
+  transform: scaleY(0.4);
+}
+
+@media (max-width: 540px) {
+  .composer-status {
+    gap: 4px 8px;
+    padding-inline: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .composer[data-phase] {
+    transition:
+      border-color 0.2s var(--curve),
+      box-shadow 0.2s var(--curve),
+      background-color 0.2s var(--curve);
+  }
+  .composer.recording .speak {
+    animation: voice-breathe 1.6s var(--curve) infinite;
+  }
+  .recording-time::before {
+    animation: voice-blink 1.2s ease-in-out infinite;
+  }
+  .voice-bar {
+    transition: transform 0.08s linear;
+  }
+  .composer[data-phase="starting"] .composer-status::before,
+  .composer[data-phase="transcribing"] .composer-status::before {
+    animation: voice-spin 0.9s linear infinite;
+  }
+  .listen-bars span {
+    animation: voice-wave 1s ease-in-out infinite;
+  }
+  .listen-bars span:nth-child(2) {
+    animation-delay: -0.33s;
+  }
+  .listen-bars span:nth-child(3) {
+    animation-delay: -0.66s;
+  }
+}
+
+@keyframes voice-breathe {
+  0% {
+    box-shadow: 0 0 0 0 var(--errorBg);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+@keyframes voice-blink {
+  50% {
+    opacity: 0.3;
+  }
+}
+@keyframes voice-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes voice-wave {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}

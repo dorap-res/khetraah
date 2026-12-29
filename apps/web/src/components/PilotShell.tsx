@@ -15,7 +15,7 @@ import { LanguageToggle } from "./LanguageToggle";
 import { SharedPhoneLock } from "./SharedPhoneLock";
 import { handleRouteKey } from "./routeKeys";
 import { useSession } from "./SessionContext";
-import { useChats } from "./ChatSession";
+import { useChats, type Message } from "./ChatSession";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
 
 export function Brand({ publicView = false }: { publicView?: boolean }) {
@@ -51,8 +51,11 @@ export function PilotShell({
   const drawer = useRef<HTMLDialogElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
   const current = items.find((item) => item.href === pathname);
+  // A thread that starts with a problem report never shows the report text as its title.
+  const topic = (messages?: Message[]) =>
+    messages?.[0]?.sensitive ? ui.reportIssue : messages?.[0]?.content;
   const title = home
-    ? chats?.current.messages[0]?.content || session?.location || ui.chat
+    ? topic(chats?.current.messages) || session?.location || ui.chat
     : current?.label;
   function openChat(id?: number) {
     if (id === undefined) chats?.create();
@@ -82,7 +85,9 @@ export function PilotShell({
             }
             onClick={() => openChat(thread.id)}
           >
-            <span>{thread.messages[0]?.content || thread.draft}</span>
+            <span>
+              {topic(thread.messages) || thread.draft || ui.photos}
+            </span>
           </button>
         ))}
       </div>

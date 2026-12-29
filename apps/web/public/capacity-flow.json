@@ -1,0 +1,59 @@
+[
+  {
+    "id": "b1c2d3e4fa110001",
+    "type": "tab",
+    "label": "KhetRaah capacity",
+    "disabled": false,
+    "info": "Set KHETRAAH_API_URL (without trailing slash) and KHETRAAH_CAPACITY_KEY in the Node-RED runtime, then click the inject button. Only aggregate pilot availability is requested."
+  },
+  {
+    "id": "b1c2d3e4fa110002",
+    "type": "inject",
+    "z": "b1c2d3e4fa110001",
+    "name": "Check workers",
+    "props": [{ "p": "payload" }],
+    "payload": "3",
+    "payloadType": "num",
+    "once": false,
+    "x": 120,
+    "y": 120,
+    "wires": [["b1c2d3e4fa110003"]]
+  },
+  {
+    "id": "b1c2d3e4fa110003",
+    "type": "function",
+    "z": "b1c2d3e4fa110001",
+    "name": "Read-only request",
+    "func": "const base = env.get('KHETRAAH_API_URL');\nconst key = env.get('KHETRAAH_CAPACITY_KEY');\nif (!base || !key || !Number.isInteger(msg.payload) || msg.payload < 1 || msg.payload > 999) { node.error('Set the API URL, read key and worker count'); return null; }\nreturn {url: base + '/api/v1/integrations/capacity?workers=' + msg.payload, headers: {'X-KhetRaah-Key': key}, followRedirects:false};",
+    "outputs": 1,
+    "x": 320,
+    "y": 120,
+    "wires": [["b1c2d3e4fa110004"]]
+  },
+  {
+    "id": "b1c2d3e4fa110004",
+    "type": "http request",
+    "z": "b1c2d3e4fa110001",
+    "name": "Get availability",
+    "method": "GET",
+    "ret": "obj",
+    "url": "",
+    "x": 530,
+    "y": 120,
+    "wires": [["b1c2d3e4fa110005"]]
+  },
+  {
+    "id": "b1c2d3e4fa110005",
+    "type": "debug",
+    "z": "b1c2d3e4fa110001",
+    "name": "Capacity response",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 760,
+    "y": 120,
+    "wires": []
+  }
+]

@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { WeatherProvider } from "@/components/Weather";
 import { ChatSession } from "@/components/ChatSession";
 import { FarmerShell } from "@/components/FarmerShell";
 import { SessionProvider } from "@/components/SessionContext";
@@ -23,7 +24,9 @@ export default async function FarmerGroupLayout({
   return (
     <SessionProvider initialSession={session}>
       <ChatSession key={session.actor_id}>
-        <FarmerShell>{children}</FarmerShell>
+        <WeatherProvider>
+          <FarmerShell>{children}</FarmerShell>
+        </WeatherProvider>
       </ChatSession>
     </SessionProvider>
   );

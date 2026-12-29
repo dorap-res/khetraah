@@ -5,7 +5,9 @@ test.beforeEach(async ({ page }) => {
   await setSessionCookie(page, "FARMER");
   const config = await (await page.request.get("/api/v1/assistant/ui")).json();
   await page.route("**/api/v1/assistant/ui", (route) =>
-    route.fulfill({ json: { ...config, enabled: true } }),
+    route.fulfill({
+      json: { ...config, enabled: true, voice: true, vision: true },
+    }),
   );
 });
 
@@ -98,6 +100,12 @@ test("voice input waits for permission and leaves the transcript editable until 
     }
     Object.defineProperty(window, "MediaRecorder", { value: Recorder });
   });
+  let readbacks = 0;
+  await page.route("**/api/v1/assistant/speak", (route) => {
+    readbacks++;
+    expect(route.request().postDataJSON().text).toBe("Which soil type?");
+    return route.fulfill({ status: 503 });
+  });
   let sent = 0;
   await page.route("**/api/v1/assistant/chat", (route) => {
     sent++;
@@ -116,6 +124,14 @@ test("voice input waits for permission and leaves the transcript editable until 
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("log")).toContainText("Which soil type?");
   expect(sent).toBe(1);
+  await expect.poll(() => readbacks).toBe(1);
+  await page.getByRole("button", { name: "Mute spoken replies" }).click();
+  await page.getByRole("button", { name: "Record a question" }).click();
+  await page.getByRole("button", { name: /Tap to stop/ }).click();
+  await expect(page.locator("textarea")).toHaveValue("Soil moisture");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.locator(".assistant")).toHaveCount(2);
+  expect(readbacks).toBe(1);
 });
 
 test("chat threads stay separate and follow the farmer through the workspace", async ({
@@ -190,4 +206,40 @@ test("phone composer, language, session drawer and draft switching work at 390px
   await page.locator('[data-locale="hi-IN"]').click();
   await expect(page.locator("textarea")).toHaveValue("Field notes");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("provider limits preserve the session, consent and retryable draft", async ({
+  page,
+}) => {
+  let calls = 0;
+  await page.route("**/api/v1/assistant/chat", (route) => {
+    calls++;
+    if (calls === 1)
+      return route.fulfill({
+        status: 503,
+        json: { detail: "sarvam_authentication_failed" },
+      });
+    if (calls === 2)
+      return route.fulfill({
+        status: 429,
+        json: { detail: "sarvam_rate_limited" },
+      });
+    return route.fulfill({ json: { reply: "Which crop?" } });
+  });
+  await page.goto("/home");
+  const input = page.locator("textarea");
+  await input.fill("Check soil moisture");
+  await input.press("Enter");
+  await page.getByRole("button", { name: "Allow and continue" }).click();
+  await expect(page.locator("main [role=alert]")).toContainText(
+    "assistant is unavailable",
+  );
+  await expect(input).toHaveValue("Check soil moisture");
+  await input.press("Enter");
+  await expect(page.locator("main [role=alert]")).toContainText(
+    "Too many requests",
+  );
+  await input.press("Enter");
+  await expect(page.getByRole("log")).toContainText("Which crop?");
+  expect(calls).toBe(3);
 });

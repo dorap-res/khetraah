@@ -1,0 +1,377 @@
+/* photos styles — owned by WP-photos. Tokens: app/tokens.css. Animations only under prefers-reduced-motion: no-preference. */
+
+/* Attached photos: numbered tiles that open the viewer. Tile sizes stay in globals.css. */
+.photo-tile > button:first-child {
+  cursor: zoom-in;
+}
+.photo-tile > button:first-child:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--paper);
+}
+.conversation .user .photo-strip {
+  justify-content: flex-end;
+}
+/* A 32px badge with a 48px target. The extra area grows up and out only, so a tap near
+   the middle of a small phone tile still opens the photo instead of removing it. */
+.photo-tile .remove-photo {
+  border-radius: 999px;
+  color: var(--ink);
+}
+.photo-tile .remove-photo::before {
+  content: "";
+  position: absolute;
+  inset: -16px -16px 0 0;
+}
+.photo-tile .remove-photo svg {
+  width: 16px;
+  height: 16px;
+}
+.photo-tile .remove-photo:hover:not(:disabled) {
+  background: var(--errorBg);
+  border-color: var(--errorText);
+  color: var(--errorText);
+}
+
+/* Gallery and camera share one file input. The camera only shows on touch screens, and
+   not on the narrowest phones, where the composer tools must stay on one row. */
+.composer .photo-camera {
+  color: var(--primary);
+}
+@media (max-width: 360px) {
+  .icon.photo-camera,
+  .composer-tools .icon.photo-camera {
+    display: none;
+  }
+}
+
+/* "Photo 2" in an answer, in a paragraph or a list item: an inline link-styled button.
+   A button always lays out as an inline block, so any padding or minimum height would make
+   its line taller than the others. It takes the text's own font and line height instead;
+   the larger tap area is an overlay that changes no layout. */
+.photo-ref {
+  position: relative;
+  display: inline;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 600;
+  line-height: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  white-space: nowrap;
+  vertical-align: baseline;
+  cursor: zoom-in;
+}
+.photo-ref::before {
+  content: "";
+  position: absolute;
+  inset: -6px -2px;
+}
+.photo-ref:hover:not(:disabled) {
+  background: var(--sage);
+  color: var(--primary);
+  text-decoration-thickness: 2px;
+}
+/* Words in a sentence do not shrink on press. */
+.photo-ref:active:not(:disabled) {
+  transform: none;
+}
+
+/* Drop target over the whole chat stage, above the jump button. It never takes the pointer;
+   the dashed outline sits 8px inside the edge. */
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  outline: 2px dashed var(--primary);
+  outline-offset: -8px;
+  border-radius: 20px;
+  background: var(--sage);
+  background: color-mix(in srgb, var(--sage) 90%, transparent);
+  color: var(--primary);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+  pointer-events: none;
+}
+.drop-overlay svg {
+  width: 40px;
+  height: 40px;
+}
+
+/* Viewer: a modal dialog in <body> with a header, the photo, previous/next and thumbnails.
+   These rules replace the plain viewer in globals.css. */
+.photo-viewer {
+  width: min(960px, 100% - 48px);
+  max-width: none;
+  max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 48px);
+  padding: 16px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 24px 64px #1b302647;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.photo-viewer[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* The dialog takes focus itself so arrow keys work at once; its controls keep their rings. */
+.photo-viewer:focus,
+.photo-viewer:focus-visible {
+  outline: none;
+}
+.photo-viewer .viewer-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 48px;
+}
+.photo-viewer .viewer-title {
+  padding-inline-start: 4px;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.photo-viewer .viewer-close {
+  border-radius: 12px;
+}
+.photo-viewer .viewer-stage {
+  position: relative;
+  display: block;
+  flex: 0 1 auto;
+  height: min(68vh, 720px);
+  height: min(68dvh, 720px);
+  min-height: 160px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--paper);
+  touch-action: pan-y pinch-zoom;
+}
+.photo-viewer .viewer-stage img {
+  max-height: none;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.photo-viewer .viewer-nav {
+  position: absolute;
+  top: calc(50% - 24px);
+  z-index: 1;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid var(--outline);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 2px 10px #1b302629;
+}
+.photo-viewer .viewer-nav svg {
+  width: 20px;
+  height: 20px;
+}
+.photo-viewer .viewer-prev {
+  left: 12px;
+}
+.photo-viewer .viewer-next {
+  right: 12px;
+}
+.photo-viewer .viewer-nav:hover:not([aria-disabled="true"]) {
+  border-color: var(--primary);
+  background: var(--sage);
+  color: var(--primary);
+}
+/* aria-disabled rather than disabled, so a focused button keeps focus at either end. */
+.photo-viewer .viewer-nav[aria-disabled="true"] {
+  opacity: 0.4;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.photo-viewer .viewer-nav[aria-disabled="true"]:hover,
+.photo-viewer .viewer-nav[aria-disabled="true"]:active {
+  background: var(--surface);
+  color: var(--ink);
+  transform: none;
+}
+.photo-viewer .viewer-thumbs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+/* Centred while they fit, scrollable from the first one when they do not. */
+.photo-viewer .viewer-thumbs > :first-child {
+  margin-inline-start: auto;
+}
+.photo-viewer .viewer-thumbs > :last-child {
+  margin-inline-end: auto;
+}
+.photo-viewer .viewer-thumb {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--outline);
+  border-radius: 10px;
+  background: var(--paper);
+  opacity: 0.72;
+}
+.photo-viewer .viewer-thumb:hover:not(:disabled) {
+  border-color: var(--borderInteractive);
+  background: var(--paper);
+  opacity: 1;
+}
+/* The focus ring must not be dimmed with the thumbnail. */
+.photo-viewer .viewer-thumb:focus-visible {
+  opacity: 1;
+}
+.photo-viewer .viewer-thumb[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--primary);
+  opacity: 1;
+}
+.photo-viewer .viewer-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+}
+.photo-viewer .viewer-thumb span {
+  position: absolute;
+  bottom: 3px;
+  left: 3px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding-inline: 4px;
+  border-radius: 5px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* Phones and short landscape screens: a full-screen sheet; the photo takes the room left. */
+@media (max-width: 540px), (max-height: 540px) {
+  .photo-viewer {
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    margin: 0;
+    padding: max(8px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .photo-viewer[open] {
+    gap: 8px;
+  }
+  .photo-viewer .viewer-stage {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+  .photo-viewer .viewer-prev {
+    left: 8px;
+  }
+  .photo-viewer .viewer-next {
+    right: 8px;
+  }
+  .photo-viewer .viewer-thumb {
+    width: 48px;
+    height: 48px;
+  }
+}
+/* Landscape phones: previous/next and swiping are enough, the photo needs the height. */
+@media (max-height: 420px) {
+  .photo-viewer .viewer-thumbs {
+    display: none;
+  }
+}
+/* High contrast themes replace border colours, so mark the current photo another way. */
+@media (forced-colors: active) {
+  .photo-viewer .viewer-thumb[aria-pressed="true"] {
+    outline: 3px solid Highlight;
+    outline-offset: 1px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes photo-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes photo-rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
+  @keyframes photo-sheet {
+    from {
+      opacity: 0;
+      transform: translateY(32px);
+    }
+  }
+  .photo-viewer[open] {
+    animation: photo-rise 0.22s var(--curve);
+  }
+  .photo-viewer[open]::backdrop {
+    animation: photo-fade 0.22s ease-out;
+  }
+  /* Each photo fades in as the viewer moves to it. */
+  .photo-viewer .viewer-stage img {
+    animation: photo-fade 0.18s ease-out;
+  }
+  .drop-overlay {
+    animation: photo-fade 0.15s ease-out;
+  }
+  .photo-tile img {
+    transition: transform 0.3s var(--curve);
+  }
+  @media (hover: hover) {
+    .photo-tile > button:first-child:hover:not(:disabled) img {
+      transform: scale(1.05);
+    }
+  }
+  @media (max-width: 540px), (max-height: 540px) {
+    .photo-viewer[open] {
+      animation-name: photo-sheet;
+    }
+  }
+}

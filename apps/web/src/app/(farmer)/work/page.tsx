@@ -1,7 +1,12 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
+import { CrewDesk, useCrewDesk } from "@/components/CrewDesk";
+import { CrewEstimate } from "@/components/CrewEstimate";
+import { workDay, dateLabel, remaining } from "@/lib/crewPlan";
 import { FieldError, getFieldErrorProps } from "@/components/FieldError";
-import { generateIdempotencyKey } from "@/lib/apiClient";
+import { WeatherButton } from "@/components/Weather";
+import { useCrewBooking } from "@/hooks/useCrewBooking";
 import { usePilotMutation } from "@/hooks/usePilotMutation";
 
 import { EmptyListState, ListSkeleton } from "@/components/AsyncListState";
@@ -54,19 +59,39 @@ export default function FarmWorkPage() {
     dpdp?: string;
     labour?: string;
   }>({});
-  // A dispatch retry must reuse the original consent as well as the dispatch.
-  const bookingAttempt = useRef<{
-    signature: string;
-    consent: string;
-    dispatch: string;
-  } | null>(null);
+  const book = useCrewBooking(requestJson);
   const [workersError, setWorkersError] = useState<string | null>(null);
   const [grievanceError, setGrievanceError] = useState<string | null>(null);
-  const [workersCount, setWorkersCount] = useState(1);
+  const params = useSearchParams();
+  const suggested = Number(params.get("workers"));
+  const [workersCount, setWorkersCount] = useState(
+    Number.isInteger(suggested) && suggested > 0 && suggested <= 999
+      ? suggested
+      : 1,
+  );
+  const [day, setDay] = useState(() =>
+    params.get("day") === workDay() ? workDay() : workDay(1),
+  );
+  const desk = useCrewDesk();
+  const dateValid = day >= workDay() && day <= workDay(29);
+  const dayInput = useRef<HTMLInputElement>(null);
+  function changeDay(next: string) {
+    setDispatchOutcome(null);
+    setDay(next);
+    setDpdpAck(false);
+    setLabourAck(false);
+    setWorkersError(null);
+  }
+  function changeCount(count: number) {
+    setDispatchOutcome(null);
+    setWorkersCount(count);
+    setWorkersError(null);
+  }
   const [selected, select] = useState("");
   const [grievanceText, setGrievanceText] = useState("");
   const [grievanceOutcome, setGrievanceOutcome] =
     useState<GrievanceConfirmationData | null>(null);
+  const [lastDispatch, setLastDispatch] = useState<string>();
   const [dispatchOutcome, setDispatchOutcome] =
     useState<BookingReceiptData | null>(null);
 
@@ -101,15 +126,17 @@ export default function FarmWorkPage() {
   const bothConsentsChecked = dpdpAck && labourAck;
 
   function requestBookCrew(crew: CrewProfile, triggerEl: HTMLElement | null) {
-    if (!dpdpAck || !labourAck) {
+    if (!dpdpAck || !labourAck || !dateValid) {
       return;
     }
     if (
       !Number.isInteger(workersCount) ||
       workersCount < 1 ||
-      workersCount > crew.capacity
+      workersCount > remaining(crew, day)
     ) {
-      const message = t.labour.workerLimit(crew.capacity);
+      const message = remaining(crew, day)
+        ? t.labour.workerLimit(remaining(crew, day))
+        : ui.tooFew;
       setWorkersError(message);
       announceError(message);
       return;
@@ -125,6 +152,7 @@ export default function FarmWorkPage() {
       title: t.labour.confirmBookingTitle,
       description: t.labour.confirmBookingDesc,
       details: [
+        { label: ui.workDate, value: dateLabel(day, locale) },
         {
           label: t.labour.receiptLabels.crew,
           value: `${crew.crew_name} (${crew.region})`,
@@ -168,76 +196,26 @@ export default function FarmWorkPage() {
       return;
     }
     try {
-      const signature = JSON.stringify([
-        crew.crew_id,
-        safeWorkersCount,
-        locale,
-      ]);
-      if (bookingAttempt.current?.signature !== signature) {
-        bookingAttempt.current = {
-          signature,
-          consent: generateIdempotencyKey(),
-          dispatch: generateIdempotencyKey(),
-        };
-      }
-      const attempt = bookingAttempt.current;
-      const consentRes = await requestJson<{
-        consent_id?: string;
-        detail?: string;
-      }>(
-        "/api/v1/consents",
-        {
-          ...settings.booking_consent,
-          recipient: crew.crew_name,
-          locale,
-        },
-        { retryKey: attempt.consent },
-      );
-      if (!consentRes.ok || !consentRes.data?.consent_id) {
-        if (consentRes.status < 500) bookingAttempt.current = null;
-        announceError(t.labour.consentFailed);
+      const result = await book(crew, day, safeWorkersCount, labourAck);
+      if (!result.receipt) {
+        announceError(result.error);
+        void desk.refresh();
+        void loadCrews();
         return;
       }
-
-      const dispatchRes = await requestJson<{
-        detail?: string;
-        status?: string;
-        workers_allocated?: number;
-        wage_paise_per_worker?: number;
-        total_wage_paise?: number;
-      }>(
-        "/api/v1/labour/dispatch",
-        {
-          crew_id: crew.crew_id,
-          region: crew.region,
-          channel: "PWA",
-          workers_requested: safeWorkersCount,
-          consent_id: consentRes.data.consent_id,
-          labour_disclaimer_acknowledged: labourAck,
-          continuous_location_surveillance: false,
-        },
-        { retryKey: attempt.dispatch },
-      );
-      if (dispatchRes.status < 500) bookingAttempt.current = null;
-      if (
-        !dispatchRes.ok ||
-        !dispatchRes.data?.status ||
-        dispatchRes.data.workers_allocated == null ||
-        dispatchRes.data.wage_paise_per_worker == null ||
-        dispatchRes.data.total_wage_paise == null
-      ) {
-        announceError(t.labour.bookingFailed);
-        return;
-      }
+      setLastDispatch(result.receipt.id);
       setDispatchOutcome({
         kind: "booking",
-        status: dispatchRes.data.status,
+        status: result.receipt.status,
         crewName: crew.crew_name,
-        workersAllocated: dispatchRes.data.workers_allocated,
-        wagePaisePerWorker: dispatchRes.data.wage_paise_per_worker,
-        totalWagePaise: dispatchRes.data.total_wage_paise,
+        workersAllocated: result.receipt.count,
+        wagePaisePerWorker: result.receipt.wage,
+        totalWagePaise: result.receipt.total,
       });
       announceStatus(t.labour.bookingSentBanner(crew.crew_name));
+      setDpdpAck(false);
+      setLabourAck(false);
+      void desk.refresh();
       await loadCrews();
     } catch {
       reportApiFailure();
@@ -318,6 +296,15 @@ export default function FarmWorkPage() {
   }
 
   const primaryCrew = crews.find((c) => c.crew_id === selected) ?? crews[0];
+  const updated = desk.tickets.find(
+    (ticket) => ticket.dispatch_id === lastDispatch,
+  );
+  const hasRequest = desk.tickets.some(
+    (ticket) =>
+      ticket.work_date === day &&
+      ticket.crew_id === primaryCrew?.crew_id &&
+      ["AWAITING_PROVIDER_ACCEPTANCE", "ACCEPTED"].includes(ticket.status),
+  );
   const labourCheckboxLabel = primaryCrew
     ? t.labour.labourCheckboxWithWage(
         formatInrFromPaise(primaryCrew.wage_paise, locale),
@@ -360,12 +347,55 @@ export default function FarmWorkPage() {
       <div className="grid">
         <div className="card">
           <h2>{t.labour.bookCardTitle}</h2>
+          <div className="plan-fields">
+            <label className="field">
+              {ui.workDate}
+              <input
+                ref={dayInput}
+                type="date"
+                min={workDay()}
+                max={workDay(29)}
+                required
+                value={day}
+                onChange={(e) => changeDay(e.target.value)}
+              />
+            </label>
+            <div className="field">
+              <label htmlFor="workersCount">{t.labour.workersLabel}</label>
+              <input
+                id="workersCount"
+                {...getFieldErrorProps("workersCount-error", workersError)}
+                className="num-tabular"
+                type="number"
+                min={1}
+                max={primaryCrew ? remaining(primaryCrew, day) : undefined}
+                value={workersCount || ""}
+                onChange={(e) => {
+                  changeCount(Number(e.target.value));
+                }}
+              />
+              <FieldError id="workersCount-error" message={workersError} />
+            </div>
+          </div>
+          <WeatherButton
+            day={day}
+            crew={primaryCrew}
+            workers={workersCount}
+            apply={changeDay}
+            disabled={busy || isOffline}
+          />
+          {!dateValid && (
+            <p role="alert" className="field-error">
+              {ui.crewDateError}
+            </p>
+          )}
           {crews.length > 1 && (
             <label className="field">
               {ui.crew}
               <select
                 value={primaryCrew.crew_id}
                 onChange={(e) => {
+                  setDispatchOutcome(null);
                   select(e.target.value);
                   setDpdpAck(false);
                   setLabourAck(false);
@@ -373,12 +403,30 @@ export default function FarmWorkPage() {
               >
                 {crews.map((c) => (
                   <option key={c.crew_id} value={c.crew_id}>
-                    {c.crew_name} · {c.region}
+                    {c.crew_name} · {c.region} ·{" "}
+                    {formatInrFromPaise(
+                      c.wage_paise * safeWorkersCount,
+                      locale,
+                    )}{" "}
+                    · {ui.capacity}: {remaining(c, day)}
                   </option>
                 ))}
               </select>
             </label>
           )}
+          {primaryCrew &&
+            dateValid &&
+            workersCount > 0 &&
+            Number.isInteger(workersCount) && (
+              <CrewEstimate
+                crew={primaryCrew}
+                day={day}
+                count={workersCount}
+                onDay={changeDay}
+                onCount={changeCount}
+              />
+            )}
+          {hasRequest && <p className="banner">{ui.existing}</p>}
           <ConsentGate
             dpdpAck={dpdpAck}
             labourAck={labourAck}
@@ -401,23 +449,6 @@ export default function FarmWorkPage() {
                 setConsentErrors((prev) => ({ ...prev, labour: undefined }));
             }}
           />
-          <div className="field">
-            <label htmlFor="workersCount">{t.labour.workersLabel}</label>
-            <input
-              id="workersCount"
-              {...getFieldErrorProps("workersCount-error", workersError)}
-              className="num-tabular"
-              type="number"
-              min={1}
-              max={primaryCrew?.capacity}
-              value={workersCount}
-              onChange={(e) => {
-                setWorkersCount(Number(e.target.value));
-                setWorkersError(null);
-              }}
-            />
-            <FieldError id="workersCount-error" message={workersError} />
-          </div>
           {isOffline ? (
             <div className="recovery-card" data-testid="crews-recovery-card">
               <p className="recovery-card-desc">{t.labour.noCrewsOffline}</p>
@@ -474,6 +505,9 @@ export default function FarmWorkPage() {
                         disabled:
                           busy ||
                           isOffline ||
+                          !dateValid ||
+                          hasRequest ||
+                          loading ||
                           !settings.booking_consent.policy_version ||
                           !bothConsentsChecked,
                         onClick: (e) => requestBookCrew(crew, e.currentTarget),
@@ -488,17 +522,34 @@ export default function FarmWorkPage() {
                 </div>
               );
             })}
-          {dispatchOutcome && (
-            <div role="region" aria-labelledby="booking-result-heading">
-              <h3 id="booking-result-heading">
-                {t.labour.receiptSectionTitle}
-              </h3>
-              <BookingReceiptCard data={dispatchOutcome} locale={locale} />
-            </div>
-          )}
+          {dispatchOutcome &&
+            (!updated || updated.status === dispatchOutcome.status) && (
+              <div role="region" aria-labelledby="booking-result-heading">
+                <h3 id="booking-result-heading">
+                  {t.labour.receiptSectionTitle}
+                </h3>
+                <BookingReceiptCard data={dispatchOutcome} locale={locale} />
+              </div>
+            )}
         </div>
 
         <div className="card">
+          <CrewDesk
+            desk={desk}
+            onRefresh={() => {
+              setDispatchOutcome(null);
+              void loadCrews();
+            }}
+            onReplan={(ticket) => {
+              changeDay(
+                ticket.work_date >= workDay() ? ticket.work_date : workDay(1),
+              );
+              changeCount(ticket.workers_allocated);
+              select(ticket.crew_id);
+              setDispatchOutcome(null);
+              dayInput.current?.focus();
+            }}
+          />
           <h2>{t.labour.grievanceCardTitle}</h2>
           <p className="muted">{t.labour.grievanceCardDesc}</p>
           <div className="field">

@@ -37,6 +37,8 @@ from .contracts import (
     CreateLegalHoldRequest,
     CreateSessionRequest,
     CrewProfile,
+    CrewReply,
+    CrewSchedule,
     DataDeletionRequest,
     DataExportBundle,
     DataExportRequest,
@@ -530,10 +532,10 @@ def request_deletion(
 # --- Labour (Mazdoor) onboarding, dispatch, grievances (LAB-01, LAB-06) ---------------------
 
 
-@router.get("/api/v1/labour/crews", response_model=list[CrewProfile])
+@router.get("/api/v1/labour/crews", response_model=list[CrewSchedule])
 def list_crews(_session: Session, platform: Platform) -> JSONResponse:
     with platform.lock:
-        return respond(list(platform.labour.crews.values()))
+        return respond(platform.labour.schedules(utc_now()))
 
 
 @router.post("/api/v1/labour/crews", status_code=201, response_model=CrewProfile)
@@ -579,6 +581,59 @@ def dispatch_crew(session: Session, req: DispatchCrewRequest, platform: Platform
             },
         )
         return respond(confirmation, 201)
+
+
+@router.get("/api/v1/labour/dispatches", response_model=list[DispatchConfirmation])
+def list_dispatches(session: Session, platform: Platform) -> JSONResponse:
+    with platform.lock:
+        records = platform.labour.requests(platform.privacy, utc_now(), session.actor_id)
+        return respond(records)
+
+
+@router.get("/api/v1/ops/crew-requests", response_model=list[DispatchConfirmation])
+def pending_dispatches(_session: OpsSession, platform: Platform) -> JSONResponse:
+    with platform.lock:
+        return respond(platform.labour.requests(platform.privacy, utc_now(), None))
+
+
+@router.post("/api/v1/labour/dispatches/{dispatch_id}/cancel", response_model=DispatchConfirmation)
+def cancel_dispatch(dispatch_id: uuid.UUID, session: Session, platform: Platform) -> JSONResponse:
+    with platform.lock:
+        item = platform.labour.get_booking(dispatch_id, session.actor_id).receipt
+        item.status = "CANCELLED"
+        platform.record_audit(
+            utc_now(),
+            session.actor_id,
+            "labour.request_cancelled",
+            "DISPATCH",
+            str(dispatch_id),
+            item.status,
+            "Farmer cancelled pending request",
+            {},
+        )
+        return respond(item)
+
+
+@router.post("/api/v1/ops/crew-requests/{dispatch_id}/reply", response_model=DispatchConfirmation)
+def record_crew_reply(
+    dispatch_id: uuid.UUID, req: CrewReply, session: OpsSession, platform: Platform
+) -> JSONResponse:
+    with platform.lock:
+        now = utc_now()
+        item = platform.labour.record_reply(
+            platform.registry, platform.privacy, dispatch_id, req, now
+        )
+        platform.record_audit(
+            now,
+            session.actor_id,
+            "labour.crew_reply_recorded",
+            "DISPATCH",
+            str(dispatch_id),
+            item.status,
+            "Cooperative recorded crew response",
+            {"reference": req.reference.strip(), "work_date": item.work_date.isoformat()},
+        )
+        return respond(item)
 
 
 @router.get("/api/v1/labour/grievances", response_model=list[GrievanceRecord])

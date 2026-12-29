@@ -1,0 +1,41 @@
+/* reply styles — owned by WP-reply. Tokens: app/tokens.css. Animations only under prefers-reduced-motion: no-preference. */
+
+/* A model answer: paragraphs and lists in reading order (ReplyText). List items keep the
+   paragraph rhythm of .conversation p, so bold words and "Photo 2" buttons never change
+   the height of a line. */
+.reply-text {
+  max-width: 100%;
+  line-height: 1.75;
+}
+.reply-text ul,
+.reply-text ol {
+  margin: 0;
+  padding-inline-start: 1.25em;
+}
+/* Space between paragraphs and lists. Specific enough to win over the list reset above. */
+.reply-text > :not(:first-child) {
+  margin-top: 0.6em;
+}
+/* Two-digit numbers need a little more room, or a phone would clip them at the edge. */
+.reply-text ol.wide {
+  padding-inline-start: 1.75em;
+}
+.reply-text li {
+  padding-inline-start: 0.125em;
+  text-wrap: pretty;
+}
+.reply-text li + li,
+.reply-text li > ul,
+.reply-text li > ol {
+  margin-top: 0.25em;
+}
+.reply-text li::marker {
+  color: var(--primary);
+}
+/* "१." stays "१." when the model numbered its steps in Devanagari. */
+.reply-text ol.devanagari {
+  list-style-type: devanagari;
+}
+.reply-text strong {
+  font-weight: 600;
+}

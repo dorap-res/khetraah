@@ -1,0 +1,428 @@
+/* tasks styles — owned by WP-tasks. Tokens: app/tokens.css. Animations only under prefers-reduced-motion: no-preference. */
+
+/* Task cards: a draft the farmer is filling in, or a receipt of what was sent. */
+.task-card {
+  width: min(100%, 560px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--surfaceWarm);
+  border: 1px solid var(--outline);
+  border-radius: 16px;
+}
+/* The card's gap does the spacing (older .chat-plan and .action-receipt rules add margins).
+   A modal dialog inside keeps its own centring and bottom-sheet margins. */
+.task-card > :not(dialog) {
+  margin-block: 0;
+}
+.task-card > dialog {
+  margin-top: auto;
+}
+.conversation > .task-card + * {
+  margin-top: 24px;
+}
+
+.task-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+}
+.task-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: var(--sage);
+  color: var(--primary);
+}
+.task-icon svg {
+  width: 20px;
+  height: 20px;
+}
+/* 120px keeps the icon, title and Cancel on one row at 320px; a long reference wraps. */
+.task-heading {
+  display: flex;
+  flex: 1 1 120px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 36px;
+}
+.task-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.task-pill {
+  line-height: 1.5;
+}
+.task-pill[data-tone="info"] {
+  background: var(--infoBg);
+  color: var(--infoText);
+}
+.task-pill[data-tone="warn"] {
+  background: var(--warningBg);
+  color: var(--warningText);
+}
+.task-pill[data-tone="closed"] {
+  background: var(--errorBg);
+  color: var(--errorText);
+}
+/* Reserved for a crew's recorded acceptance. */
+.task-pill[data-tone="ok"] {
+  background: var(--sage);
+  color: var(--primary);
+}
+.task-aside {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.task-aside button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border-color: var(--outline);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+/* Steps: a neutral dot for what happened, a ring for what the farmer is waiting on. */
+.task-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.task-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.task-steps li + li::before {
+  content: "";
+  flex: none;
+  width: 20px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--outline);
+}
+.task-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--borderInteractive);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.task-steps [data-state="done"] {
+  color: var(--ink);
+}
+.task-steps [data-state="done"] .task-mark {
+  border-color: var(--muted);
+  background: var(--muted);
+}
+.task-steps [data-state="current"] {
+  color: var(--infoText);
+  font-weight: 600;
+}
+.task-steps [data-state="current"] .task-mark {
+  border-color: var(--infoText);
+  box-shadow: 0 0 0 3px var(--infoBg);
+}
+.task-steps [data-state="failed"] {
+  color: var(--errorText);
+  font-weight: 600;
+}
+.task-steps [data-state="failed"] .task-mark {
+  border-color: var(--errorText);
+  border-radius: 2px;
+  background: var(--errorText);
+  transform: rotate(45deg) scale(0.85);
+}
+.task-steps [data-state="closed"] .task-mark {
+  border-color: var(--muted);
+  background: linear-gradient(var(--muted), var(--muted)) center / 6px 2px
+    no-repeat var(--surface);
+}
+.task-steps [data-state="todo"] .task-mark {
+  border-style: dashed;
+}
+
+/* Body text and in-card messages. Errors here are role=status; the dock owns the alert. */
+.task-card .task-note,
+.task-card .task-count,
+.task-card .field-error {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.task-card .task-note,
+.task-card .task-count {
+  color: var(--muted);
+}
+.task-card .task-count {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.task-card .task-alert,
+.task-card .task-urgent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: normal;
+}
+.task-alert > svg,
+.task-urgent > svg,
+.task-protect > svg {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+}
+.task-alert[data-tone="error"] {
+  background: var(--errorBg);
+  color: var(--errorText);
+}
+.task-alert[data-tone="warn"],
+.task-urgent {
+  background: var(--warningBg);
+  color: var(--warningText);
+}
+.task-card .task-alert a {
+  color: inherit;
+  font-weight: 600;
+  min-height: 0;
+}
+/* Not an emergency service: this line must be seen before the farmer writes. */
+.task-card .task-urgent {
+  font-weight: 600;
+}
+.task-card .task-protect {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.task-protect > svg {
+  color: var(--infoText);
+}
+.task-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.task-card .btn-row:empty {
+  display: none;
+}
+
+/* Report draft and receipt. */
+.chat-report textarea {
+  min-height: 128px;
+  resize: vertical;
+  line-height: 1.6;
+}
+.chat-report textarea[readonly] {
+  background: var(--paper);
+  cursor: default;
+}
+.chat-report .confirm-dialog-detail-row {
+  flex-direction: column;
+  gap: 4px;
+}
+.chat-report .confirm-dialog-detail-row dd {
+  max-height: 40dvh;
+  overflow-y: auto;
+  text-align: left;
+  white-space: pre-wrap;
+}
+.task-card .report-summary {
+  color: var(--ink);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.report-summary summary {
+  min-height: 40px;
+  padding-block: 8px;
+  overflow: hidden;
+  border-radius: 8px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.report-summary[open] summary {
+  white-space: normal;
+}
+.task-card .report-summary p {
+  margin-top: 4px;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+/* Quick replies: answers and next steps as outlined pills that wrap, never scroll. */
+.quick-replies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+}
+.quick-reply {
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 8px 16px;
+  border-color: var(--borderInteractive);
+  border-radius: 24px;
+  background: var(--surface);
+  color: var(--primary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: left;
+}
+.quick-reply:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+.quick-reply-icon {
+  display: inline-flex;
+  flex: none;
+}
+.quick-reply small {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+/* The bar above the composer while a task is open: what the reply goes to, and chips. */
+.reply-tray {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 4px 4px 4px 16px;
+  border: 1px solid var(--outline);
+  border-radius: 16px;
+  background: var(--surfaceWarm);
+}
+.reply-tray .quick-replies {
+  padding: 0 12px 8px 0;
+}
+.task-mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.task-mode strong {
+  color: var(--ink);
+}
+.task-mode .icon {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  border-radius: 12px;
+}
+
+/* Fingers need 48px; a mouse gets the tighter 40px rows. */
+@media (pointer: coarse) {
+  .quick-reply,
+  .task-aside button,
+  .report-summary summary {
+    min-height: 48px;
+  }
+  .task-mode .icon {
+    width: 48px;
+    height: 48px;
+    min-height: 48px;
+  }
+}
+
+@media (max-width: 540px) {
+  .task-card {
+    padding: 12px;
+  }
+  .task-icon {
+    width: 32px;
+    height: 32px;
+  }
+  .task-heading,
+  .task-aside {
+    min-height: 32px;
+  }
+  /* Two chips per row, so four answers take at most two rows. */
+  .quick-replies {
+    width: 100%;
+  }
+  .quick-reply {
+    flex: 1 1 calc(50% - 4px);
+    padding-inline: 12px;
+  }
+  .quick-reply small {
+    display: block;
+  }
+  .reply-tray {
+    padding-left: 12px;
+  }
+  .reply-tray .quick-replies {
+    padding-right: 8px;
+  }
+  /* Tap-to-listen in the review sheet (not a .listen reply button) spans the sheet. */
+  .hear-details {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes task-chip-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  /* New answers in the tray arrive one after another, so a changed question is noticed. */
+  .reply-tray .quick-reply {
+    animation: task-chip-in 0.2s var(--curve) backwards;
+  }
+  .reply-tray .quick-reply:nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .reply-tray .quick-reply:nth-child(3) {
+    animation-delay: 80ms;
+  }
+  .reply-tray .quick-reply:nth-child(4) {
+    animation-delay: 120ms;
+  }
+  .task-steps .task-mark {
+    transition:
+      background-color 0.2s var(--curve),
+      box-shadow 0.2s var(--curve);
+  }
+}
