@@ -1,0 +1,11 @@
+{
+  "appsail": [
+    {
+      "name": "khetraah-demo",
+      "source": "docker://localhost/khetraah-demo:release",
+      "port": {
+        "http": 9000
+      }
+    }
+  ]
+}
