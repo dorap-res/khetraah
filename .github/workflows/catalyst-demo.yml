@@ -31,12 +31,22 @@ jobs:
     needs: build
     if: >-
       github.ref == 'refs/heads/develop' &&
-      (github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && vars.CATALYST_DEMO_AUTO_DEPLOY == 'true'))
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: catalyst-demo
     steps:
+      - name: Check Catalyst authentication configuration
+        env:
+          CATALYST_TOKEN: ${{ secrets.CATALYST_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$CATALYST_TOKEN" ]]; then
+            echo "::error::CATALYST_TOKEN is unavailable to the catalyst-demo environment"
+            exit 1
+          fi
+          echo "Catalyst credential is configured (value not logged)"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
