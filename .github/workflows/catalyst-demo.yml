@@ -1,0 +1,63 @@
+name: Catalyst development demo
+
+on:
+  pull_request:
+    branches: [develop]
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalyst-demo-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and smoke-test demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Build Linux amd64 container
+        run: docker build --platform linux/amd64 -t khetraah-demo:ci .
+      - name: Verify hosted-demo behavior
+        run: bash scripts/catalyst_smoke.sh khetraah-demo:ci
+
+  deploy:
+    name: Deploy to Catalyst Development
+    needs: build
+    if: >-
+      github.ref == 'refs/heads/develop' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && vars.CATALYST_DEMO_AUTO_DEPLOY == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: catalyst-demo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '22'
+      - name: Build deployment image
+        run: docker build --platform linux/amd64 -t khetraah-demo:release .
+      - name: Verify deployment image
+        run: bash scripts/catalyst_smoke.sh khetraah-demo:release
+      - name: Install Catalyst CLI
+        run: npm install -g zcatalyst-cli@1.27.0
+      - name: Deploy AppSail
+        env:
+          CATALYST_TOKEN: ${{ secrets.CATALYST_TOKEN }}
+          NO_COLOR: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${CATALYST_TOKEN:?Configure the CATALYST_TOKEN secret in the catalyst-demo environment}"
+          mkdir -p "$RUNNER_TEMP/khetraah-catalyst"
+          cd "$RUNNER_TEMP/khetraah-catalyst"
+          common=(--project 54564000000178001 --org 60077360744 --dc in --token "$CATALYST_TOKEN" -ni)
+          catalyst init "${common[@]}"
+          catalyst appsail:add --name khetraah-demo --source docker://localhost/khetraah-demo:release --port 9000 "${common[@]}"
+          catalyst deploy --only appsail "${common[@]}"
