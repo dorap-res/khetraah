@@ -1,0 +1,269 @@
+/* feedback styles — owned by WP-feedback. Tokens: app/tokens.css. Animations only under prefers-reduced-motion: no-preference. */
+
+/* Notices: a message, its next steps and a way to put it away. The icon, the first line
+   of text and the dismiss button share one 24px line, so they stay aligned at any width. */
+.notice {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 12px;
+  row-gap: 12px;
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid transparent;
+  border-color: color-mix(in srgb, currentColor 18%, transparent);
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.5rem;
+}
+/* Error notices keep .field-error for continuity; its dock margins and tighter leading
+   do not apply here. */
+.notice.field-error {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+}
+.notice-error {
+  background: var(--errorBg);
+  color: var(--errorText);
+}
+.notice-warn {
+  background: var(--warningBg);
+  color: var(--warningText);
+}
+.notice-info {
+  background: var(--infoBg);
+  color: var(--infoText);
+}
+.notice-ok {
+  background: var(--sage);
+  color: var(--primary);
+}
+.notice-icon {
+  grid-column: 1;
+  grid-row: 1;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+}
+.notice-text {
+  grid-column: 2;
+  grid-row: 1;
+}
+.notice-actions {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* On phones the steps share the row and grow into large targets. */
+.notice-actions .btn {
+  flex: 1 1 auto;
+}
+.notice-dismissible {
+  grid-template-columns: 20px minmax(0, 1fr) 48px;
+  padding-right: 4px;
+}
+/* A full 48px target that only takes one line of height. */
+.notice-dismiss {
+  grid-column: 3;
+  grid-row: 1;
+  width: 48px;
+  height: 48px;
+  margin-block: -12px;
+  padding: 0;
+  border-radius: 12px;
+  color: inherit;
+}
+.notice-dismiss svg {
+  width: 20px;
+  height: 20px;
+}
+.notice-dismiss:hover:not(:disabled) {
+  color: inherit;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.dock > .notice {
+  margin-bottom: 8px;
+}
+/* With room to spare, the steps sit beside the message on one 48px line. */
+@media (min-width: 541px) {
+  .notice-has-actions {
+    grid-template-columns: 20px minmax(12rem, 1fr) auto;
+    padding-block: 8px;
+  }
+  .notice-has-actions.notice-dismissible {
+    grid-template-columns: 20px minmax(12rem, 1fr) auto 48px;
+  }
+  .notice-has-actions .notice-icon {
+    margin-top: 14px;
+  }
+  .notice-has-actions .notice-text {
+    padding-block: 12px;
+  }
+  .notice-has-actions .notice-actions {
+    grid-column: 3;
+    grid-row: 1;
+    justify-content: flex-end;
+  }
+  .notice-has-actions .notice-dismiss {
+    grid-column: 4;
+    margin-block: 0;
+  }
+  .notice-actions .btn {
+    flex: none;
+  }
+}
+
+/* Progress: the field mark, the label and quiet details that wrap under the label. */
+.progress {
+  align-items: flex-start;
+  line-height: 1.5rem;
+}
+.progress-body {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+}
+.progress-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.progress-bar {
+  display: block;
+  flex: none;
+  width: 96px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--outline);
+}
+.progress-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+.progress-hint {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+/* Work before a turn exists, such as checking photos, shows in the dock just above the
+   composer, with the same 8px rhythm as the notices there. */
+.dock > .progress {
+  margin: 0 0 8px;
+  padding-inline: 8px;
+}
+/* The first screen is centred, so its progress row is too. */
+.chat-stage.fresh .dock > .progress {
+  justify-content: center;
+}
+.chat-stage.fresh .dock > .progress .progress-body {
+  flex: 0 1 auto;
+  justify-content: center;
+}
+.chat-stage.fresh .dock > .progress .progress-hint {
+  text-align: center;
+}
+/* High-contrast themes drop background colours, which would hide the bar. */
+@media (forced-colors: active) {
+  .progress-bar {
+    outline: 1px solid CanvasText;
+  }
+  .progress-bar > span {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+
+/* Jump to latest floats centred just above the dock. JumpToLatest measures the dock and
+   writes --jump-offset; the fallback covers a page without one. */
+.jump-latest {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--jump-offset, 112px) + 12px);
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin-inline: auto;
+  padding: 8px 18px 8px 14px;
+  border: 1px solid var(--outline);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow:
+    0 6px 20px #1b302624,
+    0 1px 3px #1b30261f;
+}
+.jump-latest:hover:not(:disabled) {
+  background: var(--sage);
+  color: var(--primary);
+}
+@media (max-width: 540px) {
+  .jump-latest {
+    width: 48px;
+    padding: 0;
+  }
+  .jump-latest span {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes feedback-rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @keyframes feedback-fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes feedback-pulse {
+    50% {
+      opacity: 0.55;
+      transform: scale(0.86);
+    }
+  }
+  /* New replies and task cards rise in. A sent turn's committed copy replaces the
+     outgoing bubble in place, so only the outgoing bubble moves (rule below). */
+  .conversation > .assistant,
+  .conversation > .task-card,
+  .jump-latest {
+    animation: feedback-rise 0.2s var(--curve) backwards;
+  }
+  .notice {
+    animation: feedback-fade 0.2s var(--curve) backwards;
+  }
+  /* A short delay keeps quick answers and quick photo checks from flashing the row. */
+  .conversation > .progress,
+  .dock > .progress {
+    animation: feedback-fade 0.2s var(--curve) 0.12s backwards;
+  }
+  .progress .field-mark {
+    animation: feedback-pulse 1.6s ease-in-out infinite;
+  }
+  .progress-bar > span {
+    transition: width 0.24s var(--curve);
+  }
+}
+/* :has() lives in its own rule: a browser without it drops the whole selector list. */
+@media (prefers-reduced-motion: no-preference) {
+  .conversation > .user:has(+ .progress) {
+    animation: feedback-rise 0.2s var(--curve) backwards;
+  }
+}

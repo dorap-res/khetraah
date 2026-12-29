@@ -3,17 +3,23 @@ requires = ["setuptools>=68.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "khetraah-eval"
-version = "0.1.0"
-description = "KhetRaah synthetic AI evaluation corpus, strict Pydantic schemas, noisy audio harness, and release gate checks"
-readme = "docs/EVAL_HARNESS.md"
+name = "khetraah"
+version = "0.2.0"
+description = "KhetRaah FastAPI pilot, Sarvam assistant and AI evaluation harness"
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "fastapi>=0.115,<1",
+    "httpx>=0.28,<1",
+    "uvicorn>=0.34,<1",
+    "python-multipart>=0.0.20,<1",
     "pydantic>=2.0,<3.0",
+    "pillow>=11.3,<14",
 ]
 
 [project.optional-dependencies]
 dev = [
+    "pre-commit>=3.7",
     "pytest>=8.0",
     "ruff>=0.6",
 ]
@@ -32,3 +38,7 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "UP", "B"]
 ignore = ["E501"]
+
+[tool.setuptools.package-data]
+khetraah_api = ["pilot_invites.json"]
+khetraah_assistant = ["content/*.json"]

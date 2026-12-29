@@ -1,0 +1,38 @@
+{
+  "KHED-FARMER-01": {
+    "actor_id": "farmer_pilot_001",
+    "display_name": "Ramesh Patil",
+    "location": "Khed",
+    "role": "FARMER"
+  },
+  "KHED-INVITE-01": {
+    "actor_id": "farmer_pilot_001",
+    "display_name": "Ramesh Patil",
+    "location": "Khed",
+    "role": "FARMER"
+  },
+  "KHED-FARMER-02": {
+    "actor_id": "farmer_pilot_002",
+    "display_name": "Sunita Deshmukh",
+    "location": "Khed",
+    "role": "FARMER"
+  },
+  "KHED-INVITE-02": {
+    "actor_id": "farmer_pilot_002",
+    "display_name": "Sunita Deshmukh",
+    "location": "Khed",
+    "role": "FARMER"
+  },
+  "KHED-OPS-DPO": {
+    "actor_id": "ops_dpo_khed",
+    "display_name": "Anita Kulkarni (DPO)",
+    "location": "Khed FPO Ops",
+    "role": "OPS"
+  },
+  "KHED-OPS-ADMIN": {
+    "actor_id": "ops_compliance_admin",
+    "display_name": "Vikram Joshi (Compliance)",
+    "location": "Khed FPO Ops",
+    "role": "OPS"
+  }
+}

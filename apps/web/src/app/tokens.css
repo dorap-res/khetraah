@@ -1,0 +1,22 @@
+:root {
+  --canvas: #F6F4EA;
+  --surface: #FFFFFF;
+  --surfaceWarm: #FAF8F3;
+  --primary: #164C36;
+  --ink: #1B3026;
+  --sage: #E6EFE3;
+  --muted: #52675A;
+  --outline: #CBD8C9;
+  --borderInteractive: #6B7F71;
+  --warningText: #94520A;
+  --warningBg: #FFF1D7;
+  --errorText: #A52E23;
+  --errorBg: #FBE9E4;
+  --errorHover: #86241B;
+  --infoText: #165C73;
+  --infoBg: #E4F3F4;
+  --line: #dfe5dc;
+  --paper: #f7f8f4;
+  --danger: var(--errorText);
+  --curve: cubic-bezier(.22,1,.36,1);
+}

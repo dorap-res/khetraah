@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "name": "Harvest Ledger",
+  "version": "2.0.0",
+  "sourceSpec": "KhetRaah_Product_PRD_v2.0.md#14.1",
+  "colors": {
+    "canvas": "#F6F4EA",
+    "surface": "#FFFFFF",
+    "surfaceWarm": "#FAF8F3",
+    "primary": "#164C36",
+    "ink": "#1B3026",
+    "sage": "#E6EFE3",
+    "muted": "#52675A",
+    "outline": "#CBD8C9",
+    "borderInteractive": "#6B7F71",
+    "warningText": "#94520A",
+    "warningBg": "#FFF1D7",
+    "errorText": "#A52E23",
+    "errorBg": "#FBE9E4",
+    "errorHover": "#86241B",
+    "infoText": "#165C73",
+    "infoBg": "#E4F3F4"
+  },
+  "manifest": {
+    "background_color": "#F6F4EA",
+    "theme_color": "#164C36"
+  },
+  "typography": {
+    "requiredFonts": [
+      "Noto Sans",
+      "Noto Sans Devanagari"
+    ],
+    "sansFallback": [
+      "Noto Sans",
+      "Noto Sans Devanagari",
+      "Kohinoor Devanagari",
+      "Nirmala UI",
+      "Mangal",
+      "-apple-system",
+      "BlinkMacSystemFont",
+      "Segoe UI",
+      "Roboto",
+      "sans-serif"
+    ],
+    "displayFallback": [
+      "Noto Serif",
+      "Georgia",
+      "Liberation Serif",
+      "Times New Roman",
+      "serif"
+    ],
+    "numericVariant": "tabular-nums"
+  },
+  "accessibility": {
+    "touchTargetMinPx": 48,
+    "minTextContrastRatio": 4.5,
+    "minNonTextContrastRatio": 3.0,
+    "focusRingColor": "#165C73",
+    "reducedMotion": true
+  },
+  "severities": {
+    "ok": {
+      "text": "#164C36",
+      "bg": "#E6EFE3",
+      "border": "#164C36"
+    },
+    "warn": {
+      "text": "#94520A",
+      "bg": "#FFF1D7",
+      "border": "#94520A"
+    },
+    "error": {
+      "text": "#A52E23",
+      "bg": "#FBE9E4",
+      "border": "#A52E23"
+    },
+    "info": {
+      "text": "#165C73",
+      "bg": "#E4F3F4",
+      "border": "#165C73"
+    }
+  }
+}
