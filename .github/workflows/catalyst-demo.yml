@@ -65,9 +65,42 @@ jobs:
         run: |
           set -euo pipefail
           : "${CATALYST_TOKEN:?Configure the CATALYST_TOKEN secret in the catalyst-demo environment}"
-          mkdir -p "$RUNNER_TEMP/khetraah-catalyst"
-          cd "$RUNNER_TEMP/khetraah-catalyst"
-          common=(--project 54564000000178001 --org 60077360744 --dc in --token "$CATALYST_TOKEN" -ni)
-          catalyst init "${common[@]}"
-          catalyst appsail:add --name khetraah-demo --source docker://localhost/khetraah-demo:release --port 9000 "${common[@]}"
-          catalyst deploy --only appsail "${common[@]}"
+          name="$(jq -er '.appsail[0].name' catalyst.json)"
+          source="$(jq -er '.appsail[0].source' catalyst.json)"
+          port="$(jq -er '.appsail[0].port.http' catalyst.json)"
+          log="$RUNNER_TEMP/catalyst-deploy.log"
+          catalyst deploy appsail --name "$name" --source "$source" --port "$port" \
+            --project 54564000000178001 --org 60077360744 --dc in --token "$CATALYST_TOKEN" -ni 2>&1 | tee "$log"
+          # Catalyst CLI can print a failure while exiting zero. Require a deployment
+          # success marker for this exact service and a real HTTPS endpoint.
+          url="$(python3 - "$log" "$name" <<'PY'
+          import re
+          import sys
+          from urllib.parse import urlsplit
+
+          log = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", open(sys.argv[1], encoding="utf-8").read())
+          if not any("DEPLOYMENT SUCCESSFUL" in line and sys.argv[2] in line for line in log.splitlines()):
+              raise SystemExit("Catalyst did not report a successful AppSail deployment")
+          for line in log.splitlines():
+              if "APPSAIL URL" in line:
+                  match = re.search(r"https://[^\s<>\x00-\x1f]+", line)
+                  if match:
+                      url = match.group(0).rstrip("/")
+                      parsed = urlsplit(url)
+                      if parsed.hostname and not parsed.username and not parsed.password:
+                          print(url)
+                          break
+          else:
+              raise SystemExit("Catalyst did not report an HTTPS AppSail URL")
+          PY
+          )"
+          echo "AppSail URL: $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "AppSail URL: $url"
+          # Validate the actual host rather than trusting the CLI exit code.
+          curl --fail --silent --show-error --location --connect-timeout 10 --max-time 30 \
+            --retry 15 --retry-all-errors --retry-delay 5 "$url/start" -o "$RUNNER_TEMP/khetraah-start.html"
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 30 \
+            --retry 15 --retry-all-errors --retry-delay 5 "$url/api/v1/assistant/ui" -o "$RUNNER_TEMP/khetraah-ui.json"
+          jq -e '.demo == []' "$RUNNER_TEMP/khetraah-ui.json" >/dev/null
+          echo "Verified live demo URL: $url/start" >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified live demo URL: $url/start"
