@@ -62,6 +62,7 @@ const apiTarget =
   "http://127.0.0.1:8080";
 
 const nextConfig: NextConfig = {
+  output: process.env.KHETRAAH_STANDALONE === "1" ? "standalone" : undefined,
   reactStrictMode: true,
   // The development badge would cover the Chat tab in the phone's bottom navigation.
   devIndicators: false,
